@@ -1,5 +1,6 @@
 # Releases
 
+- [0.14.0](releases/v0.14.0.md) · Align repeated surveys and quantify paired errors, cut and fill, and measured overlap.
 - [0.13.0](releases/v0.13.0.md) · Find the last dry crossing and experiment with a rising water level in the offline atlas.
 - [0.12.0](releases/v0.12.0.md) · Map connected water, measure a stage curve and identify jumps in storage volume.
 - [0.11.0](releases/v0.11.0.md) · Label connected patches and trace cell-exact boundaries around elevation bands and catchments.

@@ -1,0 +1,62 @@
+namespace ridgeline
+
+fn benchmark_change(limit: f64) -> Change fails { Problem } {
+    let frame = Frame { west: 40.0, south: -20.0, cols: 4, rows: 2, cell: 2.0 }
+    let before = Grid { frame, z: [0.0, 7.0, 1.0, 4.0, 10.0, VOID, VOID, 4.0] }
+    let after = Grid { frame, z: [2.0, 4.0, 2.0, 4.0, VOID, 5.0, VOID, 3.0] }
+    compare_surveys(before, after, limit)?
+}
+
+test "classify changes separately from data availability" {
+    let result = benchmark_change(1.0)?
+    assert result.pairs.count == 5 && result.before_only == 1 && result.after_only == 1 && result.neither == 1
+    assert result.cut.cells == 1 && result.cut.volume.sum == 12.0
+    assert result.fill.cells == 1 && result.fill.volume.sum == 8.0
+    let layer = difference_grid(result)
+    assert layer.z[0] == 2.0 && layer.z[1] == -3.0
+    assert layer.z[2] == 0.0 && layer.z[7] == 0.0 && layer.z[5] == VOID
+}
+
+test "raw residual estimates include observations inside the deadband" {
+    let result = benchmark_change(4.0)?
+    assert result.cut.cells == 0 && result.fill.cells == 0
+    let errors = change_errors(result)
+    assert errors.median == 0.0 && errors.mad == 1.0
+    assert errors.mae == 1.4 && (errors.rmse - 3.0.sqrt()).abs() < 1e-12
+    assert result.pairs.low == 1 && result.pairs.high == 0
+}
+
+test "even sample median and outlier resistance" {
+    let f = Frame { west: 0.0, south: 0.0, cols: 4, rows: 1, cell: 1.0 }
+    let a = Grid { frame: f, z: [1.0, 2.0, 3.0, 4.0] }
+    let b = Grid { frame: f, z: [2001.0, 3.0, 10.0, 4.0] }
+    let errors = change_errors(compare_surveys(a, b, 0.0)?)
+    assert errors.median == 4.0 && errors.mad == 3.5
+}
+
+test "change colors saturate in opposite directions and hide gaps" {
+    let output = change_pixels(benchmark_change(1.0)?, 2.0)?
+    assert output.byte(0) == 0u8 && output.byte(1) < output.byte(3)
+    assert output.byte(5) > output.byte(7)
+    assert output.byte(9) == output.byte(13)
+    assert output.byte(21) == 0u8
+}
+
+test "moved frames are never compared by row alone" {
+    let before = offset_grid()
+    let after = before
+    after.frame.south += 1.0
+    let bad = try {
+        let _ = compare_surveys(before, after, 0.0)?
+        false
+    } catch { Problem { .. } => true }
+    assert bad
+}
+
+test "no shared observations have no raw errors" {
+    let a = offset_grid()
+    let b = Grid { frame: a.frame, z: [VOID, VOID, VOID, 10.0] }
+    let result = compare_surveys(a, b, 0.0)?
+    assert result.pairs.count == 0 && result.after_only == 1
+    assert change_json(result).contains("\"errors\":null")
+}

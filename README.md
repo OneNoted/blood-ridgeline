@@ -88,6 +88,16 @@ mise run run -- align examples/resurvey.asc examples/knoll.asc coverage > covera
 
 The template supplies only the output frame. Choose `nearest` for codes or `linear` for a continuous surface at target centers. Use `area` to average heights weighted by the shared area of source and target cells. An optional minimum measured fraction filters partial footprints. With the default of zero, any positive measured overlap qualifies. `coverage` gives the measured fraction from zero to one. All four methods require common planar coordinates.
 
+### Measure changes
+
+```sh
+mise run run -- change baseline.asc examples/resurvey.asc 0.5
+mise run run -- delta baseline.asc examples/resurvey.asc 0.5 > residuals.asc
+mise run run -- change-png baseline.asc examples/resurvey.asc 3 0.5 > changes.png
+```
+
+The repeat survey has 24 paired measurements. A half-unit deadband leaves 11 stable cells. The signed gain totals about 670 cubic units. See [repeated surveys](docs/changes.md) for alignment, uncertainty and cut-and-fill volumes.
+
 ## Measure terrain
 
 ```sh

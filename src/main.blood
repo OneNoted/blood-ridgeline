@@ -53,6 +53,9 @@ const HELP: str = """
     ridgeline sample GRID X Y [linear|nearest]
     ridgeline align SOURCE TEMPLATE nearest|linear|coverage
     ridgeline align SOURCE TEMPLATE area [MIN_FRACTION]
+    ridgeline change BEFORE AFTER [DEADBAND]
+    ridgeline delta BEFORE AFTER [DEADBAND]
+    ridgeline change-png BEFORE AFTER LIMIT [DEADBAND]
     ridgeline ascii GRID
     ridgeline crop GRID COLUMN ROW WIDTH HEIGHT
     ridgeline refine GRID FACTOR
@@ -123,6 +126,11 @@ fn dispatch(args: Vec<str>) -> str needs { std.sys.Fs } fails { Problem, std.sys
     if args[0] == "align" && (args.len() == 4 || (args.len() == 5 && args[3] == "area")) {
         let minimum = if args.len() == 5 { decimal(args[4])? } else { 0.0 }
         return ascii_text(resample(read_grid(args[1])?, read_grid(args[2])?.frame, args[3], minimum)?)
+    }
+    if (args[0] == "delta" || args[0] == "change") && (args.len() == 3 || args.len() == 4) {
+        let report = load_comparison(args, 3)?
+        if args[0] == "delta" { return ascii_text(difference_grid(report)) }
+        return change_json(report)
     }
     if args[0] == "info" && args.len() == 2 { return info_json(read_grid(args[1])?) }
     if (args[0] == "profile" && args.len() == 6) || (args[0] == "sight" && args.len() == 8) {
@@ -239,6 +247,11 @@ fn render(grid: Grid, args: Vec<str>) -> std.bytes.Bytes fails { Problem } {
 }
 
 fn emit(args: Vec<str>) needs { std.sys.Fs, std.sys.Stdio } fails { Problem, std.sys.IoError } {
+    if (args.len() == 4 || args.len() == 5) && args[0] == "change-png" {
+        let image = change_png(load_comparison(args, 4)?, decimal(args[3])?)?
+        std.sys.Stdio.write_out(image.view_of())?
+        return
+    }
     if args.len() > 0 && args[0] == "hgt" {
         let image = geo_bytes(hgt_command(args)?)
         std.sys.Stdio.write_out(image.view_of())?

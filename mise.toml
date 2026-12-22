@@ -52,4 +52,5 @@ run = [
     "python3 tests/capacity.py",
     "python3 tests/crossing.py",
     "python3 tests/align.py",
+    "python3 tests/change.py",
 ]
