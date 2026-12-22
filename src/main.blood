@@ -22,6 +22,8 @@ const HELP: str = """
     ridgeline contours GRID HEIGHT ...
     ridgeline interval GRID STEP
     ridgeline profile GRID C1 R1 C2 R2
+    ridgeline sight GRID C1 R1 C2 R2 EYE TARGET
+    ridgeline viewshed GRID COLUMN ROW EYE TARGET [RADIUS]
     ridgeline route GRID C1 R1 C2 R2 [travel options]
     ridgeline cost GRID COLUMN ROW [--reverse] [travel options]
     ridgeline reach GRID COLUMN ROW BUDGET [--reverse] [travel options]
@@ -68,11 +70,18 @@ fn dispatch(args: Vec<str>) -> str needs { std.sys.Fs } fails { Problem, std.sys
         return ascii_text(place_tiff(image, decimal(args[2])?, decimal(args[3])?, decimal(args[4])?)?)
     }
     if args[0] == "info" && args.len() == 2 { return info_json(read_grid(args[1])?) }
-    if args[0] == "profile" && args.len() == 6 {
+    if (args[0] == "profile" && args.len() == 6) || (args[0] == "sight" && args.len() == 8) {
         let grid = read_grid(args[1])?
         let start = cell_index(grid.frame, unsigned(args[2])?, unsigned(args[3])?)?
         let end = cell_index(grid.frame, unsigned(args[4])?, unsigned(args[5])?)?
+        if args[0] == "sight" { return sight_json(grid, start, end, decimal(args[6])?, decimal(args[7])?)? }
         return profile_json(profile(grid, start, end)?)
+    }
+    if args[0] == "viewshed" && (args.len() == 6 || args.len() == 7) {
+        let grid = read_grid(args[1])?
+        let start = cell_index(grid.frame, unsigned(args[2])?, unsigned(args[3])?)?
+        let radius = if args.len() == 7 { decimal(args[6])? } else { 3e9 }
+        return ascii_text(viewshed(grid, start, decimal(args[4])?, decimal(args[5])?, radius)?)
     }
     if args[0] == "route" && args.len() >= 6 { return route_command(read_grid(args[1])?, args)? }
     if (args[0] == "cost" && args.len() >= 4) || (args[0] == "reach" && args.len() >= 5) ||

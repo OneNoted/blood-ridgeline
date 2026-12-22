@@ -102,6 +102,17 @@ mise run run -- profile examples/spur.asc 3 6 6 6
 
 Each profile joins two cell centers in a straight line. The JSON reports horizontal distances, map positions and interpolated heights at patch boundaries, midpoints and interior crests or troughs. On a bilinear surface each patch can introduce a quadratic height variation along this line. Patches with missing data leave a gap. Ascent and descent exclude those gaps and `unknown` gives their total length.
 
+### Check visibility
+
+```sh
+mise run run -- sight examples/spur.asc 0 3 8 3 2 2
+mise run run -- viewshed examples/knoll.asc 2 2 1.7 0 35 > visible.asc
+```
+
+The offsets above ground are the observer height and target height. The straight line across the spur is blocked by 51 units at its midpoint. Raising the target by 102 units makes it tangent to the ridge. The solver checks each quadratic section for its minimum clearance and the largest target correction required along the line. Tangencies count as visible, allowing a tolerance of 10⁻¹² times the larger absolute endpoint height or one unit, whichever is larger.
+
+A known obstruction returns false even with a gap elsewhere. An unresolved sight line returns null. `viewshed` uses one for visible, zero for blocked, and missing for unknown or excluded targets. Its optional radius is in map units. Requests are bounded to 500,000 total row and column steps toward candidate targets. Planar geometry excludes curvature, refraction and any obstacles absent from the input.
+
 ## Compare routes
 
 ```sh

@@ -1,5 +1,6 @@
 # Releases
 
+- [0.7.0](releases/v0.7.0.md) · Measure continuous terrain sections, sight lines and viewsheds.
 - [0.6.0](releases/v0.6.0.md) · Route over slopes and measure access, barriers and near-optimal corridors.
 - [0.5.0](releases/v0.5.0.md) · Trace contour networks with saddle choices and closed-ring measurements.
 - [0.4.0](releases/v0.4.0.md) · Fill depressions, delineate watersheds and extract D8 channel networks.

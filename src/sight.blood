@@ -1,0 +1,124 @@
+namespace ridgeline
+
+pub struct Sight {
+    minimum: f64
+    fraction: f64 = 0.0
+    lift: f64 = 0.0
+    unknown: f64 = 0.0
+    tolerance: f64
+}
+
+pub fn visibility(result: Sight) -> f64 {
+    if result.minimum < -result.tolerance { return 0.0 }
+    if result.unknown > 0.0 { return VOID }
+    1.0
+}
+
+fn consider(mut result: Sight, time: f64, clearance: f64) {
+    if clearance < result.minimum {
+        result.minimum = clearance
+        result.fraction = time
+    }
+    if time > 0.0 { result.lift = result.lift.max(-clearance / time) }
+}
+
+fn lift_over_span(mut result: Sight, span: Span, left: f64, middle: f64, right: f64) {
+    let a = 2.0 * ((left - middle) + (right - middle))
+    if a <= 0.0 { return }
+    let b = right - left - a
+    let dt = span.end - span.start
+    let t = span.start
+    if t == 0.0 && left == 0.0 {
+        result.lift = result.lift.max(-b / dt)
+        return
+    }
+    let squared = t * t + dt * (dt * left - b * t) / a
+    if squared <= t * t || squared >= span.end * span.end { return }
+    let time = squared.sqrt()
+    let clearance = span_height(left, middle, right, (time - t) / dt)
+    result.lift = result.lift.max(-clearance / time)
+}
+
+fn scan_sight(grid: Grid, line: Section, start: u64, goal: u64,
+              eye: f64, target: f64, quick: bool) -> Sight {
+    let from = grid.z[start] + eye
+    let to = grid.z[goal] + target
+    let tolerance = 1e-12 * from.abs().max(to.abs()).max(1.0)
+    let result = Sight { minimum: eye, tolerance }
+    if start == goal {
+        result.minimum = eye.min(target)
+        return result
+    }
+    let sweep = begin_section(line, grid.z[start])
+    while sweep.time < 1.0 {
+        let span = next_span(grid, line, mut sweep)
+        let left = if span.start == 0.0 { eye } else { from + span.start * (to - from) - span.left }
+        let right = if span.end == 1.0 { target } else { from + span.end * (to - from) - span.right }
+        if span.right != VOID { consider(mut result, span.end, right) }
+        if !known(span) {
+            result.unknown += (span.end - span.start) * line.length
+        } else {
+            let middle = from + (span.start + span.end) * 0.5 * (to - from) - span.middle
+            let u = turning_time(left, middle, right)
+            if u > 0.0 && u < 1.0 {
+                let t = span.start + (span.end - span.start) * u
+                consider(mut result, t, span_height(left, middle, right, u))
+            }
+            if !quick { lift_over_span(mut result, span, left, middle, right) }
+        }
+        if quick && result.minimum < -tolerance { break }
+    }
+    if result.minimum >= -tolerance { result.lift = 0.0 }
+    result
+}
+
+fn check_observer(grid: Grid, id: u64, eye: f64, target: f64) fails { Problem } {
+    require_planar(grid.frame)?
+    if id >= grid.z.len() || grid.z[id] == VOID { fail Problem { why: "expected a measured observer cell" } }
+    for value in [eye, target] {
+        if !value.is_finite() || value < 0.0 || value > 1000000.0 {
+            fail Problem { why: "observer and target offsets must be between 0 and 1000000" }
+        }
+    }
+}
+
+pub fn sight(grid: Grid, start: u64, goal: u64, eye: f64, target: f64) -> Sight fails { Problem } {
+    check_observer(grid, start, eye, target)?
+    if goal >= grid.z.len() || grid.z[goal] == VOID { fail Problem { why: "expected a measured target cell" } }
+    scan_sight(grid, section(grid.frame, start, goal), start, goal, eye, target, false)
+}
+
+fn sight_json(grid: Grid, start: u64, goal: u64, eye: f64, target: f64) -> str fails { Problem } {
+    let result = sight(grid, start, goal, eye, target)?
+    let line = section(grid.frame, start, goal)
+    let at = section_point(grid.frame, line, result.fraction)
+    let code = visibility(result)
+    let visible = if code == VOID { "null" } else if code == 1.0 { "true" } else { "false" }
+    let lift = if result.unknown > 0.0 { "null" } else { "${result.lift}" }
+    let text = "{\"visible\":$visible,\"clearance\":${result.minimum},\"extraTarget\":$lift"
+    text.push(",\"length\":${line.length},\"unknown\":${result.unknown},\"d\":${line.length * result.fraction}")
+    text.push(",\"x\":${at.x},\"y\":${at.y}}")
+    text
+}
+
+pub fn viewshed(grid: Grid, start: u64, eye: f64, target: f64, radius: f64) -> Grid fails { Problem } {
+    check_observer(grid, start, eye, target)?
+    if !radius.is_finite() || radius < 0.0 { fail Problem { why: "expected a nonnegative viewshed radius" } }
+    let targets: Vec<u64> = []
+    let work: u64 = 0
+    for goal in 0..grid.z.len() {
+        if grid.z[goal] == VOID { continue }
+        let line = section(grid.frame, start, goal)
+        if line.length > radius { continue }
+        work += line.dx.abs().to_u64() + line.dy.abs().to_u64()
+        if work > 500000 { fail Problem { why: "viewshed exceeds 500000 axis steps, reduce the radius" } }
+        targets.push(goal)
+    }
+    let layer = Grid { frame: grid.frame }
+    layer.z.resize(grid.z.len(), VOID)
+    for goal in targets {
+        let line = section(grid.frame, start, goal)
+        layer.z[goal] = visibility(scan_sight(grid, line, start, goal, eye, target, true))
+    }
+    layer
+}
