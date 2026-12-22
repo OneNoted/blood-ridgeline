@@ -1,0 +1,56 @@
+namespace ridgeline
+
+test "single-cell estimate is the average over the four shared edges" {
+    let source = terrain_block(3, [0.0, 0.0, 80.0, 1.0, VOID, 5.0, 0.0, 2.0, 0.0])
+    let output = repair(source, 1)?
+    assert output.cells == 1 && output.groups == 1 && near(output.grid.z[4], 2.0)
+    assert source.z[4] == VOID && output.grid.z[2] == 80.0
+}
+
+test "a coupled pair solves both boundary equations simultaneously" {
+    let source = terrain_block(4, [
+        1.0, 0.0, 1.0, 3.0,
+        0.0, VOID, VOID, 4.0,
+        0.0, 0.0, 10.0, 0.0
+    ])
+    let output = repair(source, 2)?
+    assert near(output.grid.z[5], 1.0) && near(output.grid.z[6], 4.0)
+    assert output.steps > 0 && output.defect < 1e-8
+}
+
+test "leave exterior gaps and oversized holes untouched" {
+    let source = gaps_example()
+    let small = repair(source, 1)?
+    assert small.cells == 1 && near(small.grid.z[7], 3.0)
+    assert small.grid.z[0] == VOID && small.grid.z[9] == VOID
+    let larger = repair(source, 3)?
+    assert larger.cells == 4 && larger.groups == 2 && near(larger.grid.z[9], 5.0)
+    assert near(larger.grid.z[10], 6.0) && near(larger.grid.z[15], 6.0)
+    let estimates = estimates_only(source, larger)
+    assert estimates.z[1] == VOID && estimates.z[0] == VOID && near(estimates.z[7], 3.0)
+}
+
+test "a constant rim reconstructs a constant surface at the maximum supported height" {
+    let z: Vec<f64> = []
+    for row in 0..10 {
+        for col in 0..10 {
+            let outer = row == 0 || col == 0 || row == 9 || col == 9
+            z.push(if outer { 1000000.0 } else { VOID })
+        }
+    }
+    let output = repair(terrain_block(10, z), 64)?
+    assert output.cells == 64 && output.steps == 0 && output.defect == 0.0
+    for v in output.grid.z { assert v == 1000000.0 }
+}
+
+test "a completely empty frame remains empty" {
+    let output = repair(terrain_block(2, [VOID, VOID, VOID, VOID]), 4)?
+    assert output.groups == 0 && output.cells == 0 && output.grid.z[0] == VOID
+}
+
+test "refuse unsupported repair sizes" {
+    for limit in [0, 4097] {
+        let rejected = try { let _ = repair(gaps_example(), limit)?; false } catch { Problem { .. } => true }
+        assert rejected
+    }
+}

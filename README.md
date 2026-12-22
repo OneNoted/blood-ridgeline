@@ -185,6 +185,16 @@ mise run run -- gaps examples/gaps.asc 5 distance > steps.asc
 
 Gaps connect through shared edges. A `mask` marks measured cells as zero, enclosed groups of up to five cells as one, larger enclosed groups as two and all groups touching the frame edge as three. `labels` gives each gap a one-based ID. `distance` counts the fewest horizontal and vertical steps to any measured cell, or stays missing when there are no observations.
 
+### Estimate heights in enclosed gaps
+
+```sh
+mise run run -- repair examples/gaps.asc 5 report
+mise run run -- repair examples/gaps.asc 5 estimates > estimates.asc
+mise run run -- repair examples/gaps.asc 5 > restored.asc
+```
+
+The four eligible cells in the example are estimated from their measured rims. The [repair guide](docs/repair.md) explains the discrete harmonic model, accuracy checks and reasons to preserve the original mask.
+
 ### Export patch boundaries
 
 ```sh
