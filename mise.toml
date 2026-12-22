@@ -37,4 +37,5 @@ run = [
     "python3 tests/sight.py",
     "python3 tests/island.py",
     "python3 tests/png.py",
+    "python3 tests/sheet.py",
 ]

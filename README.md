@@ -1,6 +1,6 @@
 # Ridgeline
 
-Ridgeline reads north-up digital elevation models in Blood. Inspect a survey, interpolate heights between samples and extract a smaller raster in the original map coordinates.
+Ridgeline is a terrain workbench written in Blood. Read north-up elevation grids, map catchments, trace contours, compare routes and check lines of sight. A fictional island survey exercises the whole toolkit.
 
 [Release notes](docs/releases.md)
 
@@ -20,6 +20,8 @@ mise run run -- --help
 Gannet Reach is a fictional island built from warped landforms and local height variations. All three layers cover the same 4,800 by 3,600 meters. No external map data is used.
 
 ```sh
+mise run run -- sheet > gannet.svg
+mise run run -- sites
 mise run run -- island info
 mise run run -- island > gannet.asc
 mise run run -- island cover > cover.asc
@@ -27,7 +29,18 @@ mise run run -- island bed 60 > seabed.asc
 mise run run -- route gannet.asc 20 59 123 65 --friction cover.asc > crossing.json
 ```
 
+Open `gannet.svg` to see the crossing from Westhaven to Beacon Quay. The route gains 283.5 meters over about 3.92 kilometers of horizontal travel. `sites` lists nine stations with their grid addresses, map coordinates and heights.
+
 The 30-meter land grid masks the sea. `bed` retains the negative elevations offshore and `cover` assigns travel multipliers for the shore, scrub, wet ground and exposed heights. A cell size between 15 and 120 meters must divide both map dimensions exactly. Cell addresses in the examples refer to the default 30-meter survey.
+
+### Print your own map
+
+```sh
+mise run run -- sheet examples/knoll.asc 1 > knoll.svg
+mise run run -- sheet examples/kettles.asc 2 4 > kettles.svg
+```
+
+Supply a planar grid, a contour interval and an optional channel threshold in contributing cells. A zero or omitted threshold hides channels. Each SVG embeds a shaded raster and uses vector paths for contour and drainage lines. The scale bar uses native horizontal units (`u`). Output is limited to 16 MiB. A sheet has no GIS registration tags. Keep the source grid for measurements.
 
 ## Inspect a grid
 
@@ -189,4 +202,4 @@ The reader expects a positive square ModelPixelScale and one ModelTiepoint. It a
 
 Use `tiff-info FILE.tif` to inspect byte order, sample encoding, strip dimensions and the presence of map tags before interpreting elevations. It validates one classic, single-band, uncompressed image with a top-left origin and disjoint strip and metadata ranges. The diagnostic also works on rasters without coordinates.
 
-Use `mise run oracle` with Python 3 to compare registration, statistics and raster operations against independent calculations. When available, `tiffinfo` from libtiff also decodes the test strips.
+Use `mise run oracle` with Python 3 to compare registration, statistics and raster operations against independent calculations. When available, `tiffinfo` from libtiff also decodes the test strips. With `rsvg-convert` installed the checks render the island sheet too.
