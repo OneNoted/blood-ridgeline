@@ -68,6 +68,7 @@ const HELP: str = """
     ridgeline sunpath GRID COLUMN ROW EYE LATITUDE DECLINATION [MINUTES [RADIUS]]
     ridgeline skyplot GRID COLUMN ROW EYE LATITUDE DECLINATION [MINUTES [RADIUS]]
     ridgeline route GRID C1 R1 C2 R2 [travel options]
+    ridgeline matrix GRID C1 R1 C2 R2 ... [travel options]
     ridgeline crossing GRID C1 R1 C2 R2 [--from COLUMN ROW] [travel options]
     ridgeline cost GRID COLUMN ROW [--reverse] [travel options]
     ridgeline reach GRID COLUMN ROW BUDGET [--reverse] [travel options]
@@ -219,6 +220,7 @@ fn dispatch(args: Vec<str>) -> str needs { std.sys.Fs } fails { Problem, std.sys
         if args[0] == "horizon" { return horizon_json(horizon(grid, start, eye, decimal(args[5])?, radius)?) }
         return ascii_text(viewshed(grid, start, eye, decimal(args[5])?, radius)?)
     }
+    if args[0] == "matrix" && args.len() >= 2 { return matrix_command(read_grid(args[1])?, args)? }
     if (args[0] == "route" || args[0] == "crossing") && args.len() >= 6 {
         return route_command(read_grid(args[1])?, args)?
     }

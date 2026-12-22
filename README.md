@@ -329,6 +329,14 @@ mise run run -- crossing examples/lock.asc 3 1 4 1
 
 `dry` preserves the heights of cells outside a connected pool. `crossing` reports the first water stage that disconnects a pair of cells and the cheapest crossing just before that stage. Try **Water → Water level** in the [offline atlas](docs/atlas.md) to compare the ridge crossing at 112.8 and 112.9 meters. See [route costs and closure](docs/routing.md#when-water-cuts-a-crossing).
 
+## Compare checkpoint costs
+
+```sh
+mise run run -- matrix examples/spur.asc 0 0 5 1 4 3 8 6 --friction examples/cover.asc
+```
+
+Enter two to twelve distinct column and row pairs before the travel options. The result gives stops in input order. Each row of `costs` holds minimum costs from one stop to every other, with null for unreachable pairs. The product of raster size and stop count must fit within 262,144 cells.
+
 ## Compare routes
 
 ```sh

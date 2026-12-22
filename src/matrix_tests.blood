@@ -1,0 +1,33 @@
+namespace ridgeline
+
+test "a directed travel table distinguishes climbing from descent" {
+    let source = square("0 1 4 9")?
+    let table = travel_table(source, [0, 1, 3], Travel {})?
+    assert table.costs[1] == 10.0 && table.costs[3] == 4.5
+    assert table.costs[4] == 0.0 && table.parents[1][0] == 1
+}
+
+test "grade limits separate otherwise connected checkpoint groups" {
+    let source = terrain_block(4, [0.0, 0.0, 1.0, 1.0])
+    let table = travel_table(source, [0, 1, 3], Travel { max_grade: 15.0 })?
+    assert table.costs[1] == 1.0 && table.costs[2] == -1.0
+    assert table.costs[6] == -1.0 && table.costs[8] == 0.0
+    assert matrix_json(source, table).contains("[0.0,1.0,null]")
+}
+
+test "friction changes the checkpoint prices and blocked endpoints are invalid" {
+    let source = terrain_block(4, [0.0, 0.0, 1.0, 2.0])
+    let rules = Travel { distance_only: true, friction: [1.0, 3.0, 2.0, 0.0] }
+    let table = travel_table(source, [0, 2], rules)?
+    assert table.costs[1] == 4.5 && table.costs[2] == 4.5
+    let bad = try { let _ = travel_table(source, [0, 3], rules)?; false } catch { Problem { .. } => true }
+    assert bad
+}
+
+test "reject repeated, missing, out of frame or singleton stops" {
+    let source = square("1 2 -9999 4")?
+    for stops in [[0, 0], [1, 2], [3, 8], [1]] {
+        let bad = try { let _ = travel_table(source, stops, Travel {})?; false } catch { Problem { .. } => true }
+        assert bad
+    }
+}
