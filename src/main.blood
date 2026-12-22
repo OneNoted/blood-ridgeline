@@ -21,7 +21,10 @@ const HELP: str = """
     ridgeline segments GRID HEIGHT ...
     ridgeline contours GRID HEIGHT ...
     ridgeline interval GRID STEP
-    ridgeline route GRID C1 R1 C2 R2 [--distance] [--grade PERCENT]
+    ridgeline route GRID C1 R1 C2 R2 [travel options]
+    ridgeline cost GRID COLUMN ROW [--reverse] [travel options]
+    ridgeline reach GRID COLUMN ROW BUDGET [--reverse] [travel options]
+    ridgeline corridor GRID C1 R1 C2 R2 ALLOWANCE [travel options]
     ridgeline sample GRID X Y [linear|nearest]
     ridgeline ascii GRID
     ridgeline crop GRID COLUMN ROW WIDTH HEIGHT
@@ -29,6 +32,7 @@ const HELP: str = """
     ridgeline coarsen GRID FACTOR
 
     GRID accepts ESRI ASCII Grid or uncompressed GeoTIFF.
+    Travel options are --distance, --grade PERCENT and --friction GRID.
 
     Columns run east from zero. Rows run south from zero.
     """
@@ -64,6 +68,10 @@ fn dispatch(args: Vec<str>) -> str needs { std.sys.Fs } fails { Problem, std.sys
     }
     if args[0] == "info" && args.len() == 2 { return info_json(read_grid(args[1])?) }
     if args[0] == "route" && args.len() >= 6 { return route_command(read_grid(args[1])?, args)? }
+    if (args[0] == "cost" && args.len() >= 4) || (args[0] == "reach" && args.len() >= 5) ||
+        (args[0] == "corridor" && args.len() >= 7) {
+        return access_command(read_grid(args[1])?, args)?
+    }
     if args[0] == "drain" && args.len() == 2 {
         let grid = read_grid(args[1])?
         return drainage_json(grid, drainage(grid)?)

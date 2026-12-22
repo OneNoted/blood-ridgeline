@@ -3,15 +3,28 @@ namespace ridgeline
 pub struct Travel {
     distance_only: bool = false
     max_grade: f64 = -1.0
+    friction: Vec<f64> = []
 }
 
-fn travel_args(args: Vec<str>, start: u64) -> Travel fails { Problem } {
+struct TravelOptions {
+    rules: Travel
+    reverse: bool
+}
+
+fn travel_args(grid: Grid, args: Vec<str>, start: u64, allow_reverse: bool) -> TravelOptions
+    needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
     let rules = Travel {}
+    let reverse = false
     let i = start
     while i < args.len() {
         let flag = args[i]
         if flag == "--distance" && !rules.distance_only {
             rules.distance_only = true
+        } else if flag == "--friction" && rules.friction.len() == 0 && i + 1 < args.len() {
+            i += 1
+            rules.friction = checked_friction(grid, read_grid(args[i])?)?
+        } else if flag == "--reverse" && allow_reverse && !reverse {
+            reverse = true
         } else if flag == "--grade" && rules.max_grade < 0.0 && i + 1 < args.len() {
             i += 1
             rules.max_grade = decimal(args[i])?
@@ -21,7 +34,7 @@ fn travel_args(args: Vec<str>, start: u64) -> Travel fails { Problem } {
         }
         i += 1
     }
-    rules
+    TravelOptions { rules, reverse }
 }
 
 fn climb_price(dz: f64) -> f64 {
@@ -35,15 +48,15 @@ pub fn travel_cost(run: f64, dz: f64, rules: Travel) -> f64 {
     run + climb_price(dz) + factor * dz * dz / run
 }
 
-fn walkable(grid: Grid, id: u64) -> bool {
-    id < grid.z.len() && grid.z[id] != VOID
+fn walkable(grid: Grid, id: u64, rules: Travel) -> bool {
+    id < grid.z.len() && grid.z[id] != VOID && (rules.friction.len() == 0 || rules.friction[id] >= 1.0)
 }
 
-fn passage(grid: Grid, id: u64, direction: u64) -> bool {
+fn passage(grid: Grid, id: u64, direction: u64, rules: Travel) -> bool {
     if direction % 2 == 0 { return true }
     let before = adjacent(grid.frame, id, direction - 1)
     let after = adjacent(grid.frame, id, (direction + 1) % 8)
-    walkable(grid, before) && walkable(grid, after)
+    walkable(grid, before, rules) && walkable(grid, after, rules)
 }
 
 fn remaining(grid: Grid, id: u64, goal: u64, rules: Travel) -> f64 {

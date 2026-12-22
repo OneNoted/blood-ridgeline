@@ -17,10 +17,19 @@ pub struct Journey {
     expanded: u64 = 0
 }
 
-fn explore(grid: Grid, start: u64, goal: u64, rules: Travel) -> Search fails { Problem } {
+struct SearchPlan {
+    goal: u64 = NO_CELL
+    reverse: bool = false
+    budget: f64 = -1.0
+}
+
+fn explore(grid: Grid, start: u64, plan: SearchPlan, rules: Travel) -> Search fails { Problem } {
     require_planar(grid.frame)?
-    if !walkable(grid, start) || !walkable(grid, goal) {
-        fail Problem { why: "route endpoints must be measured cells" }
+    if rules.friction.len() != 0 && rules.friction.len() != grid.z.len() {
+        fail Problem { why: "friction and elevation counts do not match" }
+    }
+    if !walkable(grid, start, rules) || (plan.goal != NO_CELL && !walkable(grid, plan.goal, rules)) {
+        fail Problem { why: "route endpoints must be measured, traversable cells" }
     }
     let size = grid.z.len()
     let result = Search {}
@@ -36,18 +45,24 @@ fn explore(grid: Grid, start: u64, goal: u64, rules: Travel) -> Search fails { P
         let id = take_first(mut open)
         result.expanded += 1
         settled[id] = true
-        if id == goal { break }
+        if id == plan.goal { break }
         for d in 0..8 {
             let neighbor = adjacent(grid.frame, id, d)
-            if !walkable(grid, neighbor) || settled[neighbor] || !passage(grid, id, d) { continue }
+            if !walkable(grid, neighbor, rules) || settled[neighbor] || !passage(grid, id, d, rules) { continue }
             let run = grid.frame.cell * link_length(d)
-            let cost = travel_cost(run, grid.z[neighbor] - grid.z[id], rules)
+            let rise = grid.z[neighbor] - grid.z[id]
+            let cost = travel_cost(run, if plan.reverse { -rise } else { rise }, rules)
             if cost < 0.0 { continue }
+            if rules.friction.len() != 0 {
+                cost *= (rules.friction[id] + rules.friction[neighbor]) * 0.5
+            }
             let next = result.cost[id] + cost
+            if plan.budget >= 0.0 && !within_budget(next, plan.budget) { continue }
             if result.cost[neighbor] >= 0.0 && result.cost[neighbor] <= next { continue }
             result.parent[neighbor] = id
             result.cost[neighbor] = next
-            offer(mut open, neighbor, next + remaining(grid, neighbor, goal, rules))
+            let bound = if plan.goal == NO_CELL { 0.0 } else { remaining(grid, neighbor, plan.goal, rules) }
+            offer(mut open, neighbor, next + bound)
         }
     }
     result
@@ -64,7 +79,8 @@ fn step_totals(mut route: Journey, grid: Grid, a: u64, b: u64) {
 }
 
 pub fn best_route(grid: Grid, start: u64, goal: u64, rules: Travel) -> Journey fails { Problem } {
-    let search = explore(grid, start, goal, rules)?
+    if goal >= grid.z.len() { fail Problem { why: "route destination outside grid" } }
+    let search = explore(grid, start, SearchPlan { goal }, rules)?
     if search.parent[goal] == NO_CELL { fail Problem { why: "no route under these constraints" } }
     let route = Journey { cost: search.cost[goal], expanded: search.expanded }
     let current = goal
@@ -89,9 +105,9 @@ pub fn route_json(grid: Grid, route: Journey, rules: Travel) -> str fails { Prob
     finish_collection(mut output)
 }
 
-fn route_command(grid: Grid, args: Vec<str>) -> str fails { Problem } {
+fn route_command(grid: Grid, args: Vec<str>) -> str needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
     let start = cell_index(grid.frame, unsigned(args[2])?, unsigned(args[3])?)?
     let goal = cell_index(grid.frame, unsigned(args[4])?, unsigned(args[5])?)?
-    let rules = travel_args(args, 6)?
+    let rules = travel_args(grid, args, 6, false)?.rules
     route_json(grid, best_route(grid, start, goal, rules)?, rules)?
 }

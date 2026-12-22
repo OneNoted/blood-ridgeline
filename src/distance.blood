@@ -1,0 +1,85 @@
+namespace ridgeline
+
+fn aligned(a: Frame, b: Frame) -> bool {
+    if a.cols != b.cols || a.rows != b.rows || a.cell != b.cell { return false }
+    if a.crs.model != 0 && b.crs.model != 0 && a.crs.model != b.crs.model { return false }
+    if a.crs.code != 0 && b.crs.code != 0 && a.crs.code != b.crs.code { return false }
+    let tolerance = a.cell * 0.00000001
+    (a.west - b.west).abs() <= tolerance && (a.south - b.south).abs() <= tolerance
+}
+
+pub fn checked_friction(grid: Grid, cover: Grid) -> Vec<f64> fails { Problem } {
+    require_planar(cover.frame)?
+    if !aligned(grid.frame, cover.frame) { fail Problem { why: "friction grid must align with the survey" } }
+    for value in cover.z {
+        if value != VOID && value != 0.0 && value < 1.0 {
+            fail Problem { why: "friction must be zero, missing or at least one" }
+        }
+    }
+    cover.z
+}
+
+fn within_budget(cost: f64, budget: f64) -> bool {
+    cost <= budget || cost - budget <= budget * 1e-12
+}
+
+fn require_budget(budget: f64) fails { Problem } {
+    if !budget.is_finite() || budget < 0.0 || budget > 1e32 {
+        fail Problem { why: "expected a cost budget between 0 and 1e32" }
+    }
+}
+
+pub fn cost_distance(grid: Grid, id: u64, rules: Travel, reverse: bool) -> Grid fails { Problem } {
+    let search = explore(grid, id, SearchPlan { reverse }, rules)?
+    let layer = Grid { frame: grid.frame }
+    for cost in search.cost {
+        if cost < 0.0 { layer.z.push(VOID) }
+        else if cost > 1000000.0 {
+            fail Problem { why: "distance exceeds the grid value range, use reach with a cost budget" }
+        } else { layer.z.push(cost) }
+    }
+    layer
+}
+
+pub fn reachable(grid: Grid, id: u64, rules: Travel, reverse: bool, budget: f64) -> Grid fails { Problem } {
+    require_budget(budget)?
+    let search = explore(grid, id, SearchPlan { reverse, budget }, rules)?
+    let layer = Grid { frame: grid.frame }
+    for i in 0..grid.z.len() {
+        if !walkable(grid, i, rules) { layer.z.push(VOID) }
+        else { layer.z.push(if search.cost[i] >= 0.0 { 1.0 } else { 0.0 }) }
+    }
+    layer
+}
+
+pub fn corridor(grid: Grid, start: u64, goal: u64, rules: Travel, allowance: f64) -> Grid fails { Problem } {
+    require_budget(allowance)?
+    let outward = explore(grid, start, SearchPlan {}, rules)?
+    if goal >= grid.z.len() || outward.cost[goal] < 0.0 {
+        fail Problem { why: "no route under these constraints" }
+    }
+    let budget = outward.cost[goal] + allowance
+    let inward = explore(grid, goal, SearchPlan { reverse: true, budget }, rules)?
+    let layer = Grid { frame: grid.frame }
+    for i in 0..grid.z.len() {
+        if !walkable(grid, i, rules) { layer.z.push(VOID); continue }
+        let a = outward.cost[i]
+        let b = inward.cost[i]
+        let included = a >= 0.0 && b >= 0.0 && within_budget(a + b, budget)
+        layer.z.push(if included { 1.0 } else { 0.0 })
+    }
+    layer
+}
+
+fn access_command(grid: Grid, args: Vec<str>) -> str needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
+    let first = cell_index(grid.frame, unsigned(args[2])?, unsigned(args[3])?)?
+    if args[0] == "corridor" {
+        let last = cell_index(grid.frame, unsigned(args[4])?, unsigned(args[5])?)?
+        let options = travel_args(grid, args, 7, false)?
+        return ascii_text(corridor(grid, first, last, options.rules, decimal(args[6])?)?)
+    }
+    let limited = args[0] == "reach"
+    let options = travel_args(grid, args, if limited { 5 } else { 4 }, true)?
+    if limited { return ascii_text(reachable(grid, first, options.rules, options.reverse, decimal(args[4])?)?) }
+    ascii_text(cost_distance(grid, first, options.rules, options.reverse)?)
+}

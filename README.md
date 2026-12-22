@@ -103,6 +103,15 @@ mise run run -- route examples/spur.asc 0 3 8 3 --grade 25 > limited.json
 
 Specify start and end cells as column, row pairs. The shortest horizontal route crosses the spur and climbs 51 units. The terrain model takes the northern pass and climbs 15. It charges horizontal distance plus four units per unit climbed, one per unit descended, and a quadratic grade penalty. `--grade` sets the maximum absolute rise as a percentage of horizontal distance. A diagonal move needs both side cells to be measured. Results describe the raster model only.
 
+```sh
+mise run run -- route examples/spur.asc 0 3 8 3 --friction examples/cover.asc > detour.json
+mise run run -- cost examples/spur.asc 8 3 --reverse > inbound.asc
+mise run run -- reach examples/spur.asc 0 3 175 > reachable.asc
+mise run run -- corridor examples/spur.asc 0 3 8 3 30 > corridor.asc
+```
+
+An aligned friction grid provides multipliers of at least one. Zero or missing marks a barrier. Travel costs are directional. Use `--reverse` to measure the cost of reaching a destination. A corridor shows where a trip can pass within the specified extra cost. See the [route model](docs/routing.md) for formulas and limits.
+
 ## Trace contour lines
 
 ```sh

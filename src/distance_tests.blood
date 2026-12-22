@@ -1,0 +1,56 @@
+namespace ridgeline
+
+test "outward and inward costs use opposite directed slopes" {
+    let grid = ascii_grid("nrows 1 ncols 3 xllcorner 0 yllcorner 0 cellsize 2 0 1 2")?
+    let outward = cost_distance(grid, 0, Travel {}, false)?
+    let inward = cost_distance(grid, 0, Travel {}, true)?
+    assert outward.z == [0.0, 10.0, 20.0]
+    assert inward.z == [0.0, 4.5, 9.0]
+    assert reachable(grid, 0, Travel {}, true, 9.0)?.z == [1.0, 1.0, 1.0]
+    assert reachable(grid, 0, Travel {}, false, 9.0)?.z == [1.0, 0.0, 0.0]
+}
+
+test "friction weights use both endpoint values and can change the best path" {
+    let grid = terrain_grid("0 0 0 0 0 0 0 0 0")?
+    let cover = terrain_grid("1 1 1 1 20 1 1 1 1")?
+    let travel = Travel { friction: checked_friction(grid, cover)? }
+    assert best_route(grid, 3, 5, travel)?.cells == [3, 1, 5]
+    assert best_route(grid, 3, 4, travel)?.cost == 10.5
+}
+
+test "reachability distinguishes blocked terrain from reachable and over-budget cells" {
+    let grid = square("0 0 0 0")?
+    let rules = Travel { friction: checked_friction(grid, square("1 0 1 1")?)? }
+    assert best_route(grid, 0, 3, rules)?.cells == [0, 2, 3]
+    assert reachable(grid, 0, rules, false, 2.0)?.z == [1.0, VOID, 1.0, 0.0]
+    assert unreachable(grid, 0, 1, rules)
+    assert cost_distance(grid, 0, rules, false)?.z == [0.0, VOID, 2.0, 4.0]
+}
+
+test "zero-margin corridors include all tied alternatives and reject disconnected endpoints" {
+    let grid = terrain_grid("0 0 0 0 9 0 0 0 0")?
+    let mask = corridor(grid, 3, 5, Travel {}, 0.0)?
+    assert mask.z == [0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0]
+    let impassable = square("1 -9999 -9999 1")?
+    let rejected = try { let _ = corridor(impassable, 0, 3, Travel {}, 1.0)?; false } catch { Problem { .. } => true }
+    assert rejected
+}
+
+test "misregistered and nonpositive fractional friction layers fail" {
+    let grid = square("2 2 2 2")?
+    let shifted = grid
+    shifted.frame.south = 1.0
+    let geographic = grid
+    geographic.frame.crs = Reference { model: 2, code: 4326 }
+    for bad in [square("1 1 0.99 1")?, square("-1 1 1 1")?, plane_grid()?, shifted, geographic] {
+        let rejected = try { let _ = checked_friction(grid, bad)?; false } catch { Problem { .. } => true }
+        assert rejected
+    }
+}
+
+test "a zero budget returns the origin even when all adjacent steps are blocked" {
+    let grid = square("1 -9999 -9999 3")?
+    assert reachable(grid, 0, Travel {}, false, 0.0)?.z == [1.0, VOID, VOID, 0.0]
+    let rejected = try { let _ = reachable(grid, 0, Travel {}, false, -1.0)?; false } catch { Problem { .. } => true }
+    assert rejected
+}
