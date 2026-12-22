@@ -1,0 +1,87 @@
+namespace ridgeline
+
+pub fn crop(grid: Grid, col: u64, row: u64, cols: u64, rows: u64) -> Grid fails { Problem } {
+    let f = grid.frame
+    let first = cell_index(f, col, row)?
+    if cols == 0 || rows == 0 || cols > f.cols - col || rows > f.rows - row {
+        fail Problem { why: "crop must fit entirely inside the grid" }
+    }
+    let frame = Frame {
+        cols, rows, cell: f.cell,
+        west: f.west + col.to_f64() * f.cell,
+        south: f.south + (f.rows - row - rows).to_f64() * f.cell,
+    }
+    validate_frame(frame)?
+    let result = Grid { frame }
+    for y in 0..rows {
+        let start = first + y * f.cols
+        for x in 0..cols { result.z.push(grid.z[start + x]) }
+    }
+    result
+}
+
+pub fn refine(grid: Grid, factor: u64) -> Grid fails { Problem } {
+    if factor == 0 || factor > 4096 { fail Problem { why: "expected a refinement factor from 1 to 4096" } }
+    if factor == 1 { return grid }
+    let frame = grid.frame
+    frame.cols *= factor
+    frame.rows *= factor
+    frame.cell /= factor.to_f64()
+    validate_frame(frame)?
+    let result = Grid { frame }
+    for row in 0..frame.rows {
+        let y = (row.to_f64() + 0.5) / factor.to_f64() - 0.5
+        for col in 0..frame.cols {
+            let x = (col.to_f64() + 0.5) / factor.to_f64() - 0.5
+            result.z.push(bilinear(grid, x, y))
+        }
+    }
+    result
+}
+
+pub fn coarsen(grid: Grid, factor: u64) -> Grid fails { Problem } {
+    let frame = grid.frame
+    if factor == 0 || frame.cols % factor != 0 || frame.rows % factor != 0 {
+        fail Problem { why: "coarsening factor must divide both grid dimensions" }
+    }
+    if factor == 1 { return grid }
+    frame.cols /= factor
+    frame.rows /= factor
+    frame.cell *= factor.to_f64()
+    validate_frame(frame)?
+    let result = Grid { frame }
+    for row in 0..frame.rows {
+        for col in 0..frame.cols {
+            let count: u64 = 0
+            let mean = 0.0
+            for y in 0..factor {
+                let start = (row * factor + y) * grid.frame.cols + col * factor
+                for x in 0..factor {
+                    let z = grid.z[start + x]
+                    if z != VOID {
+                        count += 1
+                        mean += (z - mean) / count.to_f64()
+                    }
+                }
+            }
+            result.z.push(if count == 0 { VOID } else { mean })
+        }
+    }
+    result
+}
+
+pub fn ascii_text(grid: Grid) -> str {
+    let f = grid.frame
+    let output = "ncols ${f.cols}\nnrows ${f.rows}\nxllcorner "
+    output.push_f64_shortest(f.west)
+    output.push("\nyllcorner ")
+    output.push_f64_shortest(f.south)
+    output.push("\ncellsize ")
+    output.push_f64_shortest(f.cell)
+    output.push("\nNODATA_value $VOID")
+    for i in 0..grid.z.len() {
+        output.push(if i % f.cols == 0 { "\n" } else { " " })
+        output.push_f64_shortest(grid.z[i])
+    }
+    output
+}

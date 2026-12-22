@@ -3,6 +3,11 @@ namespace ridgeline
 const HELP: str = """
     ridgeline info GRID.asc
     ridgeline cell GRID.asc COLUMN ROW
+    ridgeline sample GRID.asc X Y [linear|nearest]
+    ridgeline ascii GRID.asc
+    ridgeline crop GRID.asc COLUMN ROW WIDTH HEIGHT
+    ridgeline refine GRID.asc FACTOR
+    ridgeline coarsen GRID.asc FACTOR
 
     Columns run east from zero. Rows run south from zero.
     """
@@ -25,6 +30,21 @@ fn dispatch(args: Vec<str>) -> str needs { std.sys.Fs } fails { Problem, std.sys
         let grid = read_grid(args[1])?
         let id = cell_index(grid.frame, unsigned(args[2])?, unsigned(args[3])?)?
         return cell_json(grid, id)
+    }
+    if args[0] == "sample" && (args.len() == 4 || args.len() == 5) {
+        let method = if args.len() == 5 { args[4] } else { "linear" }
+        return sample_json(read_grid(args[1])?, decimal(args[2])?, decimal(args[3])?, method)?
+    }
+    if args[0] == "ascii" && args.len() == 2 { return ascii_text(read_grid(args[1])?) }
+    if args[0] == "crop" && args.len() == 6 {
+        let grid = crop(read_grid(args[1])?, unsigned(args[2])?, unsigned(args[3])?, unsigned(args[4])?, unsigned(args[5])?)?
+        return ascii_text(grid)
+    }
+    if args[0] == "refine" && args.len() == 3 {
+        return ascii_text(refine(read_grid(args[1])?, unsigned(args[2])?)?)
+    }
+    if args[0] == "coarsen" && args.len() == 3 {
+        return ascii_text(coarsen(read_grid(args[1])?, unsigned(args[2])?)?)
     }
     fail Problem { why: "expected a command, see --help" }
 }

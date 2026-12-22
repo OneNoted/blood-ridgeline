@@ -27,3 +27,12 @@ def grid_text(rows, west=0, south=0, step=1, missing=-9999, centered=False):
         assert len(row) == len(rows[0])
         fields.append(" ".join(str(missing if value is None else value) for value in row))
     return "\n".join(fields) + "\n"
+
+
+def parse_grid(raw):
+    lines = raw.decode("ascii").splitlines()
+    fields = {k.lower(): float(v) for k, v in (line.split() for line in lines[:6])}
+    missing = fields["nodata_value"]
+    rows = [[None if v == missing else v for v in map(float, line.split())] for line in lines[6:]]
+    assert len(rows) == fields["nrows"] and all(len(row) == fields["ncols"] for row in rows)
+    return fields, rows

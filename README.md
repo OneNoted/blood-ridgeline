@@ -1,6 +1,8 @@
 # Ridgeline
 
-Ridgeline reads north-up digital elevation models in Blood. Inspect the map extent and elevation distribution or locate a sample in grid and map coordinates.
+Ridgeline reads north-up digital elevation models in Blood. Inspect a survey, interpolate heights between samples and extract a smaller raster in the original map coordinates.
+
+[Release notes](docs/releases.md)
 
 ## Build
 
@@ -24,4 +26,19 @@ The sample grid has 20 cells. Its lowest measured point is 6 at map coordinates 
 
 Input follows the ESRI ASCII Grid convention with square cells. Supply `ncols`, `nrows`, `cellsize` and either `xllcorner` and `yllcorner` or both lower-left center coordinates. Header names ignore case. Space, tab and line breaks separate values. The default `NODATA_value` is -9999. Each field fits in 64 bytes. The grid holds up to 262,144 cells, 4,096 per side, in 16 MiB. Map coordinates may reach ±1 billion, cell sizes range from 0.00001 to one million, and valid elevations from -1 million to 1 million. No coordinate system is inferred.
 
-Use `mise run oracle` with Python 3 to compare registration and statistics against independent calculations.
+## Sample and rescale
+
+```sh
+mise run run -- sample examples/notch.asc 440 150
+mise run run -- sample examples/notch.asc 440 150 nearest
+mise run run -- crop examples/notch.asc 1 1 2 2 > pass.asc
+mise run run -- refine pass.asc 3 > fine.asc
+mise run run -- coarsen pass.asc 2 > mean.asc
+mise run run -- ascii examples/notch.asc > normalized.asc
+```
+
+The default bilinear sample at (440, 150) is 56.5. A missing neighbor with positive weight makes the result null. Values extend from the first and last centers out to the map edges. Nearest sampling on a boundary favors the eastern or southern cell.
+
+Crops take a starting column, row, width and height. Refinement divides the cell size by the given integer and uses bilinear interpolation at new centers. Coarsening averages measured heights within each block. Its factor must divide both dimensions. Output grids use lower-left corner registration and `-9999999` for gaps, leaving `-9999` available as a measured value.
+
+Use `mise run oracle` with Python 3 to compare registration, statistics and raster operations against independent calculations.
