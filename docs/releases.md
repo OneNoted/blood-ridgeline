@@ -1,5 +1,6 @@
 # Releases
 
+- [0.16.0](releases/v0.16.0.md) · Measure triangulated surfaces, write Wavefront geometry and close terrain into binary STL solids.
 - [0.15.0](releases/v0.15.0.md) · Index XYZ observations, test withheld predictions and reconstruct terrain with three local estimators.
 - [0.14.0](releases/v0.14.0.md) · Align repeated surveys and quantify paired errors, cut and fill, and measured overlap.
 - [0.13.0](releases/v0.13.0.md) · Find the last dry crossing and experiment with a rising water level in the offline atlas.

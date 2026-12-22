@@ -56,4 +56,5 @@ run = [
     "python3 tests/points.py",
     "python3 tests/interpolation.py",
     "python3 tests/mesh.py",
+    "python3 tests/solid.py",
 ]

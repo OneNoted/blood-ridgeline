@@ -1,0 +1,114 @@
+namespace ridgeline
+
+struct Vertex3 {
+    x: f64
+    y: f64
+    z: f64
+}
+
+pub struct Solid {
+    binary: bool
+    bytes: std.bytes.Bytes
+    facets: u64 = 0
+    low: f64 = 0.0
+    high: f64 = 0.0
+    area: Compensated = Compensated {}
+    volume: Compensated = Compensated {}
+}
+
+fn float_vertex(f: Frame, id: u64, height: f64) -> Vertex3 {
+    let v = local_vertex(f, id)
+    Vertex3 { x: v.x.to_f32().to_f64(), y: v.y.to_f32().to_f64(), z: height.to_f32().to_f64() }
+}
+
+fn on_floor(v: Vertex3) -> Vertex3 {
+    Vertex3 { x: v.x, y: v.y, z: 0.0 }
+}
+
+fn write_triple(mut bytes: std.bytes.Bytes, v: Vertex3) {
+    bytes.push_u32_le(v.x.to_f32().to_bits())
+    bytes.push_u32_le(v.y.to_f32().to_bits())
+    bytes.push_u32_le(v.z.to_f32().to_bits())
+}
+
+fn facet(mut solid: Solid, a: Vertex3, b: Vertex3, c: Vertex3) fails { Problem } {
+    let u = Vertex3 { x: b.x - a.x, y: b.y - a.y, z: b.z - a.z }
+    let v = Vertex3 { x: c.x - a.x, y: c.y - a.y, z: c.z - a.z }
+    let nx = u.y * v.z - u.z * v.y
+    let ny = u.z * v.x - u.x * v.z
+    let nz = u.x * v.y - u.y * v.x
+    let length = nx.hypot(ny).hypot(nz)
+    if length <= 0.0 || !length.is_finite() { fail Problem { why: "degenerate relief facet at stored precision" } }
+    accumulate(mut solid.area, 0.5 * length)
+    accumulate(mut solid.volume, nz * (a.z + b.z + c.z) / 6.0)
+    solid.facets += 1
+    if solid.binary {
+        write_triple(mut solid.bytes, Vertex3 { x: nx / length, y: ny / length, z: nz / length })
+        write_triple(mut solid.bytes, a)
+        write_triple(mut solid.bytes, b)
+        write_triple(mut solid.bytes, c)
+        solid.bytes.push_u16_le(0u16)
+    }
+}
+
+fn close_mesh(mut solid: Solid, f: Frame, mesh: TerrainMesh, top: Vec<Vertex3>) fails { Problem } {
+    for t in mesh.faces {
+        let a = top[t.a]
+        let b = top[t.b]
+        let c = top[t.c]
+        facet(mut solid, a, b, c)?
+        facet(mut solid, on_floor(a), on_floor(c), on_floor(b))?
+    }
+    for i in 0..mesh.edges.len() {
+        let sides = mesh.edges[i]
+        if sides == 0 { continue }
+        let a = top[i]
+        for d in 0..8 {
+            if sides & (1 << d) == 0 { continue }
+            let b = top[adjacent(f, i, d)]
+            facet(mut solid, b, a, on_floor(a))?
+            facet(mut solid, b, on_floor(a), on_floor(b))?
+        }
+    }
+}
+
+pub fn relief_solid(grid: Grid, base: f64, scale: f64, binary: bool) -> Solid fails { Problem } {
+    if !base.is_finite() || base.abs() > 2000000.0 || !scale.is_finite() || scale < 0.001 || scale > 1000.0 {
+        fail Problem { why: "use a base within ±2000000 and a vertical scale from 0.001 to 1000" }
+    }
+    let mesh = triangulate(grid)?
+    if mesh.faces.len() == 0 { fail Problem { why: "terrain contains no triangles" } }
+    if mesh.pinches > 0 { fail Problem { why: "boundary fans touch at ${mesh.pinches} vertices, crop or repair the mask" } }
+    let count = 2 * (mesh.faces.len() + mesh.boundary)
+    let size = 84 + 50 * count
+    if size > BYTE_LIMIT { fail Problem { why: "solid would exceed 16 MiB" } }
+    let bytes = std.bytes.Bytes.new()
+    if binary {
+        bytes = std.bytes.Bytes.with_capacity(size)
+        for i in 0..20 { bytes.push_u32_le(0u32) }
+        bytes.push_u32_le(count.to_u32())
+    }
+    let solid = Solid { bytes: move bytes, binary }
+    let top: Vec<Vertex3> = []
+    for i in 0..grid.z.len() {
+        let v = float_vertex(grid.frame, i, (grid.z[i] - base) * scale)
+        if mesh.vertex[i] != 0 {
+            if v.z <= 0.0 { fail Problem { why: "base must lie below every used vertex at Float32 precision" } }
+            if solid.low == 0.0 || v.z < solid.low { solid.low = v.z }
+            solid.high = solid.high.max(v.z)
+        }
+        top.push(v)
+    }
+    close_mesh(mut solid, grid.frame, mesh, top)?
+    if solid.facets != count || (binary && solid.bytes.len() != size) {
+        fail Problem { why: "inconsistent facet count while closing the terrain" }
+    }
+    solid
+}
+
+fn solid_json(solid: Solid, base: f64, scale: f64) -> str {
+    let text = "{\"base\":$base,\"verticalScale\":$scale,\"facets\":${solid.facets},\"bytes\":${84 + solid.facets * 50}"
+    text.push(",\"minThickness\":${solid.low},\"maxThickness\":${solid.high}")
+    text.push(",\"area\":${solid.area.sum},\"volume\":${solid.volume.sum}}")
+    text
+}

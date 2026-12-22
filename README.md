@@ -286,6 +286,15 @@ mise run run -- obj examples/notch.asc local > small.obj
 
 The surface joins measured cell centers. The notch has 23 triangles, a plan area of 4,600 and a sloping area of about 7,508 square units. A local Wavefront export subtracts the southwest center coordinate from each horizontal position, preserving elevations. `mesh` reports the translation as `origin`.
 
+### Close a relief model
+
+```sh
+mise run run -- solid-info examples/knoll.asc -2 1.5
+mise run run -- stl examples/knoll.asc -2 1.5 > knoll.stl
+```
+
+The binary solid extends each triangle down to the chosen base. Here the floor lies two units below the zero datum and vertical distances are multiplied by 1.5. See [terrain meshes](docs/mesh.md) for holes, disconnected parts, point contacts and coordinate precision.
+
 ## Render relief
 
 ```sh
