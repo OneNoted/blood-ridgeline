@@ -1,0 +1,141 @@
+namespace ridgeline
+
+pub struct SiteChoice {
+    mask: u64 = 0
+    confirmed: u64 = 0
+    possible: u64 = 0
+}
+
+pub struct SitePlan {
+    total: u64
+    required: u64
+    choices: Vec<SiteChoice> = []
+}
+
+fn target_weights(grid: Grid, weights: Grid) -> Vec<u64> fails { Problem } {
+    require_planar(weights.frame)?
+    if !aligned(grid.frame, weights.frame) { fail Problem { why: "demand and survey grids must align" } }
+    let demand: Vec<u64> = []
+    for i in 0..grid.z.len() {
+        let w = weights.z[i]
+        if w != VOID && (!w.is_finite() || w < 0.0 || w > 1000000.0 || w != w.floor()) {
+            fail Problem { why: "demand must be missing or a whole number from 0 to 1000000" }
+        }
+        demand.push(if w == VOID || grid.z[i] == VOID { 0 } else { w.to_u64() })
+    }
+    demand
+}
+
+fn subset_totals(masks: Vec<u64>, weights: Vec<u64>, size: u64) -> Vec<u64> {
+    let sums: Vec<u64> = []
+    sums.resize(size, 0)
+    for i in 0..masks.len() { sums[masks[i]] += weights[i] }
+    let bit: u64 = 1
+    while bit < size {
+        let start = bit
+        while start < size {
+            for j in start..(start + bit) { sums[j] += sums[j - bit] }
+            start += 2 * bit
+        }
+        bit *= 2
+    }
+    sums
+}
+
+fn covered_weight(sums: Vec<u64>, selected: u64, twice: bool) -> u64 {
+    let all = sums.len() - 1
+    let unused = all ^ selected
+    let unseen = sums[unused]
+    let covered = sums[all] - unseen
+    if twice {
+        let rest = selected
+        while rest != 0 {
+            let bit = 1 << rest.trailing_zeros()
+            covered -= sums[unused | bit] - unseen
+            rest ^= bit
+        }
+    }
+    covered
+}
+
+pub fn choose_sites(links: Coverage, weights: Vec<u64>, count: u64, twice: bool) -> SitePlan fails { Problem } {
+    if count == 0 || count > links.sites.len() || links.sites.len() > 16 {
+        fail Problem { why: "choose between one and the number of available sites" }
+    }
+    if weights.len() != links.confirmed.len() || weights.len() != links.possible.len() {
+        fail Problem { why: "demand must match visibility footprint" }
+    }
+    let size = 1 << links.sites.len()
+    let lower = subset_totals(links.confirmed, weights, size)
+    let upper = subset_totals(links.possible, weights, size)
+    let plan = SitePlan { total: lower[size - 1], required: if twice { 2 } else { 1 } }
+    plan.choices.resize(count, SiteChoice {})
+    for mask in 1..size {
+        let used = mask.count_ones().to_u64()
+        if used > count { continue }
+        let best = plan.choices[used - 1]
+        let confirmed = covered_weight(lower, mask, twice)
+        if confirmed < best.confirmed { continue }
+        let possible = covered_weight(upper, mask, twice)
+        if best.mask == 0 || confirmed > best.confirmed || possible > best.possible {
+            plan.choices[used - 1] = SiteChoice { mask, confirmed, possible }
+        }
+    }
+    plan
+}
+
+fn choice_json(choice: SiteChoice, count: u64) -> str {
+    let text = "{\"confirmed\":${choice.confirmed},\"possible\":${choice.possible},\"sites\":["
+    let first = true
+    for i in 0..count {
+        if choice.mask & (1 << i) == 0 { continue }
+        if !first { text.push(",") }
+        text.push("$i")
+        first = false
+    }
+    text.push("]}")
+    text
+}
+
+fn site_plan_json(links: Coverage, plan: SitePlan, f: Frame) -> str {
+    let text = "{\"demand\":${plan.total},\"required\":${plan.required},\"candidates\":["
+    for i in 0..links.sites.len() {
+        if i > 0 { text.push(",") }
+        let site = links.sites[i]
+        let p = center(f, site.cell)
+        text.push("{\"id\":$i,\"col\":${site.cell % f.cols},\"row\":${site.cell / f.cols},\"eye\":${site.eye}")
+        text.push(",\"x\":${p.x},\"y\":${p.y}}")
+    }
+    text.push("],\"choices\":[")
+    for i in 0..plan.choices.len() {
+        if i > 0 { text.push(",") }
+        text.push(choice_json(plan.choices[i], links.sites.len()))
+    }
+    text.push("]}")
+    text
+}
+
+fn site_plan_command(grid: Grid, args: Vec<str>) -> str needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
+    let observations = read_xyz(args[2])?
+    let count = unsigned(args[5])?
+    let weights: Vec<u64> = []
+    let twice = false
+    let map = false
+    let i: u64 = 6
+    while i < args.len() {
+        if args[i] == "--weights" && i + 1 < args.len() && weights.len() == 0 {
+            i += 1
+            weights = target_weights(grid, read_grid(args[i])?)?
+        } else if args[i] == "--twice" && !twice { twice = true }
+        else if args[i] == "--map" && !map { map = true }
+        else { fail Problem { why: "invalid or repeated planning option" } }
+        i += 1
+    }
+    if weights.len() == 0 {
+        for z in grid.z { weights.push(if z == VOID { 0 } else { 1 }) }
+    }
+    let links = coverage(grid, observations, decimal(args[3])?, decimal(args[4])?)?
+    let plan = choose_sites(links, weights, count, twice)?
+    if map { return ascii_text(coverage_grid(grid, links, plan.choices[count - 1].mask, false)) }
+    site_plan_json(links, plan, grid.frame)
+}

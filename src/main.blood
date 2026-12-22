@@ -58,6 +58,7 @@ const HELP: str = """
     ridgeline sight GRID C1 R1 C2 R2 EYE TARGET
     ridgeline viewshed GRID COLUMN ROW EYE TARGET [RADIUS]
     ridgeline coverage GRID SITES.csv TARGET RADIUS [possible]
+    ridgeline siteplan GRID SITES.csv TARGET RADIUS COUNT [--twice] [--weights GRID] [--map]
     ridgeline horizon GRID COLUMN ROW EYE AZIMUTH [RADIUS]
     ridgeline skyline GRID COLUMN ROW EYE BEARINGS [RADIUS]
     ridgeline shadow GRID AZIMUTH ALTITUDE [RADIUS]
@@ -187,6 +188,7 @@ fn dispatch(args: Vec<str>) -> str needs { std.sys.Fs } fails { Problem, std.sys
         if args[0] == "sight" { return sight_json(grid, start, end, decimal(args[6])?, decimal(args[7])?)? }
         return profile_json(profile(grid, start, end)?)
     }
+    if args[0] == "siteplan" && args.len() >= 6 { return site_plan_command(read_grid(args[1])?, args)? }
     if args[0] == "coverage" && (args.len() == 5 || (args.len() == 6 && args[5] == "possible")) {
         let grid = read_grid(args[1])?
         let links = coverage(grid, read_xyz(args[2])?, decimal(args[3])?, decimal(args[4])?)?

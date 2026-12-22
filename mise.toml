@@ -62,4 +62,5 @@ run = [
     "python3 tests/horizon.py",
     "python3 tests/solar.py",
     "python3 tests/coverage.py",
+    "python3 tests/siteplan.py",
 ]

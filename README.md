@@ -254,6 +254,15 @@ mise run run -- coverage examples/spur.asc examples/lookouts.csv 1 95 possible >
 
 Each XYZ row supplies a cell center and an eye height above the measured ground. With a target one unit above ground, these examples count the confirmed links within 95 map units and then include unresolved links for an upper bound. Missing targets stay missing. A measured target out of reach has count zero.
 
+### Choose a group of lookouts
+
+```sh
+mise run run -- siteplan examples/spur.asc examples/lookouts.csv 1 95 4
+mise run run -- siteplan examples/spur.asc examples/lookouts.csv 1 95 3 --twice --weights examples/demand.asc --map > lookouts.asc
+```
+
+Four of the eight candidates can see every measured target in the example. With a two-link requirement and unequal target weights the best group changes. See [planning observation sites](docs/coverage.md) for the exact selection rule.
+
 ### Trace a skyline
 
 ```sh

@@ -1,5 +1,6 @@
 # Releases
 
+- [0.19.0](releases/v0.19.0.md) · Optimize confirmed one-site or two-site visibility with demand weights and explicit gap bounds.
 - [0.18.0](releases/v0.18.0.md) · Trace arbitrary horizons, measure terrain shade and chart an idealized solar day.
 - [0.17.0](releases/v0.17.0.md) · Explore colored 3D terrain and route profiles in a portable offline scene or export binary glTF.
 - [0.16.0](releases/v0.16.0.md) · Measure triangulated surfaces, write Wavefront geometry and close terrain into binary STL solids.
