@@ -194,6 +194,14 @@ Both binary Netpbm images use one pixel per cell with north at the top. `shade` 
 
 `color` interpolates between forest, grass, moor, stone and snow colors with northwest illumination. The optional lower and upper heights hold the color scale fixed across images. By default it spans the measured minimum and maximum. Missing samples appear black. `png` uses the same colors with transparent gaps for overlays. It writes one RGBA pixel per grid cell using stored deflate blocks. The PNG has no map registration tags.
 
+## Read SRTM HGT tiles
+
+Use `hgt-info FILE.hgt` to check a local uncompressed tile with a southwest-corner name such as `N00E000.hgt`. The file must contain 1,201 × 1,201 or 3,601 × 3,601 signed 16-bit big-endian postings. The minimum integer (−32,768) marks a void. Neighboring tiles share their outer posts.
+
+Redirect `hgt FILE.hgt` to a GeoTIFF for a 401 × 401 overview at nine arc seconds, including both borders. For full resolution use `hgt FILE.hgt COLUMN ROW WIDTH HEIGHT`. Positions run from zero at the northwest post. A final stride selects every nth sample in each dimension. Width and height count output samples. This is decimation without averaging. The reader seeks to each selected row and reads at most 7,202 bytes per row. The output grid limits still apply.
+
+Output coordinates are geographic (EPSG 4326). Exported pixel centers fall on the original posts, so nominal pixel edges extend half a spacing beyond the selected samples. Elevations retain their input vertical datum.
+
 ## Exchange GeoTIFFs
 
 ```sh

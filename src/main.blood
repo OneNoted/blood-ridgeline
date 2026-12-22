@@ -6,6 +6,8 @@ const HELP: str = """
     ridgeline survey [GRID INTERVAL [FRICTION]]
     ridgeline view [GRID INTERVAL [FRICTION]]
     ridgeline sheet [GRID INTERVAL [MIN_CELLS]]
+    ridgeline hgt-info FILE.hgt
+    ridgeline hgt FILE.hgt [COLUMN ROW WIDTH HEIGHT [STRIDE]]
     ridgeline tiff-info FILE.tif
     ridgeline place FILE.tif WEST SOUTH CELL
     ridgeline tiff GRID [projected|geographic EPSG]
@@ -74,6 +76,7 @@ fn read_grid(path: str) -> Grid needs { std.sys.Fs } fails { Problem, std.sys.Io
 
 fn dispatch(args: Vec<str>) -> str needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
     if args.len() == 0 || (args.len() == 1 && args[0] == "--help") { return HELP }
+    if args[0] == "hgt-info" && args.len() == 2 { return hgt_info(hgt_layout(args[1])?) }
     if args[0] == "survey" { return survey_command(args)? }
     if args[0] == "view" { return viewer_html(survey_command(args)?, viewer_files()?)? }
     if args[0] == "sites" && args.len() == 1 { return mark_json(gannet_survey()?) }
@@ -194,6 +197,11 @@ fn render(grid: Grid, args: Vec<str>) -> std.bytes.Bytes fails { Problem } {
 }
 
 fn emit(args: Vec<str>) needs { std.sys.Fs, std.sys.Stdio } fails { Problem, std.sys.IoError } {
+    if args.len() > 0 && args[0] == "hgt" {
+        let image = geo_bytes(hgt_command(args)?)
+        std.sys.Stdio.write_out(image.view_of())?
+        return
+    }
     if (args.len() == 2 || args.len() == 4) && (args[0] == "tiff" || args[0] == "shade" || args[0] == "color" || args[0] == "png") {
         let output = render(read_grid(args[1])?, args)?
         std.sys.Stdio.write_out(output.view_of())?
