@@ -100,6 +100,15 @@ mise run run -- bands examples/notch.asc 20 48 80 > bands.asc
 
 Supply 1 to 256 strictly increasing reference heights. `levels` measures area below, at and above each plane. Fill and cut volumes integrate vertical differences over square cell footprints, regardless of connectivity. Unknown ground has a separate area and contributes no volume. A `bands` raster counts how many thresholds each sample reaches. At height 48 the code is two in this example.
 
+## Separate contiguous patches
+
+```sh
+mise run run -- patches examples/knoll.asc 6 10 > labels.asc
+mise run run -- sieve examples/knoll.asc 2 6 10 > tall.asc
+```
+
+Both commands select the lower elevation bound and exclude the upper bound. Omit the pair to use all measured cells. Only neighbors sharing a side connect. Each patch label is one plus the row-major index of its first cell. Labels are zero outside the selection and missing in gaps. `sieve` retains original heights of selected patches meeting the minimum size and masks everything else. The example keeps the two adjacent high cells and drops two isolated peaks.
+
 ## Fill closed depressions
 
 ```sh

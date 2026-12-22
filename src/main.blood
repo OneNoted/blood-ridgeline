@@ -23,6 +23,8 @@ const HELP: str = """
     ridgeline png GRID [LOW HIGH]
     ridgeline levels GRID HEIGHT ...
     ridgeline bands GRID HEIGHT ...
+    ridgeline patches GRID [LOW HIGH]
+    ridgeline sieve GRID MIN_CELLS [LOW HIGH]
     ridgeline fill GRID [report|height|depth]
     ridgeline drain GRID
     ridgeline flow GRID direction|accumulation|basin|order
@@ -125,6 +127,9 @@ fn dispatch(args: Vec<str>) -> str needs { std.sys.Fs } fails { Problem, std.sys
     if (args[0] == "cost" && args.len() >= 4) || (args[0] == "reach" && args.len() >= 5) ||
         (args[0] == "corridor" && args.len() >= 7) {
         return access_command(read_grid(args[1])?, args)?
+    }
+    if (args[0] == "patches" && args.len() >= 2) || (args[0] == "sieve" && args.len() >= 3) {
+        return patch_command(read_grid(args[1])?, args)?
     }
     if args[0] == "drain" && args.len() == 2 {
         let grid = read_grid(args[1])?
