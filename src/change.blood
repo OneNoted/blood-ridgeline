@@ -76,11 +76,15 @@ fn ordered_median(values: Vec<f64>) -> f64 {
 }
 
 fn change_errors(report: Change) -> ChangeErrors {
+    residual_errors(report.raw.z, report.pairs)
+}
+
+fn residual_errors(raw: Vec<f64>, stats: Summary) -> ChangeErrors {
     let values: Vec<f64> = []
     let total = Compensated {}
     let squares = Compensated {}
-    let scale = report.pairs.minimum.abs().max(report.pairs.maximum.abs())
-    for z in report.raw.z {
+    let scale = stats.minimum.abs().max(stats.maximum.abs())
+    for z in raw {
         if z == VOID { continue }
         values.push(z)
         accumulate(mut total, z.abs())

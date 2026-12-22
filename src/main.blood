@@ -17,6 +17,9 @@ const HELP: str = """
     ridgeline xyz GRID
     ridgeline points SURVEY.csv
     ridgeline near SURVEY.csv X Y K RADIUS
+    ridgeline interpolate SURVEY.csv TEMPLATE nearest|idw|plane|count|distance K RADIUS
+    ridgeline assess SURVEY.csv K RADIUS
+    ridgeline holdouts SURVEY.csv K RADIUS
     ridgeline info GRID
     ridgeline cell GRID COLUMN ROW
     ridgeline terrain GRID COLUMN ROW
@@ -144,6 +147,16 @@ fn dispatch(args: Vec<str>) -> str needs { std.sys.Fs } fails { Problem, std.sys
         let q = checked_position(decimal(args[2])?, decimal(args[3])?)?
         let window = search_window(unsigned(args[4])?, decimal(args[5])?)?
         return nearby_json(spatial_index(read_xyz(args[1])?)?, q, window)
+    }
+    if args[0] == "interpolate" && args.len() == 6 {
+        let window = search_window(unsigned(args[4])?, decimal(args[5])?)?
+        return ascii_text(interpolate_grid(read_xyz(args[1])?, read_grid(args[2])?.frame, args[3], window)?)
+    }
+    if (args[0] == "assess" || args[0] == "holdouts") && args.len() == 4 {
+        let window = search_window(unsigned(args[2])?, decimal(args[3])?)?
+        let results = hold_out(read_xyz(args[1])?, window)?
+        if args[0] == "assess" { return assessment_json(results) }
+        return holdout_csv(results)
     }
     if args[0] == "info" && args.len() == 2 { return info_json(read_grid(args[1])?) }
     if (args[0] == "profile" && args.len() == 6) || (args[0] == "sight" && args.len() == 8) {

@@ -54,4 +54,5 @@ run = [
     "python3 tests/align.py",
     "python3 tests/change.py",
     "python3 tests/points.py",
+    "python3 tests/interpolation.py",
 ]

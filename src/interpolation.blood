@@ -1,0 +1,71 @@
+namespace ridgeline
+
+const SEARCH_BUDGET: u64 = 2000000
+
+fn inverse_distance(hits: Vec<Contact>) -> f64 {
+    let total = Compensated {}
+    let weights = Compensated {}
+    let nearest = hits[0].distance
+    for hit in hits {
+        let ratio = nearest / hit.distance
+        let w = ratio * ratio
+        accumulate(mut total, w * hit.reading.z)
+        accumulate(mut weights, w)
+    }
+    (total.sum / weights.sum).clamp(-1000000.0, 1000000.0)
+}
+
+fn local_plane(hits: Vec<Contact>, q: Point) -> f64 {
+    if hits.len() < 3 { return VOID }
+    let origin = hits[0].reading
+    let scale = hits[hits.len() - 1].distance
+    let sums = PlaneSums {}
+    for hit in hits {
+        let p = hit.reading
+        let x = (p.x - origin.x) / scale
+        let y = (p.y - origin.y) / scale
+        let ratio = hits[0].distance / hit.distance
+        add_offset(mut sums, x, y, p.z - origin.z, ratio * ratio)
+    }
+    let fit = LocalSurface {}
+    solve_plane(mut fit, sums, 1.0)
+    if !fit.fit { return VOID }
+    let x = (q.x - origin.x) / scale - sums.x / sums.weight
+    let y = (q.y - origin.y) / scale - sums.y / sums.weight
+    let z = origin.z + sums.z / sums.weight + x * fit.dx + y * fit.dy
+    if !z.is_finite() || z.abs() > 1000000.0 { VOID } else { z }
+}
+
+fn point_estimate(near: Nearest, q: Point, method: str) -> f64 {
+    let hits = near.matches
+    if method == "count" { return hits.len().to_f64() }
+    if hits.len() == 0 { return VOID }
+    if method == "distance" { return hits[0].distance }
+    if method == "nearest" || hits[0].distance == 0.0 { return hits[0].reading.z }
+    if method == "idw" { return inverse_distance(hits) }
+    local_plane(hits, q)
+}
+
+fn bounded_query(index: SpatialIndex, q: Point, window: SearchWindow, skip: u64, mut budget: u64) -> Nearest fails { Problem } {
+    let result = query_points(index, q, window, skip)
+    if result.visits > budget { fail Problem { why: "point search exceeds two million site visits, reduce the area or radius" } }
+    budget -= result.visits
+    result
+}
+
+pub fn interpolate_grid(readings: Vec<Reading>, frame: Frame, method: str, window: SearchWindow) -> Grid fails { Problem } {
+    require_planar(frame)?
+    validate_frame(frame)?
+    if method != "idw" && method != "plane" && method != "nearest" && method != "count" && method != "distance" {
+        fail Problem { why: "use nearest, idw, plane, count or distance for gridding" }
+    }
+    let index = spatial_index(readings)?
+    let result = Grid { frame }
+    let budget = SEARCH_BUDGET
+    for i in 0..frame.cols * frame.rows {
+        let q = center(frame, i)
+        let near = bounded_query(index, q, window, NO_CELL, mut budget)?
+        result.z.push(point_estimate(near, q, method))
+    }
+    result
+}

@@ -74,6 +74,16 @@ mise run run -- near examples/transects.csv 135 135 4 25
 
 `xyz` exports one row per measured cell center in north-to-south order. `points` summarizes an unquoted CSV of planar coordinates and measured heights. An initial `x,y,z` header is optional. Sites must be distinct. Supply up to 32,768 observations. The index returns up to 32 neighbors inside the inclusive search radius, ordered by distance and then by zero-based file order.
 
+### Reconstruct a surface
+
+```sh
+mise run run -- assess examples/transects.csv 6 36
+mise run run -- interpolate examples/transects.csv examples/knoll.asc idw 6 36 > modeled.asc
+mise run run -- view modeled.asc 1 > modeled.html
+```
+
+The example uses up to six neighbors within 36 units of each new center. Compare nearest, inverse-square and weighted plane estimates with [leave-one-out validation](docs/points.md), and check sampling distances before interpreting a model.
+
 ## Sample and rescale
 
 ```sh

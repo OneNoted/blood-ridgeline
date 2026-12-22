@@ -1,0 +1,66 @@
+namespace ridgeline
+
+pub struct Prediction {
+    actual: Reading
+    count: u64
+    distance: f64
+    nearest: f64
+    idw: f64
+    plane: f64
+}
+
+pub fn hold_out(readings: Vec<Reading>, window: SearchWindow) -> Vec<Prediction> fails { Problem } {
+    let index = spatial_index(readings)?
+    let results: Vec<Prediction> = []
+    let budget = SEARCH_BUDGET
+    for p in readings {
+        let q = Point { x: p.x, y: p.y }
+        let near = bounded_query(index, q, window, p.id, mut budget)?
+        results.push(Prediction {
+            actual: p, count: near.matches.len(), distance: point_estimate(near, q, "distance"),
+            nearest: point_estimate(near, q, "nearest"), idw: point_estimate(near, q, "idw"),
+            plane: point_estimate(near, q, "plane"),
+        })
+    }
+    results
+}
+
+fn score_predictions(results: Vec<Prediction>, method: str) -> str {
+    let values: Vec<f64> = []
+    let stats = Summary {}
+    for r in results {
+        let z = match method { "nearest" => r.nearest, "idw" => r.idw, _ => r.plane }
+        if z == VOID { continue }
+        let error = z - r.actual.z
+        values.push(error)
+        observe(mut stats, error, r.actual.id)
+    }
+    let text = "{\"predicted\":${stats.count},\"unknown\":${results.len() - stats.count},\"errors\":"
+    if stats.count == 0 { text.push("null}"); return text }
+    let metrics = residual_errors(values, stats)
+    text.push("{\"bias\":${stats.mean},\"mae\":${metrics.mae},\"rmse\":${metrics.rmse}")
+    text.push(",\"median\":${metrics.median},\"mad\":${metrics.mad},\"maxAbs\":${stats.maximum.abs().max(stats.minimum.abs())}}}")
+    text
+}
+
+fn assessment_json(results: Vec<Prediction>) -> str {
+    let text = "{\"observations\":${results.len()}"
+    for method in ["nearest", "idw", "plane"] {
+        text.push(",\"$method\":${score_predictions(results, method)}")
+    }
+    text.push("}")
+    text
+}
+
+fn holdout_csv(results: Vec<Prediction>) -> str {
+    let text = "id,x,y,z,count,distance,nearest,idw,plane"
+    for r in results {
+        let p = r.actual
+        text.push("\n${p.id},${p.x},${p.y},${p.z},${r.count}")
+        for value in [r.distance, r.nearest, r.idw, r.plane] {
+            text.push(",")
+            if value != VOID { text.push_f64_shortest(value) }
+        }
+    }
+    text
+}
