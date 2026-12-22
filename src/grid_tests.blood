@@ -1,0 +1,69 @@
+namespace ridgeline
+
+fn near(a: f64, b: f64) -> bool { (a - b).abs() <= 0.0000001 }
+
+fn plane_grid() -> Grid fails { Problem } {
+    ascii_grid("ncols 3\nnrows 2\nxllcorner -5\nyllcorner 7\ncellsize 2\n12 14 16\n6 8 10\n")?
+}
+
+test "stored rows run north to south and cell coordinates refer to centers" {
+    let grid = plane_grid()?
+    assert grid.frame.cols == 3 && grid.frame.rows == 2 && grid.z[3] == 6.0
+    let top = center(grid.frame, 0)
+    let bottom = center(grid.frame, 5)
+    assert top.x == -4.0 && top.y == 10.0 && bottom.x == 0.0 && bottom.y == 8.0
+    assert east(grid.frame) == 1.0 && north(grid.frame) == 11.0
+    assert cell_index(grid.frame, 0, 1)? == 3
+}
+
+test "a mixed-case center header with reordered fields and explicit missing marker" {
+    let text = "YLLCENTER 10\r\nNROWS 2\r\n nCols 2\tcellsize 0.5\n Xllcenter  -2.25\nNODATA_VALUE 5e1\n50 -2.5e+0  1\n4.5"
+    let grid = ascii_grid(text)?
+    assert grid.frame.west == -2.5 && grid.frame.south == 9.75
+    assert grid.z == [VOID, -2.5, 1.0, 4.5]
+    let stats = summarize(grid)
+    assert stats.count == 3 && stats.minimum == -2.5 && stats.maximum == 4.5
+    assert stats.low == 1 && stats.high == 3 && near(stats.mean, 1.0)
+    assert near(deviation(stats), 2.8577380332)
+}
+
+test "statistics use a stable population deviation and first tied extrema" {
+    let stats = summarize(ascii_grid("ncols 4 nrows 1 cellsize 1 xllcorner 0 yllcorner 0\n999999 999999.001 999999 999999.001")?)
+    assert near(stats.mean, 999999.0005)
+    assert near(deviation(stats), 0.0005)
+    assert stats.high == 1 && stats.low == 0
+}
+
+test "the default marker and an explicit alternative remain distinguishable" {
+    let header = "ncols 1 nrows 2 cellsize 1 xllcorner 0 yllcorner 0\n"
+    let empty = ascii_grid("$header-9999 -9999")?
+    assert summarize(empty).count == 0
+    assert info_json(empty).contains("\"min\":null")
+    assert cell_json(empty, 1).contains("\"z\":null")
+    let kept = ascii_grid("${header}NODATA_value 5\n5 -9999")?
+    assert kept.z[0] == VOID && kept.z[1] == -9999.0
+}
+
+test "ambiguous and malformed grids fail before inspection" {
+    let header = "ncols 2 nrows 1 cellsize 3 xllcorner 1 yllcorner 2"
+    for text in [
+        "", "1 2", "ncols 0 nrows 1 xllcorner 0 yllcorner 0 cellsize 1 3",
+        "ncols 2 nrows 1 xllcorner 1 yllcenter 2 cellsize 2 3 4",
+        "ncols 2 nrows 1 xllcorner 1 yllcorner 2 cellsize 0 3 4",
+        "ncols 2 nrows 1 xllcorner 1 yllcorner 2 3 4",
+        "ncols 4096 nrows 4096 xllcorner 0 yllcorner 0 cellsize 1",
+        "$header 1", "$header 1 2 3", "$header 1 2x", "$header 1 NaN", "$header 1 1e500",
+        "$header 1 -1000001", "$header ncols 2 1 2", "$header xllcenter 1 1 2",
+        "$header NODATA_value -1 NODATA_value -1 1 2", "$header NODATA_value", "$header 4 \x00",
+    ] {
+        let why = try { let _ = ascii_grid(text)?; "" } catch { Problem { why } => why }
+        assert why != ""
+    }
+}
+
+test "cell addresses require valid unsigned columns and rows" {
+    let frame = plane_grid()?.frame
+    let a = try { let _ = cell_index(frame, 3, 0)?; false } catch { Problem { .. } => true }
+    let b = try { let _ = cell_index(frame, 0, 2)?; false } catch { Problem { .. } => true }
+    assert a && b
+}

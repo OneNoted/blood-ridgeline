@@ -1,0 +1,117 @@
+namespace ridgeline
+
+struct Scanner {
+    raw: str
+    offset: u64 = 0
+    line: u64 = 1
+}
+
+struct Header {
+    x: f64 = 0.0
+    y: f64 = 0.0
+    cols: u64 = 0
+    rows: u64 = 0
+    cell: f64 = 0.0
+    missing: f64 = -9999.0
+    seen: u64 = 0
+    centered: u64 = 0
+}
+
+fn next_field(mut scanner: Scanner) -> str fails { Problem } {
+    let text = scanner.raw
+    let at = scanner.offset
+    while at < text.len {
+        let c = text.byte(at)
+        if c > 32 { break }
+        if c == 10 { scanner.line += 1 }
+        else if c != 32 && c != 9 && c != 13 { fail Problem { why: "line ${scanner.line}: invalid whitespace" } }
+        at += 1
+    }
+    let start = at
+    while at < text.len && text.byte(at) > 32 {
+        at += 1
+        if at - start > 64 { fail Problem { why: "line ${scanner.line}: field exceeds 64 bytes" } }
+    }
+    scanner.offset = at
+    text[start..at]
+}
+
+fn decimal(text: str) -> f64 fails { Problem } {
+    let value = try { std.num.parse_f64(text)? } catch {
+        std.Malformed { .. } => fail Problem { why: "expected a decimal number" },
+    }
+    if !value.is_finite() { fail Problem { why: "expected a finite number" } }
+    value
+}
+
+fn unsigned(text: str) -> u64 fails { Problem } {
+    std.text.parse_u64(text) ?? fail Problem { why: "expected an unsigned integer" }
+}
+
+fn header_field(name: str) -> u64 {
+    match name {
+        "ncols" => 1,
+        "nrows" => 2,
+        "xllcorner" | "xllcenter" => 4,
+        "yllcorner" | "yllcenter" => 8,
+        "cellsize" => 16,
+        "nodata_value" => 32,
+        _ => 0,
+    }
+}
+
+fn assign_header(mut header: Header, name: str, bit: u64, raw: str) fails { Problem } {
+    if (header.seen & bit) != 0 { fail Problem { why: "duplicate $name header" } }
+    header.seen |= bit
+    if name.ends_with("center") { header.centered |= bit }
+    if bit == 1 { header.cols = unsigned(raw)? }
+    else if bit == 2 { header.rows = unsigned(raw)? }
+    else if bit == 4 { header.x = decimal(raw)? }
+    else if bit == 8 { header.y = decimal(raw)? }
+    else if bit == 16 { header.cell = decimal(raw)? }
+    else { header.missing = decimal(raw)? }
+}
+
+fn registration(header: Header) -> Frame fails { Problem } {
+    if (header.seen & 31) != 31 { fail Problem { why: "incomplete ASCII grid header" } }
+    if header.centered != 0 && header.centered != 12 {
+        fail Problem { why: "use two corner coordinates or two center coordinates" }
+    }
+    let shift = if header.centered == 12 { header.cell * 0.5 } else { 0.0 }
+    let frame = Frame {
+        cols: header.cols, rows: header.rows, cell: header.cell,
+        west: header.x - shift, south: header.y - shift,
+    }
+    validate_frame(frame)?
+    frame
+}
+
+pub fn ascii_grid(text: str) -> Grid fails { Problem } {
+    if text.len > BYTE_LIMIT { fail Problem { why: "input exceeds 16 MiB" } }
+    let scan = Scanner { raw: text }
+    let header = Header {}
+    let field = next_field(mut scan)?
+    for i in 0..7 {
+        let name = field.to_lowercase()
+        let bit = header_field(name)
+        if bit == 0 { break }
+        let raw = next_field(mut scan)?
+        try { assign_header(mut header, name, bit, raw)? } catch {
+            Problem { why } => fail Problem { why: "line ${scan.line}: $why" },
+        }
+        field = next_field(mut scan)?
+    }
+    let frame = registration(header)?
+    let grid = Grid { frame }
+    let count = frame.cols * frame.rows
+    for i in 0..count {
+        if field.len == 0 { fail Problem { why: "expected $count elevations, found $i" } }
+        let value = try { elevation(decimal(field)?, header.missing)? } catch {
+            Problem { why } => fail Problem { why: "line ${scan.line}, sample ${i + 1}: $why" },
+        }
+        grid.z.push(value)
+        field = next_field(mut scan)?
+    }
+    if field.len > 0 { fail Problem { why: "unexpected data after $count elevations" } }
+    grid
+}
