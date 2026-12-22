@@ -7,7 +7,7 @@ pub fn crop(grid: Grid, col: u64, row: u64, cols: u64, rows: u64) -> Grid fails 
         fail Problem { why: "crop must fit entirely inside the grid" }
     }
     let frame = Frame {
-        cols, rows, cell: f.cell,
+        cols, rows, cell: f.cell, crs: f.crs,
         west: f.west + col.to_f64() * f.cell,
         south: f.south + (f.rows - row - rows).to_f64() * f.cell,
     }

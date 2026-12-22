@@ -44,10 +44,17 @@ fn cell_json(grid: Grid, id: u64) -> str {
     "{$location,\"z\":${z_value(grid.z[id])}}"
 }
 
+fn reference_json(crs: Reference) -> str {
+    let name = match crs.model { 1 => "projected", 2 => "geographic", _ => "local" }
+    let code = if crs.code == 0 { "null" } else { "${crs.code}" }
+    "{\"model\":\"$name\",\"epsg\":$code}"
+}
+
 fn info_json(grid: Grid) -> str {
     let stats = summarize(grid)
     let f = grid.frame
     let output = "{\"cols\":${f.cols},\"rows\":${f.rows},\"cell\":${f.cell}"
+    output.push(",\"crs\":${reference_json(f.crs)}")
     output.push(",\"west\":${f.west},\"south\":${f.south},\"east\":${east(f)},\"north\":${north(f)}")
     output.push(",\"valid\":${stats.count},\"missing\":${grid.z.len() - stats.count}")
     if stats.count == 0 {

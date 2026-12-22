@@ -1,0 +1,99 @@
+namespace ridgeline
+
+struct GeoKeys {
+    crs: Reference = Reference {}
+    point: bool = false
+}
+
+fn reference_code(code: u64) -> u64 fails { Problem } {
+    if code == 32767 { return 0 }
+    if code == 0 || code > 32766 { fail Problem { why: "unsupported coordinate reference code" } }
+    code
+}
+
+fn geo_keys(file: Directory) -> GeoKeys fails { Problem } {
+    let entry = lookup(file, 34735)
+    if entry.id == 0 { return GeoKeys {} }
+    let base = entry.offset
+    if entry.kind != 3 || entry.count < 4 || word(file, base) != 1 || word(file, base + 2) != 1 ||
+        word(file, base + 4) > 1 {
+        fail Problem { why: "expected a GeoTIFF 1.0 or 1.1 key directory" }
+    }
+    let count = word(file, base + 6)
+    if count > 256 || 4 + 4 * count > entry.count { fail Problem { why: "invalid GeoKey count" } }
+    let model: u64 = 0
+    let projected: u64 = 0
+    let geographic: u64 = 0
+    let point = false
+    let previous: u64 = 0
+    for i in 0..count {
+        let start = base + 8 + 8 * i
+        let key = word(file, start)
+        let location = word(file, start + 2)
+        let n = word(file, start + 4)
+        let value = word(file, start + 6)
+        if key <= previous || n == 0 { fail Problem { why: "expected ordered, nonempty GeoKeys" } }
+        previous = key
+        if location != 0 {
+            let field = required(file, location)?
+            if (location != 34735 && location != 34736 && location != 34737) || value + n > field.count ||
+                key == 1024 || key == 1025 || key == 2048 || key == 3072 {
+                fail Problem { why: "invalid GeoKey $key reference" }
+            }
+            continue
+        }
+        if n != 1 { fail Problem { why: "inline GeoKey $key must be scalar" } }
+        if key == 1024 { model = value }
+        if key == 1025 {
+            if value != 1 && value != 2 { fail Problem { why: "unknown GeoTIFF raster registration" } }
+            point = value == 2
+        }
+        if key == 2048 { geographic = reference_code(value)? }
+        if key == 3072 { projected = reference_code(value)? }
+    }
+    if model == 0 {
+        if projected != 0 { model = 1 }
+        else if geographic != 0 { model = 2 }
+    }
+    if model == 32767 { model = 0 }
+    if model > 2 || (projected != 0 && model != 1) || (geographic != 0 && model == 0) {
+        fail Problem { why: "incompatible GeoTIFF coordinate model and reference codes" }
+    }
+    let code = if model == 1 { projected } else { geographic }
+    GeoKeys { crs: Reference { model, code }, point }
+}
+
+fn double_word(file: Directory, at: u64) -> f64 {
+    let bytes = file.bytes.view_of()
+    let bits = if file.big { std.bytes.load_u64_be(bytes, at) } else { std.bytes.load_u64_le(bytes, at) }
+    std.f64.from_bits(bits)
+}
+
+fn doubles(file: Directory, id: u64, count: u64) -> Vec<f64> fails { Problem } {
+    let tag = required(file, id)?
+    if tag.kind != 12 || tag.count != count { fail Problem { why: "expected $count doubles in TIFF tag $id" } }
+    let values: Vec<f64> = []
+    for i in 0..count {
+        let value = double_word(file, tag.offset + i * 8)
+        if !value.is_finite() { fail Problem { why: "non-finite GeoTIFF metadata" } }
+        values.push(value)
+    }
+    values
+}
+
+fn geo_frame(image: Strips) -> Frame fails { Problem } {
+    let file = image.file
+    if lookup(file, 34264).id != 0 { fail Problem { why: "transform matrices are unsupported" } }
+    let keys = geo_keys(file)?
+    let scale = doubles(file, 33550, 3)?
+    let tie = doubles(file, 33922, 6)?
+    if scale[0] != scale[1] || scale[0] <= 0.0 { fail Problem { why: "expected positive square cells" } }
+    if (scale[2] != 0.0 && scale[2] != 1.0) || tie[2] != 0.0 || tie[5] != 0.0 {
+        fail Problem { why: "vertical scaling and offsets are unsupported" }
+    }
+    let cell = scale[0]
+    let shift = if keys.point { 0.5 } else { 0.0 }
+    let west = tie[3] - (tie[0] + shift) * cell
+    let south = tie[4] + (tie[1] + shift - image.rows.to_f64()) * cell
+    Frame { cols: image.cols, rows: image.rows, west, south, cell, crs: keys.crs }
+}

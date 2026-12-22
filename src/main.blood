@@ -2,13 +2,16 @@ namespace ridgeline
 
 const HELP: str = """
     ridgeline tiff-info FILE.tif
-    ridgeline info GRID.asc
-    ridgeline cell GRID.asc COLUMN ROW
-    ridgeline sample GRID.asc X Y [linear|nearest]
-    ridgeline ascii GRID.asc
-    ridgeline crop GRID.asc COLUMN ROW WIDTH HEIGHT
-    ridgeline refine GRID.asc FACTOR
-    ridgeline coarsen GRID.asc FACTOR
+    ridgeline place FILE.tif WEST SOUTH CELL
+    ridgeline info GRID
+    ridgeline cell GRID COLUMN ROW
+    ridgeline sample GRID X Y [linear|nearest]
+    ridgeline ascii GRID
+    ridgeline crop GRID COLUMN ROW WIDTH HEIGHT
+    ridgeline refine GRID FACTOR
+    ridgeline coarsen GRID FACTOR
+
+    GRID accepts ESRI ASCII Grid or uncompressed GeoTIFF.
 
     Columns run east from zero. Rows run south from zero.
     """
@@ -28,6 +31,7 @@ fn read_file(path: str) -> std.bytes.Bytes needs { std.sys.Fs } fails { Problem,
 
 fn read_grid(path: str) -> Grid needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
     let bytes = read_file(path)?
+    if tiff_signature(bytes) { return registered_tiff(tiff_layout(bytes)?)? }
     let text = try { std.text.from_utf8_slice(bytes.view_of())? } catch {
         std.Malformed { at } => fail Problem { why: "invalid UTF-8 at byte $at" },
     }
@@ -37,6 +41,10 @@ fn read_grid(path: str) -> Grid needs { std.sys.Fs } fails { Problem, std.sys.Io
 fn dispatch(args: Vec<str>) -> str needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
     if args.len() == 0 || (args.len() == 1 && args[0] == "--help") { return HELP }
     if args[0] == "tiff-info" && args.len() == 2 { return tiff_info(tiff_layout(read_file(args[1])?)?) }
+    if args[0] == "place" && args.len() == 5 {
+        let image = tiff_layout(read_file(args[1])?)?
+        return ascii_text(place_tiff(image, decimal(args[2])?, decimal(args[3])?, decimal(args[4])?)?)
+    }
     if args[0] == "info" && args.len() == 2 { return info_json(read_grid(args[1])?) }
     if args[0] == "cell" && args.len() == 4 {
         let grid = read_grid(args[1])?

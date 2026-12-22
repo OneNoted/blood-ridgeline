@@ -21,4 +21,5 @@ run = [
     "python3 tests/ascii.py",
     "python3 tests/transform.py",
     "python3 tests/strips.py",
+    "python3 tests/geo.py",
 ]

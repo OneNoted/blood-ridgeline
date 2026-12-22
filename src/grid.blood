@@ -7,12 +7,18 @@ pub struct Point {
     y: f64
 }
 
+pub struct Reference {
+    model: u64 = 0
+    code: u64 = 0
+}
+
 pub struct Frame {
     cols: u64
     rows: u64
     west: f64
     south: f64
     cell: f64
+    crs: Reference = Reference {}
 }
 
 pub struct Grid {
