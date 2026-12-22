@@ -14,6 +14,8 @@ const HELP: str = """
     ridgeline tiff-info FILE.tif
     ridgeline place FILE.tif WEST SOUTH CELL
     ridgeline tiff GRID [projected|geographic EPSG]
+    ridgeline mesh GRID
+    ridgeline obj GRID [local]
     ridgeline xyz GRID
     ridgeline points SURVEY.csv
     ridgeline near SURVEY.csv X Y K RADIUS
@@ -140,6 +142,13 @@ fn dispatch(args: Vec<str>) -> str needs { std.sys.Fs } fails { Problem, std.sys
         let report = load_comparison(args, 3)?
         if args[0] == "delta" { return ascii_text(difference_grid(report)) }
         return change_json(report)
+    }
+    if (args[0] == "mesh" && args.len() == 2) ||
+        (args[0] == "obj" && (args.len() == 2 || (args.len() == 3 && args[2] == "local"))) {
+        let grid = read_grid(args[1])?
+        let mesh = triangulate(grid)?
+        if args[0] == "mesh" { return mesh_json(grid, mesh) }
+        return obj_text(grid, mesh, args.len() == 3)?
     }
     if args[0] == "xyz" && args.len() == 2 { return xyz_text(read_grid(args[1])?)? }
     if args[0] == "points" && args.len() == 2 { return points_json(read_xyz(args[1])?) }

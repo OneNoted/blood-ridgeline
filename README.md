@@ -276,6 +276,16 @@ mise run run -- segments examples/knoll.asc 2.5 5.5 8.5 > crossings.json
 
 `segments` writes one two-point line per local crossing. Lines connect interpolated positions between sample centers. Squares with missing corners are skipped. At a saddle the bilinear surface determines connectivity, with the northwest and southeast corners connected on a tie. A sample exactly at the level is on the high side. Shared flat ridge segments appear only once.
 
+## Build a terrain surface
+
+```sh
+mise run run -- mesh examples/notch.asc
+mise run run -- obj examples/notch.asc > notch.obj
+mise run run -- obj examples/notch.asc local > small.obj
+```
+
+The surface joins measured cell centers. The notch has 23 triangles, a plan area of 4,600 and a sloping area of about 7,508 square units. A local Wavefront export subtracts the southwest center coordinate from each horizontal position, preserving elevations. `mesh` reports the translation as `origin`.
+
 ## Render relief
 
 ```sh
