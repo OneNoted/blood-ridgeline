@@ -1,0 +1,118 @@
+namespace ridgeline
+
+pub struct Visit {
+    checkpoint: u64
+    vertex: u64
+    distance: f64
+    cost: f64
+    climb: f64
+}
+
+pub struct Tour {
+    journey: Journey = Journey {}
+    visits: Vec<Visit> = []
+    mode: str
+}
+
+fn tour_order(table: TravelTable, mode: str) -> Vec<u64> fails { Problem } {
+    let n = table.stops.len()
+    let order: Vec<u64> = []
+    for i in 0..n {
+        if table.costs[i] < 0.0 { fail Problem { why: "checkpoint $i is disconnected from the start" } }
+        if mode == "fixed" { order.push(i) }
+    }
+    if mode == "fixed" { return order }
+    let looped = mode == "loop"
+    let end = if looped { 0 } else { n - 1 }
+    let count = if looped { n - 1 } else { n - 2 }
+    let size = 1 << count
+    let costs: Vec<f64> = []
+    let prior: Vec<u64> = []
+    costs.resize(size * n, -1.0)
+    prior.resize(size * n, NO_CELL)
+    costs[0] = 0.0
+    for mask in 0..size {
+        for last in 0..(count + 1) {
+            let base = costs[mask * n + last]
+            if base < 0.0 { continue }
+            let remaining = (size - 1) ^ mask
+            while remaining != 0 {
+                let bit = remaining.trailing_zeros().to_u64()
+                let next = bit + 1
+                let state = (mask | (1 << bit)) * n + next
+                let cost = base + table.costs[last * n + next]
+                if costs[state] < 0.0 || cost < costs[state] {
+                    costs[state] = cost
+                    prior[state] = last
+                }
+                remaining ^= 1 << bit
+            }
+        }
+    }
+    let mask = size - 1
+    let last: u64 = 0
+    let best = -1.0
+    for i in 0..(count + 1) {
+        let value = costs[mask * n + i]
+        if value < 0.0 { continue }
+        let total = value + table.costs[i * n + end]
+        if best < 0.0 || total < best { best = total; last = i }
+    }
+    order.push(end)
+    while mask > 0 {
+        order.push(last)
+        let previous = prior[mask * n + last]
+        mask ^= 1 << (last - 1)
+        last = previous
+    }
+    order.push(0)
+    order.reverse()
+    order
+}
+
+fn record_visit(mut trip: Tour, checkpoint: u64) {
+    let path = trip.journey
+    trip.visits.push(Visit {
+        checkpoint, vertex: path.cells.len() - 1, distance: path.length, cost: path.cost, climb: path.ascent
+    })
+}
+
+pub fn tour(grid: Grid, stops: Vec<u64>, rules: Travel, mode: str) -> Tour fails { Problem } {
+    if mode != "fixed" && mode != "open" && mode != "loop" {
+        fail Problem { why: "tour order must be fixed, open or loop" }
+    }
+    let table = travel_table(grid, stops, rules)?
+    let order = tour_order(table, mode)?
+    let trip = Tour { mode }
+    for expanded in table.expanded { trip.journey.expanded += expanded }
+    trip.journey.cells.push(stops[0])
+    record_visit(mut trip, 0)
+    for i in 1..order.len() {
+        let a = order[i - 1]
+        let b = order[i]
+        append_leg(mut trip.journey, grid, stops[a], stops[b], table.parents[a])?
+        trip.journey.cost += table.costs[a * stops.len() + b]
+        record_visit(mut trip, b)
+    }
+    trip
+}
+
+pub fn tour_json(grid: Grid, trip: Tour, rules: Travel) -> str fails { Problem } {
+    let text = ",\"tour\":\"${trip.mode}\",\"visits\":["
+    for i in 0..trip.visits.len() {
+        if i > 0 { text.push(",") }
+        let visit = trip.visits[i]
+        let id = trip.journey.cells[visit.vertex]
+        text.push("{\"stop\":${visit.checkpoint},\"vertex\":${visit.vertex}")
+        text.push(",\"col\":${id % grid.frame.cols},\"row\":${id / grid.frame.cols}")
+        text.push(",\"length\":${visit.distance},\"cost\":${visit.cost},\"ascent\":${visit.climb}}")
+    }
+    text.push("]")
+    route_feature(grid, trip.journey, rules, text)?
+}
+
+fn tour_command(grid: Grid, args: Vec<str>, mode: u64) -> str needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
+    let points = checkpoints(grid, args, mode + 1)?
+    let trip = tour(grid, points.stops, points.rules, args[mode])?
+    tour_json(grid, trip, points.rules)?
+}

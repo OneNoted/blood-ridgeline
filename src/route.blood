@@ -78,31 +78,44 @@ fn step_totals(mut route: Journey, grid: Grid, a: u64, b: u64) {
     route.max_grade = route.max_grade.max(100.0 * dz.abs() / run)
 }
 
+fn append_leg(mut route: Journey, grid: Grid, start: u64, goal: u64, parent: Vec<u64>) fails { Problem } {
+    if parent[goal] == NO_CELL { fail Problem { why: "no route under these constraints" } }
+    let leg: Vec<u64> = []
+    let current = goal
+    while current != start && leg.len() < grid.z.len() {
+        leg.push(current)
+        current = parent[current]
+    }
+    if current != start { fail Problem { why: "inconsistent route search tree" } }
+    if route.cells.len() == 0 { route.cells.push(start) }
+    for i in 0..leg.len() {
+        let next = leg[leg.len() - 1 - i]
+        step_totals(mut route, grid, current, next)
+        route.cells.push(next)
+        current = next
+    }
+}
+
 pub fn best_route(grid: Grid, start: u64, goal: u64, rules: Travel) -> Journey fails { Problem } {
     if goal >= grid.z.len() { fail Problem { why: "route destination outside grid" } }
     let search = explore(grid, start, SearchPlan { goal }, rules)?
-    if search.parent[goal] == NO_CELL { fail Problem { why: "no route under these constraints" } }
     let route = Journey { cost: search.cost[goal], expanded: search.expanded }
-    let current = goal
-    for i in 0..grid.z.len() {
-        route.cells.push(current)
-        if current == start { break }
-        let prior = search.parent[current]
-        step_totals(mut route, grid, prior, current)
-        current = prior
-    }
-    route.cells.reverse()
+    append_leg(mut route, grid, start, goal, search.parent)?
     route
 }
 
-pub fn route_json(grid: Grid, route: Journey, rules: Travel) -> str fails { Problem } {
+fn route_feature(grid: Grid, route: Journey, rules: Travel, extra: str) -> str fails { Problem } {
     let model = if rules.distance_only { "distance" } else { "terrain" }
     let props = "{\"model\":\"$model\",\"cost\":${route.cost},\"cells\":${route.cells.len()}"
     props.push(",\"length\":${route.length},\"ground\":${route.ground},\"ascent\":${route.ascent}")
-    props.push(",\"descent\":${route.descent},\"maxGrade\":${route.max_grade},\"expanded\":${route.expanded}}")
+    props.push(",\"descent\":${route.descent},\"maxGrade\":${route.max_grade},\"expanded\":${route.expanded}$extra}")
     let output = collection(grid.frame)
     write_cell_path(mut output, grid, route.cells, props)?
     finish_collection(mut output)
+}
+
+pub fn route_json(grid: Grid, route: Journey, rules: Travel) -> str fails { Problem } {
+    route_feature(grid, route, rules, "")?
 }
 
 fn route_command(grid: Grid, args: Vec<str>) -> str needs { std.sys.Fs } fails { Problem, std.sys.IoError } {

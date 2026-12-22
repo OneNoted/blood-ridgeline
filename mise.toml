@@ -68,4 +68,5 @@ run = [
     "python3 tests/gaps.py",
     "python3 tests/repair.py",
     "python3 tests/matrix.py",
+    "python3 tests/tour.py",
 ]

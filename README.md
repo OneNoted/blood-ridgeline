@@ -337,6 +337,15 @@ mise run run -- matrix examples/spur.asc 0 0 5 1 4 3 8 6 --friction examples/cov
 
 Enter two to twelve distinct column and row pairs before the travel options. The result gives stops in input order. Each row of `costs` holds minimum costs from one stop to every other, with null for unreachable pairs. The product of raster size and stop count must fit within 262,144 cells.
 
+### Visit every checkpoint
+
+```sh
+mise run run -- tour examples/spur.asc open 0 0 5 1 4 3 8 6 --friction examples/cover.asc > trip.json
+mise run run -- tour examples/spur.asc loop 0 0 5 1 4 3 8 6 > circuit.json
+```
+
+`open` fixes both endpoints and chooses the cheapest order for the middle visits. `loop` returns to the first stop. `fixed` follows the supplied order. The route includes each scheduled stop's input index, path vertex, cumulative cost, distance and ascent.
+
 ## Compare routes
 
 ```sh

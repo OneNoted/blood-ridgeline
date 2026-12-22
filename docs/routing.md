@@ -24,6 +24,19 @@ A* uses the shortest possible combination of diagonal and straight runs on an op
 
 `corridor` includes a cell when the sum of the least cost from the start to that cell and from that cell to the goal is at most the optimum plus the requested allowance. The allowance is absolute. A positive allowance may include out-and-back detours. Budget comparisons allow a relative tolerance of one part in a trillion.
 
+## Several checkpoints
+
+```sh
+mise run run -- matrix examples/spur.asc 0 0 5 1 4 3 8 6 --friction examples/cover.asc
+mise run run -- tour examples/spur.asc open 0 0 5 1 4 3 8 6 --friction examples/cover.asc > tour.json
+```
+
+Each pair of column and row numbers identifies one checkpoint. Enter the travel options after the last row. Use between two and twelve distinct measured, traversable cells. The product of raster size and stop count is capped at 262,144. The matrix runs Dijkstra's algorithm once per supplied stop, retaining one predecessor per cell and search. Null matrix entries indicate that the corresponding pair is disconnected. A tour needs all stops connected.
+
+Use `fixed` for a prescribed sequence. Use `open` to hold the first and last stops and minimize the cost of visiting all the others. Use `loop` to choose a visit order starting and finishing at the first stop. The optimizer stores the cheapest prefix ending at each stop for every subset of intermediate stops. Each transition adds one previously unscheduled visit at the directed price in the matrix. The final addition takes the tour to the requested endpoint. Equal prices retain the first predecessor in ascending input order.
+
+The route has a single line geometry, with one shared vertex where two legs meet. A path can revisit terrain or pass through a future stop before its scheduled visit. Each entry in `properties.visits` includes the zero-based input `stop`, its zero-based `vertex` in that path and the cumulative horizontal length, cost and ascent. The expansion count includes all matrix searches.
+
 ## When water cuts a crossing
 
 ```sh
