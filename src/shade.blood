@@ -86,20 +86,27 @@ fn paint(mut output: std.bytes.Bytes, color: Color, gain: f64) {
 }
 
 pub fn color_relief(grid: Grid, limits: Range) -> std.bytes.Bytes fails { Problem } {
+    relief_pixels(grid, limits, false)?
+}
+
+fn relief_pixels(grid: Grid, limits: Range, alpha: bool) -> std.bytes.Bytes fails { Problem } {
     require_planar(grid.frame)?
-    let output = std.bytes.Bytes.with_capacity(24 + 3 * grid.z.len())
-    output.push_str("P6\n${grid.frame.cols} ${grid.frame.rows}\n255\n")
+    let output = std.bytes.Bytes.with_capacity(24 + 4 * grid.z.len() + grid.frame.rows)
+    if !alpha { output.push_str("P6\n${grid.frame.cols} ${grid.frame.rows}\n255\n") }
     let sun = sunlight(315.0, 45.0)?
     for i in 0..grid.z.len() {
+        if alpha && i % grid.frame.cols == 0 { output.push(0u8) }
         let z = grid.z[i]
         if z == VOID {
             output.push_str("\x00\x00\x00")
+            if alpha { output.push(0u8) }
             continue
         }
         let fraction = if limits.high == limits.low { 0.5 } else { (z - limits.low) / (limits.high - limits.low) }
         let local = neighborhood(grid, i)
         let gain = if local.fit { 0.56 + 0.57 * intensity(local, sun) } else { 1.0 }
         paint(mut output, tint(fraction), gain)
+        if alpha { output.push(255u8) }
     }
     output
 }

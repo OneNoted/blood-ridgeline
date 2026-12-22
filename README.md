@@ -163,11 +163,12 @@ mise run run -- segments examples/knoll.asc 2.5 5.5 8.5 > crossings.json
 ```sh
 mise run run -- shade examples/notch.asc 315 45 > notch.pgm
 mise run run -- color examples/notch.asc 0 100 > notch.ppm
+mise run run -- png examples/notch.asc 0 100 > notch.png
 ```
 
 Both binary Netpbm images use one pixel per cell with north at the top. `shade` takes a compass azimuth and altitude above the horizon, defaulting to 315° and 45°. Gray value zero marks an unknown gradient. A fully shaded surface has value one. Illumination is local, so a distant ridge will not cast a shadow.
 
-`color` interpolates between forest, grass, moor, stone and snow colors with northwest illumination. The optional lower and upper heights hold the color scale fixed across images. By default it spans the measured minimum and maximum. Missing samples appear black.
+`color` interpolates between forest, grass, moor, stone and snow colors with northwest illumination. The optional lower and upper heights hold the color scale fixed across images. By default it spans the measured minimum and maximum. Missing samples appear black. `png` uses the same colors with transparent gaps for overlays. It writes one RGBA pixel per grid cell using stored deflate blocks. The PNG has no map registration tags.
 
 ## Exchange GeoTIFFs
 

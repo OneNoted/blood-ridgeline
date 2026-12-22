@@ -11,6 +11,7 @@ const HELP: str = """
     ridgeline layer GRID slope|aspect|tpi|ruggedness|relief
     ridgeline shade GRID [AZIMUTH ALTITUDE]
     ridgeline color GRID [LOW HIGH]
+    ridgeline png GRID [LOW HIGH]
     ridgeline levels GRID HEIGHT ...
     ridgeline bands GRID HEIGHT ...
     ridgeline fill GRID [report|height|depth]
@@ -163,9 +164,10 @@ fn render(grid: Grid, args: Vec<str>) -> std.bytes.Bytes fails { Problem } {
             else { sunlight(315.0, 45.0)? }
         return hillshade(grid, sun)?
     }
-    if args[0] == "color" {
+    if args[0] == "color" || args[0] == "png" {
         let limits = if args.len() == 4 { fixed_range(decimal(args[2])?, decimal(args[3])?)? }
             else { automatic_range(grid) }
+        if args[0] == "png" { return relief_png(grid, limits)? }
         return color_relief(grid, limits)?
     }
     let raster = grid
@@ -176,7 +178,7 @@ fn render(grid: Grid, args: Vec<str>) -> std.bytes.Bytes fails { Problem } {
 }
 
 fn emit(args: Vec<str>) needs { std.sys.Fs, std.sys.Stdio } fails { Problem, std.sys.IoError } {
-    if (args.len() == 2 || args.len() == 4) && (args[0] == "tiff" || args[0] == "shade" || args[0] == "color") {
+    if (args.len() == 2 || args.len() == 4) && (args[0] == "tiff" || args[0] == "shade" || args[0] == "color" || args[0] == "png") {
         let output = render(read_grid(args[1])?, args)?
         std.sys.Stdio.write_out(output.view_of())?
     } else {

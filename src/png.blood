@@ -1,0 +1,64 @@
+namespace ridgeline
+
+fn adler_checksum(data: std.bytes.Bytes) -> u32 {
+    let a: u64 = 1
+    let b: u64 = 0
+    for i in 0..data.len() {
+        a += data.byte(i).to_u64()
+        b += a
+    }
+    (((b % 65521) << 16) | (a % 65521)).to_u32()
+}
+
+fn store_deflate(data: std.bytes.Bytes) -> std.bytes.Bytes {
+    let stream = std.bytes.Bytes.with_capacity(data.len() + 16 + 5 * (data.len() / 65535))
+    stream.push(120u8)
+    stream.push(1u8)
+    let offset: u64 = 0
+    while offset < data.len() {
+        let size = (data.len() - offset).min(65535)
+        let end = offset + size
+        stream.push(if end == data.len() { 1u8 } else { 0u8 })
+        stream.push_u16_le(size.to_u16())
+        stream.push_u16_le((65535 - size).to_u16())
+        stream.push_bytes(data.view_range(offset, end))
+        offset = end
+    }
+    stream.push_u32_be(adler_checksum(data))
+    stream
+}
+
+fn write_chunk(mut output: std.bytes.Bytes, name: str, data: std.bytes.Bytes) {
+    let contents = data.view_of()
+    output.push_u32_be(data.len().to_u32())
+    output.push_str(name)
+    output.push_bytes(contents)
+    let prefix = std.hash.crc32(name.bytes())
+    output.push_u32_be(std.hash.crc32_from(prefix, contents))
+}
+
+fn rgba_png(cols: u64, rows: u64, raw: std.bytes.Bytes) -> std.bytes.Bytes fails { Problem } {
+    validate_dimensions(cols, rows)?
+    if raw.len() != (4 * cols + 1) * rows { fail Problem { why: "inconsistent RGBA scanlines" } }
+    let output = std.bytes.Bytes.with_capacity(raw.len() + 256)
+    output.push(137u8)
+    output.push_str("PNG\r\n\x1a\n")
+    let header = std.bytes.Bytes.new()
+    header.push_u32_be(cols.to_u32())
+    header.push_u32_be(rows.to_u32())
+    header.push(8u8)
+    header.push(6u8)
+    header.push_str("\x00\x00\x00")
+    write_chunk(mut output, "IHDR", header)
+    write_chunk(mut output, "IDAT", store_deflate(raw))
+    write_chunk(mut output, "IEND", std.bytes.Bytes.new())
+    output
+}
+
+fn relief_scanlines(grid: Grid, limits: Range) -> std.bytes.Bytes fails { Problem } {
+    relief_pixels(grid, limits, true)?
+}
+
+pub fn relief_png(grid: Grid, limits: Range) -> std.bytes.Bytes fails { Problem } {
+    rgba_png(grid.frame.cols, grid.frame.rows, relief_scanlines(grid, limits)?)?
+}
