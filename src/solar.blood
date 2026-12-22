@@ -1,0 +1,109 @@
+namespace ridgeline
+
+pub struct SolarStudy {
+    latitude: f64
+    declination: f64
+    minutes: u64 = 10
+    radius: f64 = 3e9
+}
+
+pub struct SunSample {
+    minute: f64
+    azimuth: f64
+    altitude: f64
+    crest: f64 = VOID
+    state: str = "night"
+}
+
+pub struct SolarDay {
+    study: SolarStudy
+    night: u64 = 0
+    lit: u64 = 0
+    shade: u64 = 0
+    unknown: u64 = 0
+    horizontal: Compensated = Compensated {}
+    uncertain: Compensated = Compensated {}
+    samples: Vec<SunSample> = []
+}
+
+fn sun_sample(study: SolarStudy, minute: f64) -> SunSample {
+    let lat = study.latitude / DEG
+    let dec = study.declination / DEG
+    let hour = (minute * 0.25 - 180.0) / DEG
+    let east = -dec.cos() * hour.sin()
+    let north = lat.cos() * dec.sin() - lat.sin() * dec.cos() * hour.cos()
+    let up = lat.sin() * dec.sin() + lat.cos() * dec.cos() * hour.cos()
+    let azimuth = east.atan2(north) * DEG
+    if azimuth < 0.0 { azimuth += 360.0 }
+    if azimuth >= 360.0 { azimuth = 0.0 }
+    let altitude = up.atan2(east.hypot(north)) * DEG
+    SunSample { minute, azimuth, altitude: near_integer(altitude, 1e-12) }
+}
+
+pub fn solar_day(grid: Grid, origin: u64, eye: f64, study: SolarStudy) -> SolarDay fails { Problem } {
+    check_observer(grid, origin, eye, 0.0)?
+    let _ = radial_line(grid.frame, origin, 0.0, study.radius)?
+    if !study.latitude.is_finite() || study.latitude.abs() > 90.0 || !study.declination.is_finite() || study.declination.abs() > 24.0 {
+        fail Problem { why: "latitude must be within ±90 degrees and declination within ±24 degrees" }
+    }
+    let step = study.minutes
+    if step < 5 || step > 60 || 1440 % step != 0 { fail Problem { why: "use a divisor of 1440 from 5 through 60 minutes" } }
+    let budget = RAY_BUDGET
+    let day = SolarDay { study }
+    for i in 0..(1440 / step) {
+        let sample = sun_sample(study, (i.to_f64() + 0.5) * step.to_f64())
+        if sample.altitude <= 0.0 {
+            day.night += step
+        } else {
+            let ray = if sample.altitude == 90.0 { Horizon { azimuth: sample.azimuth, length: 0.0 } }
+                else { trace_ray(grid, origin, eye, sample.azimuth, study.radius, mut budget)? }
+            sample.crest = ray.angle
+            let beam = beam_state(ray, sample.altitude)
+            let normalized = (sample.altitude / DEG).sin() * step.to_f64() / 60.0
+            if beam == 1.0 {
+                sample.state = "lit"
+                day.lit += step
+                accumulate(mut day.horizontal, normalized)
+            } else if beam == 0.0 {
+                sample.state = "shade"
+                day.shade += step
+            } else {
+                sample.state = "unknown"
+                day.unknown += step
+                accumulate(mut day.uncertain, normalized)
+            }
+        }
+        day.samples.push(sample)
+    }
+    day
+}
+
+fn solar_json(day: SolarDay, full: bool) -> str {
+    let s = day.study
+    let text = "{\"latitude\":${s.latitude},\"declination\":${s.declination},\"stepMinutes\":${s.minutes}"
+    text.push(",\"litMinutes\":${day.lit},\"shadeMinutes\":${day.shade},\"unknownMinutes\":${day.unknown},\"nightMinutes\":${day.night}")
+    text.push(",\"horizontalHours\":${day.horizontal.sum},\"possibleHours\":${day.horizontal.sum + day.uncertain.sum}")
+    if full {
+        text.push(",\"samples\":[")
+        for i in 0..day.samples.len() {
+            if i > 0 { text.push(",") }
+            let p = day.samples[i]
+            text.push("{\"minute\":${p.minute},\"azimuth\":${p.azimuth},\"altitude\":${p.altitude}")
+            text.push(",\"crest\":${z_value(p.crest)},\"state\":\"${p.state}\"}")
+        }
+        text.push("]")
+    }
+    text.push("}")
+    text
+}
+
+fn solar_command(grid: Grid, args: Vec<str>) -> str fails { Problem } {
+    let origin = cell_index(grid.frame, unsigned(args[2])?, unsigned(args[3])?)?
+    let eye = decimal(args[4])?
+    let study = SolarStudy { latitude: decimal(args[5])?, declination: decimal(args[6])? }
+    if args.len() >= 8 { study.minutes = unsigned(args[7])? }
+    if args.len() == 9 { study.radius = decimal(args[8])? }
+    let day = solar_day(grid, origin, eye, study)?
+    if args[0] == "skyplot" { return skyplot(grid, origin, eye, day)? }
+    solar_json(day, args[0] == "sunpath")
+}

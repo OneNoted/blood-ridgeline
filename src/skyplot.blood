@@ -1,0 +1,145 @@
+namespace ridgeline
+
+fn sky_position(azimuth: f64, angle: f64) -> Point {
+    let a = azimuth / DEG
+    let r = 238.0 * (1.0 - angle.clamp(0.0, 90.0) / 90.0)
+    Point { x: page_value(331.0 + r * a.sin()), y: page_value(385.0 - r * a.cos()) }
+}
+
+fn draw_sky(mut svg: str, rays: Vec<Horizon>) {
+    svg.push("<circle cx='331' cy='385' r='238' fill='#28594f'/>")
+    let shape = ""
+    for i in 0..rays.len() {
+        let v = rays[i]
+        plot_vertex(mut shape, sky_position(v.azimuth, v.angle), i == 0)
+    }
+    svg.push("<path id='horizon' d='${shape}Z' fill='#d4e6e9' stroke='#1b4848' stroke-width='1.5'/>")
+    svg.push("<g id='uncertain' fill='#7697b4' fill-opacity='.67'>")
+    for i in 0..rays.len() {
+        let a = rays[i]
+        let b = rays[(i + 1) % rays.len()]
+        if a.unknown == 0.0 && b.unknown == 0.0 && a.length != 0.0 && b.length != 0.0 { continue }
+        let wedge = "M331 385"
+        plot_vertex(mut wedge, sky_position(a.azimuth, a.angle), false)
+        plot_vertex(mut wedge, sky_position(b.azimuth, b.angle), false)
+        svg.push("<path d='${wedge}Z'/>")
+    }
+    svg.push("</g><g stroke='#173e42' stroke-opacity='.28' fill='none'>")
+    for i in 1..6 {
+        let r = page_value(i.to_f64() * 238.0 / 6.0)
+        svg.push("<circle cx='331' cy='385' r='$r'/>")
+    }
+    for i in 0..12 {
+        let v = sky_position(30.0 * i.to_f64(), 0.0)
+        svg.push("<path d='M331 385L${v.x} ${v.y}'/>")
+    }
+    svg.push("</g><g font-size='12' text-anchor='start' fill='#3c605e'>")
+    for angle in [30.0, 60.0] {
+        let p = sky_position(0.0, angle)
+        let ink = if rays[0].angle > angle { "#f8f6ec" } else { "#2b4e4b" }
+        svg.push("<text x='338' y='${p.y - 5.0}' fill='$ink'>$angle°</text>")
+    }
+    svg.push("</g><g text-anchor='middle' font-weight='700' font-size='16'>")
+    svg.push("<text x='331' y='134'>N</text><text x='590' y='391'>E</text>")
+    svg.push("<text x='331' y='648'>S</text><text x='71' y='391'>W</text></g>")
+}
+
+fn beam_color(state: str) -> str {
+    match state {
+        "lit" => "#e68b24",
+        "shade" => "#41695c",
+        "unknown" => "#7298bc",
+        _ => "#25384c",
+    }
+}
+
+fn plot_solar_path(mut svg: str, day: SolarDay) {
+    let path = ""
+    let start = true
+    for sample in day.samples {
+        if sample.state == "night" { start = true; continue }
+        plot_vertex(mut path, sky_position(sample.azimuth, sample.altitude), start)
+        start = false
+    }
+    if path.len > 0 { svg.push("<path d='$path' fill='none' stroke='#79531b' stroke-opacity='.7' stroke-width='2'/>") }
+    svg.push("<g id='sunpath' stroke='#f9f6ec' stroke-width='1.3'>")
+    for sample in day.samples {
+        if sample.state == "night" { continue }
+        let v = sky_position(sample.azimuth, sample.altitude)
+        let color = beam_color(sample.state)
+        svg.push("<circle cx='${v.x}' cy='${v.y}' r='3.7' fill='$color' data-minute='${sample.minute}'/>")
+    }
+    svg.push("</g><g font-size='12' text-anchor='middle' font-weight='700'>")
+    for hour in [3, 6, 9, 12, 15, 18, 21] {
+        let sample = sun_sample(day.study, hour.to_f64() * 60.0)
+        if sample.altitude < 1.0 { continue }
+        let v = sky_position(sample.azimuth, sample.altitude)
+        let y = page_value(v.y - 18.0)
+        svg.push("<rect x='${v.x - 15.0}' y='${y - 11.0}' width='30' height='21' rx='5' fill='#f8f6ec'/>")
+        svg.push("<text x='${v.x}' y='${y + 4.0}'>$hour</text>")
+    }
+    svg.push("</g>")
+}
+
+fn duration_text(minutes: u64) -> str { "${minutes / 60} h ${minutes % 60} min" }
+
+fn solar_panel(mut svg: str, day: SolarDay, rays: Vec<Horizon>) {
+    svg.push("<text x='661' y='159' font-size='12' letter-spacing='2' font-weight='700'>DIRECT SUN</text>")
+    svg.push("<text x='658' y='216' font-size='49' font-family='serif'>${duration_text(day.lit)}</text>")
+    let values = [day.lit, day.shade, day.unknown, day.night]
+    let states = ["lit", "shade", "unknown", "night"]
+    let labels = ["Direct sun", "Terrain shade", "Unresolved", "Night"]
+    for i in 0..4 {
+        let y = 266 + i * 40
+        let color = beam_color(states[i])
+        svg.push("<circle cx='667' cy='${y - 5}' r='6' fill='$color'/>")
+        svg.push("<text x='685' y='$y'>${labels[i]}</text>")
+        svg.push("<text text-anchor='end' x='1050' y='$y'>${duration_text(values[i])}</text>")
+    }
+    svg.push("<path d='M658 412H1050' stroke='#bacac1'/>")
+    let view = sky_open(rays)
+    let openness = if view == VOID { "Incomplete" } else { "${page_value(view * 100.0)}%" }
+    svg.push("<text x='661' y='452'>Sky view factor</text><text x='1050' y='452' text-anchor='end'>$openness</text>")
+    svg.push("<text x='661' y='494'>Horizontal exposure</text><text x='1050' y='494' text-anchor='end'>${page_value(day.horizontal.sum)} h</text>")
+    svg.push("<g font-size='14' fill='#476760'><text x='661' y='548'>The zenith is at the center. Rings mark 15° steps.</text>")
+    svg.push("<text x='661' y='573'>The green rim shows the terrain skyline.</text>")
+    svg.push("<text x='661' y='598'>Blue sectors mark incomplete ground profiles.</text>")
+    svg.push("<text x='661' y='623'>Exposure assumes a unit beam on a clear day.</text></g>")
+}
+
+fn daylight_strip(mut svg: str, day: SolarDay) {
+    svg.push("<text x='70' y='692' letter-spacing='1.8' font-size='12' font-weight='700'>LOCAL SOLAR TIME</text>")
+    svg.push("<text x='1050' y='692' font-size='13' text-anchor='end'>${day.study.minutes} min samples</text>")
+    svg.push("<g id='timeline' shape-rendering='crispEdges'>")
+    let width = 980.0 / day.samples.len().to_f64()
+    for i in 0..day.samples.len() {
+        let color = beam_color(day.samples[i].state)
+        let x = page_value(70.0 + width * i.to_f64())
+        svg.push("<rect x='$x' y='706' width='${width + 0.01}' height='21' fill='$color'/>")
+    }
+    svg.push("</g><g font-size='13' text-anchor='middle'>")
+    for i in 0..9 {
+        let x = 70.0 + i.to_f64() * 122.5
+        svg.push("<path d='M$x 728v6' stroke='#24493d'/><text x='$x' y='753'>${3 * i}</text>")
+    }
+    svg.push("</g>")
+}
+
+fn skyplot(grid: Grid, origin: u64, eye: f64, day: SolarDay) -> str fails { Problem } {
+    let study = day.study
+    let rays = skyline(grid, origin, eye, 360, study.radius)?
+    let at = center(grid.frame, origin)
+    let svg = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1120 800' width='1120' height='800' role='img' aria-labelledby='title desc'>"
+    svg.push("<title id='title'>Sun over terrain</title><desc id='desc'>Skyline and solar path with ${duration_text(day.lit)} of direct sun.</desc>")
+    svg.push("<rect width='1120' height='800' fill='#f8f6ec'/><g font-family='sans-serif' font-size='17' fill='#153e38'>")
+    svg.push("<text x='66' y='73' font-family='serif' font-size='42'>Sun over terrain</text>")
+    svg.push("<text x='1050' y='46' text-anchor='end' font-size='16'>Latitude ${study.latitude}° · Declination ${study.declination}°</text>")
+    svg.push("<text x='1050' y='73' text-anchor='end' font-size='14'>E ${page_value(at.x)} · N ${page_value(at.y)} · Eye $eye</text>")
+    svg.push("<path d='M70 97H1050' stroke='#bacac1'/>")
+    draw_sky(mut svg, rays)
+    plot_solar_path(mut svg, day)
+    solar_panel(mut svg, day, rays)
+    daylight_strip(mut svg, day)
+    svg.push("</g></svg>")
+    svg
+}

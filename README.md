@@ -255,6 +255,15 @@ mise run run -- shadow examples/knoll.asc 315 15 > direct.asc
 
 At two units above the western edge of the spur, the eastern skyline rises 31.49° above the horizontal. Bearings turn clockwise from north. A horizon follows a bilinear surface to the edge of measured centers or an optional maximum range. The shadow grid reports one for direct light, zero for an obstruction and a gap where unknown terrain prevents a decision.
 
+### Chart direct sunlight
+
+```sh
+mise run run -- daylight examples/knoll.asc 3 3 1.7 55 0
+mise run run -- skyplot examples/knoll.asc 3 3 1.7 55 0 > sunlight.svg
+```
+
+Supply latitude and solar declination explicitly. The [sky guide](docs/sky.md) explains the polar diagram, terrain shadows, incomplete observations and the assumptions behind the local solar day.
+
 ### Find the last dry crossing
 
 ```sh

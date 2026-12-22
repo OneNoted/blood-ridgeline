@@ -1,0 +1,67 @@
+namespace ridgeline
+
+fn level_sky() -> Grid {
+    terrain_block(3, [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
+}
+
+test "equatorial equinox spans twelve hours on flat ground" {
+    let study = SolarStudy { latitude: 0.0, declination: 0.0, minutes: 5 }
+    let track = solar_day(level_sky(), 4, 0.0, study)?
+    assert track.lit == 720 && track.night == 720 && track.shade == 0 && track.unknown == 0
+    assert (track.horizontal.sum - 24.0 / 3.141592653589793).abs() < 0.001
+    assert track.samples[78].azimuth == 90.0 && track.samples[188].azimuth == 270.0
+}
+
+test "the northern and southern poles exchange day and night" {
+    let study = SolarStudy { latitude: 90.0, declination: 17.0, minutes: 60 }
+    let day = solar_day(level_sky(), 4, 0.0, study)?
+    assert day.lit == 1440 && near(day.horizontal.sum, 24.0 * (17.0 / DEG).sin())
+    study.latitude = -90.0
+    let winter = solar_day(level_sky(), 4, 0.0, study)?
+    assert winter.night == 1440 && winter.lit == 0 && winter.horizontal.sum == 0.0
+}
+
+test "eastern wall blocks exactly the early equinox morning" {
+    let grid = terrain_block(3, [0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0])
+    let study = SolarStudy { latitude: 0.0, declination: 0.0 }
+    let track = solar_day(grid, 4, 0.0, study)?
+    assert track.shade == 180 && track.lit == 540 && track.unknown == 0
+    assert solar_day(grid, 4, 1.0, study)?.lit == 720
+}
+
+test "a missing half of the sky keeps a range of possible exposure" {
+    let grid = terrain_block(3, [0.0, 0.0, VOID, 0.0, 0.0, VOID, 0.0, 0.0, VOID])
+    let study = SolarStudy { latitude: 0.0, declination: 0.0 }
+    let track = solar_day(grid, 4, 1.0, study)?
+    assert track.unknown == 360 && track.lit == 360
+    assert near(track.horizontal.sum, track.uncertain.sum)
+}
+
+test "the study rejects unsupported angles and nonuniform bins" {
+    let grid = level_sky()
+    let a = try { let _ = solar_day(grid, 4, 1.0, SolarStudy { latitude: 90.1, declination: 10.0 })?; false }
+        catch { Problem { .. } => true }
+    let b = try { let _ = solar_day(grid, 4, 1.0, SolarStudy { latitude: 15.0, declination: -25.0 })?; false }
+        catch { Problem { .. } => true }
+    let c = try { let _ = solar_day(grid, 4, 1.0, SolarStudy { latitude: 15.0, declination: 0.0, minutes: 7 })?; false }
+        catch { Problem { .. } => true }
+    assert a && b && c
+}
+
+test "at the zenith no horizontal terrain is required" {
+    let terrain = terrain_block(3, [VOID, VOID, VOID, VOID, 4.0, VOID, VOID, VOID, VOID])
+    let study = SolarStudy { latitude: 0.0, declination: 0.0, minutes: 32 }
+    let track = solar_day(terrain, 4, 0.0, study)?
+    assert track.samples[22].altitude == 90.0 && track.samples[22].state == "lit"
+    assert track.samples[22].crest == VOID && track.lit == 32
+    let mask = shadow_grid(terrain, 0.0, 90.0, 30.0)?
+    assert mask.z[4] == 1.0 && mask.z[0] == VOID
+}
+
+test "a polar night still yields the complete timeline and terrain outline" {
+    let terrain = level_sky()
+    let day = solar_day(terrain, 4, 1.0, SolarStudy { latitude: 90.0, declination: -15.0 })?
+    let diagram = skyplot(terrain, 4, 1.0, day)?
+    assert diagram.contains("id='timeline'") && diagram.contains("id='horizon'")
+    assert !diagram.contains("data-minute=") && !diagram.contains("NaN")
+}

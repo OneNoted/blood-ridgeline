@@ -60,6 +60,9 @@ const HELP: str = """
     ridgeline horizon GRID COLUMN ROW EYE AZIMUTH [RADIUS]
     ridgeline skyline GRID COLUMN ROW EYE BEARINGS [RADIUS]
     ridgeline shadow GRID AZIMUTH ALTITUDE [RADIUS]
+    ridgeline daylight GRID COLUMN ROW EYE LATITUDE DECLINATION [MINUTES [RADIUS]]
+    ridgeline sunpath GRID COLUMN ROW EYE LATITUDE DECLINATION [MINUTES [RADIUS]]
+    ridgeline skyplot GRID COLUMN ROW EYE LATITUDE DECLINATION [MINUTES [RADIUS]]
     ridgeline route GRID C1 R1 C2 R2 [travel options]
     ridgeline crossing GRID C1 R1 C2 R2 [--from COLUMN ROW] [travel options]
     ridgeline cost GRID COLUMN ROW [--reverse] [travel options]
@@ -182,6 +185,9 @@ fn dispatch(args: Vec<str>) -> str needs { std.sys.Fs } fails { Problem, std.sys
         let end = cell_index(grid.frame, unsigned(args[4])?, unsigned(args[5])?)?
         if args[0] == "sight" { return sight_json(grid, start, end, decimal(args[6])?, decimal(args[7])?)? }
         return profile_json(profile(grid, start, end)?)
+    }
+    if (args[0] == "daylight" || args[0] == "sunpath" || args[0] == "skyplot") && args.len() >= 7 && args.len() <= 9 {
+        return solar_command(read_grid(args[1])?, args)?
     }
     if args[0] == "shadow" && (args.len() == 4 || args.len() == 5) {
         let radius = if args.len() == 5 { decimal(args[4])? } else { 3e9 }

@@ -137,6 +137,7 @@ pub fn shadow_grid(grid: Grid, azimuth: f64, altitude: f64, radius: f64) -> Grid
     let output = Grid { frame: grid.frame }
     for i in 0..grid.z.len() {
         if grid.z[i] == VOID { output.z.push(VOID); continue }
+        if altitude == 90.0 { output.z.push(1.0); continue }
         let result = trace_ray(grid, i, 0.0, azimuth, radius, mut budget)?
         output.z.push(beam_state(result, altitude))
     }
