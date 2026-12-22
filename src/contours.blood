@@ -13,9 +13,14 @@ struct Incidence {
     edge_xor: std.bytes.Bytes
 }
 
+fn incident_edges(graph: Incidence, vertex: u64) -> u32 {
+    let at = vertex * 4
+    std.bytes.load_u32_le(graph.edge_xor.view_range(at, at + 4), 0)
+}
+
 fn attach(mut graph: Incidence, vertex: u64, index: u64) {
     graph.degree.set(vertex, graph.degree.byte(vertex) + 1u8)
-    let prior = std.bytes.load_u32_le(graph.edge_xor.view_of(), vertex * 4)
+    let prior = incident_edges(graph, vertex)
     std.bytes.store_u32_le(mut graph.edge_xor, vertex * 4, prior ^ index.to_u32())
 }
 
@@ -62,8 +67,7 @@ fn walk_contour(grid: Grid, level: f64, edges: Vec<u64>, graph: Incidence,
         let point = vertex_point(grid, level, vertex)
         if point != line.points[line.points.len() - 1] { line.points.push(point) }
         if graph.degree.byte(vertex) != 2 { break }
-        let incident = std.bytes.load_u32_le(graph.edge_xor.view_of(), vertex * 4)
-        edge = edge ^ incident.to_u64()
+        edge = edge ^ incident_edges(graph, vertex).to_u64()
     }
     line.closed = vertex == start
     measure_line(mut line)

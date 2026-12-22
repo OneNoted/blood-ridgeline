@@ -64,8 +64,8 @@ fn geo_keys(file: Directory) -> GeoKeys fails { Problem } {
 }
 
 fn double_word(file: Directory, at: u64) -> f64 {
-    let bytes = file.bytes.view_of()
-    let bits = if file.big { std.bytes.load_u64_be(bytes, at) } else { std.bytes.load_u64_le(bytes, at) }
+    let bytes = file.bytes.view_range(at, at + 8)
+    let bits = if file.big { std.bytes.load_u64_be(bytes, 0) } else { std.bytes.load_u64_le(bytes, 0) }
     std.f64.from_bits(bits)
 }
 

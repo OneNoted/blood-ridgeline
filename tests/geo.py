@@ -37,6 +37,11 @@ def check_samples(path):
             _, actual = parse_grid(invoke("ascii", path).stdout)
             assert actual == [[None if v == 12 else v for v in row] for row in rows]
             invoke("place", path, 0, 0, 10, expected=2)
+    dense = [[r * 31 + c - 1000 for c in range(31)] for r in range(83)]
+    metadata = tags() | {270: (2, b"survey " * 12000 + b"\0")}
+    for kind, order in [("h", "<"), ("f", "<"), ("d", ">"), ("d", "<")]:
+        path.write_bytes(encode(dense, kind, order, 3, metadata))
+        assert parse_grid(invoke("ascii", path).stdout)[1] == dense
     path.write_bytes(encode([[-9999, 23]], "h"))
     invoke("info", path, expected=2)
     placed, values = parse_grid(invoke("place", path, -2, 6, 0.5).stdout)

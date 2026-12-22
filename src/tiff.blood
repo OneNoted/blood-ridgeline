@@ -25,12 +25,12 @@ struct Strips {
 }
 
 fn word(file: Directory, at: u64) -> u64 {
-    if !file.big { return std.bytes.load_u16_le(file.bytes.view_of(), at).to_u64() }
+    if !file.big { return std.bytes.load_u16_le(file.bytes.view_range(at, at + 2), 0).to_u64() }
     (file.bytes.byte(at).to_u64() << 8) | file.bytes.byte(at + 1).to_u64()
 }
 
 fn long_word(file: Directory, at: u64) -> u64 {
-    if !file.big { return std.bytes.load_u32_le(file.bytes.view_of(), at).to_u64() }
+    if !file.big { return std.bytes.load_u32_le(file.bytes.view_range(at, at + 4), 0).to_u64() }
     (word(file, at) << 16) | word(file, at + 2)
 }
 
