@@ -19,6 +19,8 @@ const HELP: str = """
     ridgeline streams GRID MIN_CELLS
     ridgeline trace GRID COLUMN ROW
     ridgeline segments GRID HEIGHT ...
+    ridgeline contours GRID HEIGHT ...
+    ridgeline interval GRID STEP
     ridgeline sample GRID X Y [linear|nearest]
     ridgeline ascii GRID
     ridgeline crop GRID COLUMN ROW WIDTH HEIGHT
@@ -67,8 +69,15 @@ fn dispatch(args: Vec<str>) -> str needs { std.sys.Fs } fails { Problem, std.sys
     if args[0] == "flow" && args.len() == 3 {
         return ascii_text(flow_layer(drainage(read_grid(args[1])?)?, args[2])?)
     }
-    if args[0] == "segments" && args.len() >= 3 {
-        return segments_json(read_grid(args[1])?, thresholds(args, 2)?)?
+    if (args[0] == "segments" || args[0] == "contours") && args.len() >= 3 {
+        let grid = read_grid(args[1])?
+        let levels = thresholds(args, 2)?
+        if args[0] == "segments" { return segments_json(grid, levels)? }
+        return contours_json(grid, levels)?
+    }
+    if args[0] == "interval" && args.len() == 3 {
+        let grid = read_grid(args[1])?
+        return contours_json(grid, interval_levels(grid, decimal(args[2])?)?)?
     }
     if args[0] == "streams" && args.len() == 3 {
         return streams_json(drainage(read_grid(args[1])?)?, unsigned(args[2])?)?

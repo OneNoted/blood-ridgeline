@@ -1,0 +1,139 @@
+namespace ridgeline
+
+pub struct Isoline {
+    level: f64
+    points: Vec<Point> = []
+    closed: bool = false
+    length: f64 = 0.0
+    area: f64 = 0.0
+}
+
+struct Incidence {
+    degree: std.bytes.Bytes
+    edge_xor: std.bytes.Bytes
+}
+
+fn attach(mut graph: Incidence, vertex: u64, index: u64) {
+    graph.degree.set(vertex, graph.degree.byte(vertex) + 1u8)
+    let prior = std.bytes.load_u32_le(graph.edge_xor.view_of(), vertex * 4)
+    std.bytes.store_u32_le(mut graph.edge_xor, vertex * 4, prior ^ index.to_u32())
+}
+
+fn adjacency(size: u64, edges: Vec<u64>) -> Incidence {
+    let graph = Incidence {
+        degree: std.bytes.Bytes.zeroed(size),
+        edge_xor: std.bytes.Bytes.zeroed(size * 4),
+    }
+    for i in 0..edges.len() {
+        attach(mut graph, edges[i] / VERTICES, i)
+        attach(mut graph, edges[i] % VERTICES, i)
+    }
+    graph
+}
+
+fn measure_line(mut line: Isoline) {
+    let origin = line.points[0]
+    let length = Compensated {}
+    let area = Compensated {}
+    for i in 1..line.points.len() {
+        let a = line.points[i - 1]
+        let b = line.points[i]
+        accumulate(mut length, (b.x - a.x).hypot(b.y - a.y))
+        if line.closed {
+            let product = (a.x - origin.x) * (b.y - origin.y) - (a.y - origin.y) * (b.x - origin.x)
+            accumulate(mut area, product)
+        }
+    }
+    line.length = length.sum
+    line.area = area.sum.abs() * 0.5
+}
+
+fn walk_contour(grid: Grid, level: f64, edges: Vec<u64>, graph: Incidence,
+                mut used: Vec<bool>, first: u64, start: u64) -> Isoline {
+    let line = Isoline { level }
+    let vertex = start
+    let edge = first
+    line.points.push(vertex_point(grid, level, start))
+    for step in 0..edges.len() {
+        if used[edge] { break }
+        used[edge] = true
+        let key = edges[edge]
+        vertex = (key / VERTICES) ^ (key % VERTICES) ^ vertex
+        let point = vertex_point(grid, level, vertex)
+        if point != line.points[line.points.len() - 1] { line.points.push(point) }
+        if graph.degree.byte(vertex) != 2 { break }
+        let incident = std.bytes.load_u32_le(graph.edge_xor.view_of(), vertex * 4)
+        edge = edge ^ incident.to_u64()
+    }
+    line.closed = vertex == start
+    measure_line(mut line)
+    line
+}
+
+fn join_contours(mut lines: Vec<Isoline>, grid: Grid, level: f64, edges: Vec<u64>) fails { Problem } {
+    if edges.len() == 0 { return }
+    let graph = adjacency(grid.z.len() * 3, edges)
+    let used: Vec<bool> = []
+    used.resize(edges.len(), false)
+    for pass in 0..2 {
+        for i in 0..edges.len() {
+            if used[i] { continue }
+            let a = edges[i] / VERTICES
+            let b = edges[i] % VERTICES
+            let start = a
+            if pass == 0 && graph.degree.byte(a) == 2 {
+                if graph.degree.byte(b) == 2 { continue }
+                start = b
+            }
+            let line = walk_contour(grid, level, edges, graph, mut used, i, start)
+            if line.points.len() < 2 { continue }
+            if lines.len() >= 32768 { fail Problem { why: "too many contour paths, request fewer levels" } }
+            lines.push(line)
+        }
+    }
+}
+
+pub fn contour_lines(grid: Grid, levels: Vec<f64>) -> Vec<Isoline> fails { Problem } {
+    let lines: Vec<Isoline> = []
+    if levels.len() == 0 { return lines }
+    let groups = contour_edges(grid, levels)?
+    for i in 0..levels.len() { join_contours(mut lines, grid, levels[i], groups[i])? }
+    lines
+}
+
+pub fn interval_levels(grid: Grid, step: f64) -> Vec<f64> fails { Problem } {
+    let units = (step * 1000000.0).round()
+    if !step.is_finite() || step <= 0.0 || step > 1000000.0 || units < 1.0 || step != units / 1000000.0 {
+        fail Problem { why: "expected a positive contour interval up to 1000000 with at most six decimal places" }
+    }
+    let stats = summarize(grid)
+    let levels: Vec<f64> = []
+    if stats.count == 0 || stats.maximum == stats.minimum { return levels }
+    let start = (stats.minimum / step).floor()
+    for i in 0..259 {
+        let height = (start + i.to_f64()) * units / 1000000.0
+        if height > stats.maximum { break }
+        if height > stats.minimum { levels.push(height) }
+    }
+    if levels.len() > 256 { fail Problem { why: "more than 256 contour levels, increase the interval" } }
+    levels
+}
+
+pub fn contours_json(grid: Grid, levels: Vec<f64>) -> str fails { Problem } {
+    let lines = contour_lines(grid, levels)?
+    let output = collection(grid.frame)
+    let linear = grid.frame.crs.model != 2
+    for line in lines {
+        let area = if linear && line.closed { "${line.area}" } else { "null" }
+        let length = if linear { "${line.length}" } else { "null" }
+        let properties = "{\"level\":${line.level},\"closed\":${line.closed},\"length\":$length,\"area\":$area}"
+        feature_start(mut output, properties, "LineString")
+        output.text.push("[")
+        for i in 0..line.points.len() {
+            if i > 0 { output.text.push(",") }
+            write_position(mut output, line.points[i], line.level)?
+        }
+        output.text.push("]}}")
+    }
+    finish_collection(mut output)
+}
