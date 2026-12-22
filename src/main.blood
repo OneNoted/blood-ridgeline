@@ -14,6 +14,9 @@ const HELP: str = """
     ridgeline tiff-info FILE.tif
     ridgeline place FILE.tif WEST SOUTH CELL
     ridgeline tiff GRID [projected|geographic EPSG]
+    ridgeline xyz GRID
+    ridgeline points SURVEY.csv
+    ridgeline near SURVEY.csv X Y K RADIUS
     ridgeline info GRID
     ridgeline cell GRID COLUMN ROW
     ridgeline terrain GRID COLUMN ROW
@@ -87,10 +90,13 @@ fn read_file(path: str) -> std.bytes.Bytes needs { std.sys.Fs } fails { Problem,
 fn read_grid(path: str) -> Grid needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
     let bytes = read_file(path)?
     if tiff_signature(bytes) { return registered_tiff(tiff_layout(bytes)?)? }
-    let text = try { std.text.from_utf8_slice(bytes.view_of())? } catch {
+    ascii_grid(input_text(bytes)?)?
+}
+
+fn input_text(bytes: std.bytes.Bytes) -> str fails { Problem } {
+    try { std.text.from_utf8_slice(bytes.view_of())? } catch {
         std.Malformed { at } => fail Problem { why: "invalid UTF-8 at byte $at" },
     }
-    ascii_grid(text)?
 }
 
 fn dispatch(args: Vec<str>) -> str needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
@@ -131,6 +137,13 @@ fn dispatch(args: Vec<str>) -> str needs { std.sys.Fs } fails { Problem, std.sys
         let report = load_comparison(args, 3)?
         if args[0] == "delta" { return ascii_text(difference_grid(report)) }
         return change_json(report)
+    }
+    if args[0] == "xyz" && args.len() == 2 { return xyz_text(read_grid(args[1])?)? }
+    if args[0] == "points" && args.len() == 2 { return points_json(read_xyz(args[1])?) }
+    if args[0] == "near" && args.len() == 6 {
+        let q = checked_position(decimal(args[2])?, decimal(args[3])?)?
+        let window = search_window(unsigned(args[4])?, decimal(args[5])?)?
+        return nearby_json(spatial_index(read_xyz(args[1])?)?, q, window)
     }
     if args[0] == "info" && args.len() == 2 { return info_json(read_grid(args[1])?) }
     if (args[0] == "profile" && args.len() == 6) || (args[0] == "sight" && args.len() == 8) {

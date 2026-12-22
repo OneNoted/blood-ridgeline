@@ -1,0 +1,115 @@
+namespace ridgeline
+
+struct KdBranch {
+    site: Reading
+    bounds: Envelope
+    split_x: bool
+    lower: u64
+    upper: u64
+}
+
+pub struct SpatialIndex {
+    branches: Vec<KdBranch> = []
+    root: u64 = NO_CELL
+}
+
+pub struct SearchWindow {
+    limit: u64
+    radius: f64
+}
+
+pub struct Contact {
+    reading: Reading
+    distance: f64
+}
+
+pub struct Nearest {
+    matches: Vec<Contact> = []
+    visits: u64 = 0
+}
+
+fn build_branch(mut tree: SpatialIndex, readings: Vec<Reading>) -> u64 {
+    let n = readings.len()
+    if n == 0 { return NO_CELL }
+    let bounds = envelope(readings)
+    let split_x = bounds.east - bounds.west >= bounds.north - bounds.south
+    let group = readings
+    if n > 1 {
+        if split_x { group.sort_by_key(|p: Reading| -> f64 { p.x }) }
+        else { group.sort_by_key(|p: Reading| -> f64 { p.y }) }
+    }
+    let middle = n / 2
+    let lower = build_branch(mut tree, group[0..middle])
+    let upper = build_branch(mut tree, group[middle + 1..n])
+    let id = tree.branches.len()
+    tree.branches.push(KdBranch { site: group[middle], bounds, split_x, lower, upper })
+    id
+}
+
+pub fn spatial_index(readings: Vec<Reading>) -> SpatialIndex fails { Problem } {
+    if readings.len() == 0 || readings.len() > POINT_LIMIT { fail Problem { why: "invalid number of point observations" } }
+    let tree = SpatialIndex {}
+    let root = build_branch(mut tree, readings)
+    tree.root = root
+    tree
+}
+
+pub fn search_window(limit: u64, radius: f64) -> SearchWindow fails { Problem } {
+    if limit < 1 || limit > 32 || !radius.is_finite() || radius < 0.0 || radius > 3e9 {
+        fail Problem { why: "use 1..32 neighbors and a radius from 0 to 3000000000" }
+    }
+    SearchWindow { limit, radius }
+}
+
+fn cutoff(found: Nearest, window: SearchWindow) -> f64 {
+    if found.matches.len() < window.limit { return window.radius }
+    found.matches[window.limit - 1].distance
+}
+
+fn consider_reading(mut found: Nearest, site: Reading, distance: f64, limit: u64) {
+    let spot = found.matches.len()
+    while spot > 0 {
+        let old = found.matches[spot - 1]
+        if old.distance < distance || (old.distance == distance && old.reading.id < site.id) { break }
+        spot -= 1
+    }
+    if spot == limit { return }
+    found.matches.insert(spot, Contact { reading: site, distance })
+    if found.matches.len() > limit { let _ = found.matches.pop_opt() }
+}
+
+fn visit_branch(tree: SpatialIndex, branch: u64, q: Point, window: SearchWindow, skip: u64, mut found: Nearest) {
+    if branch == NO_CELL { return }
+    let b = tree.branches[branch]
+    let box = b.bounds
+    let dx = q.x.clamp(box.west, box.east) - q.x
+    let dy = q.y.clamp(box.south, box.north) - q.y
+    let bound = cutoff(found, window)
+    if dx.hypot(dy) > bound { return }
+    found.visits += 1
+    let p = b.site
+    let d = (p.x - q.x).hypot(p.y - q.y)
+    if p.id != skip && d <= bound { consider_reading(mut found, p, d, window.limit) }
+    let left = if b.split_x { q.x < p.x } else { q.y < p.y }
+    visit_branch(tree, if left { b.lower } else { b.upper }, q, window, skip, mut found)
+    visit_branch(tree, if left { b.upper } else { b.lower }, q, window, skip, mut found)
+}
+
+pub fn query_points(index: SpatialIndex, q: Point, window: SearchWindow, skip: u64) -> Nearest {
+    let result = Nearest {}
+    visit_branch(index, index.root, q, window, skip, mut result)
+    result
+}
+
+fn nearby_json(index: SpatialIndex, q: Point, window: SearchWindow) -> str {
+    let result = query_points(index, q, window, NO_CELL)
+    let text = "{\"x\":${q.x},\"y\":${q.y},\"neighbors\":["
+    for i in 0..result.matches.len() {
+        if i > 0 { text.push(",") }
+        let hit = result.matches[i]
+        let p = hit.reading
+        text.push("{\"id\":${p.id},\"distance\":${hit.distance},\"x\":${p.x},\"y\":${p.y},\"z\":${p.z}}")
+    }
+    text.push("]}")
+    text
+}

@@ -64,6 +64,16 @@ The sample grid has 20 cells. Its lowest measured point is 6 at map coordinates 
 
 Input can be either an uncompressed GeoTIFF or an ESRI ASCII Grid with square cells. For ASCII grids, supply `ncols`, `nrows`, `cellsize` and either `xllcorner` and `yllcorner` or both lower-left center coordinates. Header names ignore case. Space, tab and line breaks separate values. The default `NODATA_value` is -9999. Each field fits in 64 bytes. The grid holds up to 262,144 cells, 4,096 per side, in 16 MiB. Map coordinates may reach ±1 billion, cell sizes range from 0.00001 to one million, and valid elevations from -1 million to 1 million. No coordinate system is inferred.
 
+### Index irregular observations
+
+```sh
+mise run run -- xyz examples/notch.asc > centers.csv
+mise run run -- points centers.csv
+mise run run -- near examples/transects.csv 135 135 4 25
+```
+
+`xyz` exports one row per measured cell center in north-to-south order. `points` summarizes an unquoted CSV of planar coordinates and measured heights. An initial `x,y,z` header is optional. Sites must be distinct. Supply up to 32,768 observations. The index returns up to 32 neighbors inside the inclusive search radius, ordered by distance and then by zero-based file order.
+
 ## Sample and rescale
 
 ```sh
