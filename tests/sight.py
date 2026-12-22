@@ -7,7 +7,7 @@ from sections import crossings, interpolate, patches, test_cases
 from support import ROOT, grid_text, invoke, parse_grid, query
 
 
-def reference(rows, start, end, eye, target):
+def reference(rows, start, end, eye, target, lift=True):
     base = rows[start[1]][start[0]] + eye
     top = rows[end[1]][end[0]] + target
     knots = [(t, v) for t in crossings(start, end)
@@ -31,7 +31,7 @@ def reference(rows, start, end, eye, target):
 
     minimum = clearance(0)
     extra = None
-    if not unknown:
+    if lift and not unknown:
         extra = 0
         if minimum < -1e-10:
             low, high = Fraction(0), Fraction(1000000)

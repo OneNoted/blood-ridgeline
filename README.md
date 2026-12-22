@@ -245,6 +245,15 @@ The offsets above ground are the observer height and target height. The straight
 
 A known obstruction returns false even with a gap elsewhere. An unresolved sight line returns null. `viewshed` uses one for visible, zero for blocked, and missing for unknown or excluded targets. Its optional radius is in map units. Requests are bounded to 500,000 total row and column steps toward candidate targets. Planar geometry excludes curvature, refraction and any obstacles absent from the input.
 
+### Count sight lines from several positions
+
+```sh
+mise run run -- coverage examples/spur.asc examples/lookouts.csv 1 95 > visible-count.asc
+mise run run -- coverage examples/spur.asc examples/lookouts.csv 1 95 possible > upper-count.asc
+```
+
+Each XYZ row supplies a cell center and an eye height above the measured ground. With a target one unit above ground, these examples count the confirmed links within 95 map units and then include unresolved links for an upper bound. Missing targets stay missing. A measured target out of reach has count zero.
+
 ### Trace a skyline
 
 ```sh

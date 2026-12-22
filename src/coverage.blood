@@ -1,0 +1,68 @@
+namespace ridgeline
+
+pub struct Lookout {
+    cell: u64
+    eye: f64
+}
+
+pub struct Coverage {
+    sites: Vec<Lookout> = []
+    confirmed: Vec<u64> = []
+    possible: Vec<u64> = []
+}
+
+fn observer_cell(frame: Frame, p: Reading) -> u64 fails { Problem } {
+    let c = near_integer(fraction(p.x, frame.west, frame.cell) - 0.5, 1e-8)
+    let r = near_integer(fraction(p.y, frame.south, frame.cell) - 0.5, 1e-8)
+    if c < 0.0 || c >= frame.cols.to_f64() || r < 0.0 || r >= frame.rows.to_f64() || c != c.floor() || r != r.floor() {
+        fail Problem { why: "observation ${p.id} must lie at a grid center" }
+    }
+    (frame.rows - 1 - r.to_u64()) * frame.cols + c.to_u64()
+}
+
+fn lookouts(grid: Grid, observations: Vec<Reading>, target: f64) -> Vec<Lookout> fails { Problem } {
+    if observations.len() == 0 || observations.len() > 16 {
+        fail Problem { why: "use 1..16 distinct observer sites" }
+    }
+    let sites: Vec<Lookout> = []
+    for p in observations {
+        let cell = observer_cell(grid.frame, p)?
+        check_observer(grid, cell, p.z, target)?
+        for prior in sites {
+            if prior.cell == cell { fail Problem { why: "two observers occupy the same cell" } }
+        }
+        sites.push(Lookout { cell, eye: p.z })
+    }
+    sites
+}
+
+pub fn coverage(grid: Grid, observations: Vec<Reading>, target: f64, radius: f64) -> Coverage fails { Problem } {
+    let sites = lookouts(grid, observations, target)?
+    let links = Coverage { sites }
+    links.confirmed.resize(grid.z.len(), 0)
+    links.possible.resize(grid.z.len(), 0)
+    let work: u64 = 0
+    for i in 0..sites.len() {
+        let site = sites[i]
+        let bit = 1 << i
+        let cells = viewing_targets(grid, site.cell, radius, mut work)?
+        for goal in cells {
+            let line = section(grid.frame, site.cell, goal)
+            let link = scan_sight(grid, line, site.cell, goal, site.eye, target, true)
+            let state = visibility(link)
+            if state == 1.0 { links.confirmed[goal] |= bit }
+            if state != 0.0 { links.possible[goal] |= bit }
+        }
+    }
+    links
+}
+
+pub fn coverage_grid(grid: Grid, links: Coverage, selected: u64, upper: bool) -> Grid {
+    let result = Grid { frame: grid.frame }
+    let table = if upper { links.possible } else { links.confirmed }
+    for i in 0..grid.z.len() {
+        if grid.z[i] == VOID { result.z.push(VOID) }
+        else { result.z.push((table[i] & selected).count_ones().to_f64()) }
+    }
+    result
+}

@@ -101,19 +101,31 @@ fn sight_json(grid: Grid, start: u64, goal: u64, eye: f64, target: f64) -> str f
     text
 }
 
+fn viewing_targets(grid: Grid, start: u64, radius: f64, mut work: u64) -> Vec<u64> fails { Problem } {
+    if !radius.is_finite() || radius < 0.0 { fail Problem { why: "expected a nonnegative viewshed radius" } }
+    let f = grid.frame
+    let range = (radius / f.cell).min(4096.0).ceil().to_u64()
+    let x = start % f.cols
+    let y = start / f.cols
+    let targets: Vec<u64> = []
+    for r in (y.max(range) - range)..(y + range + 1).min(f.rows) {
+        for c in (x.max(range) - range)..(x + range + 1).min(f.cols) {
+            let goal = r * f.cols + c
+            if grid.z[goal] == VOID { continue }
+            let line = section(f, start, goal)
+            if line.length > radius { continue }
+            work += line.dx.abs().to_u64() + line.dy.abs().to_u64()
+            if work > 500000 { fail Problem { why: "viewshed exceeds 500000 axis steps, reduce the radius" } }
+            targets.push(goal)
+        }
+    }
+    targets
+}
+
 pub fn viewshed(grid: Grid, start: u64, eye: f64, target: f64, radius: f64) -> Grid fails { Problem } {
     check_observer(grid, start, eye, target)?
-    if !radius.is_finite() || radius < 0.0 { fail Problem { why: "expected a nonnegative viewshed radius" } }
-    let targets: Vec<u64> = []
     let work: u64 = 0
-    for goal in 0..grid.z.len() {
-        if grid.z[goal] == VOID { continue }
-        let line = section(grid.frame, start, goal)
-        if line.length > radius { continue }
-        work += line.dx.abs().to_u64() + line.dy.abs().to_u64()
-        if work > 500000 { fail Problem { why: "viewshed exceeds 500000 axis steps, reduce the radius" } }
-        targets.push(goal)
-    }
+    let targets = viewing_targets(grid, start, radius, mut work)?
     let layer = Grid { frame: grid.frame }
     layer.z.resize(grid.z.len(), VOID)
     for goal in targets {
