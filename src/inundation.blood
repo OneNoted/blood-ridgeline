@@ -59,11 +59,19 @@ fn parse_water(f: Frame, args: Vec<str>) -> WaterRequest fails { Problem } {
 
 fn water_command(grid: Grid, args: Vec<str>) -> str fails { Problem } {
     let request = parse_water(grid.frame, args)?
+    if args[0] == "stages" {
+        validate_levels(request.values)?
+        return stages_json(grid, connected_water(grid, request.source)?, request.values)?
+    }
     let fields = if args[0] == "spill" { 0 } else { 1 }
-    if request.values.len() != fields { fail Problem { why: "expected $fields levels before the optional source" } }
+    if request.values.len() != fields {
+        let usage = if fields == 0 { "no numeric arguments" } else { "one number" }
+        fail Problem { why: "expected $usage before the optional source" }
+    }
     let front = connected_water(grid, request.source)?
     if args[0] == "spill" { return ascii_text(front.level) }
-    let stage = request.values[0]
-    if args[0] == "pool" { return ascii_text(water_depth(grid, front.level, stage)?) }
-    wet_outline(grid, front.level, stage)?
+    let value = request.values[0]
+    if args[0] == "capacity" { return capacity_json(grid, front, value)? }
+    if args[0] == "pool" { return ascii_text(water_depth(grid, front.level, value)?) }
+    wet_outline(grid, front.level, value)?
 }

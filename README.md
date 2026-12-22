@@ -132,6 +132,20 @@ Water reaches a cell at the lowest stage that connects it by a path of edge-shar
 
 `spill` gives the first connecting stage. `pool` keeps depths on connected cells, including zero on the shoreline, and masks dry cells. `shore` outlines those cells as polygons and reports the original heights. The lock fixture's inner bowl connects from the west when the stage reaches five. From the bowl itself, stage four covers just that cell.
 
+### Measure static storage
+
+```sh
+mise run run -- stages examples/lock.asc 0 2 4 5 6
+mise run run -- capacity examples/lock.asc 40
+mise run run -- capacity examples/lock.asc 49
+```
+
+`stages` accepts up to 256 increasing heights. It reports connected cells and area, storage volume, maximum depth and the count of measured cells at or below the stage that remain isolated. `reachable` counts all cells that could connect at some stage.
+
+`capacity` takes a positive target volume. Between events the volume grows in proportion to the connected area. A result can be `interpolated` between events, a `threshold` hit or a `jump` when a new low area connects. The lock has a limiting volume of 32 just before stage five and holds 48 at that stage. A request for 40 returns the jump. A request for 49 returns stage 5.0625. Threshold volumes within a relative tolerance of 4 × 10⁻¹⁵ count as equal. An unresolvable interpolation or result above the supported stage range is rejected.
+
+All water commands accept an optional final `--from COLUMN ROW`. Stages describe equilibrium with an unlimited source. They give no estimate of timing or flood risk.
+
 ## Fill closed depressions
 
 ```sh

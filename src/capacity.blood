@@ -1,0 +1,114 @@
+namespace ridgeline
+
+struct StageSweep {
+    cells: u64 = 0
+    stage: f64 = 0.0
+    lowest: f64 = 1000000.0
+    depth: Compensated = Compensated {}
+}
+
+pub struct WaterStage {
+    stage: f64
+    cells: u64
+    isolated: u64
+    area: f64
+    volume: f64
+    max_depth: f64
+}
+
+pub struct Capacity {
+    stage: f64
+    cells: u64
+    before: f64
+    volume: f64
+    status: str
+}
+
+fn raise_stage(mut sweep: StageSweep, grid: Grid, front: WaterFront, stage: f64) {
+    accumulate(mut sweep.depth, (stage - sweep.stage) * sweep.cells.to_f64())
+    sweep.stage = stage
+    while sweep.cells < front.order.len() {
+        let id = front.order[sweep.cells]
+        if front.level.z[id] > stage { break }
+        sweep.lowest = sweep.lowest.min(grid.z[id])
+        if stage > grid.z[id] { accumulate(mut sweep.depth, stage - grid.z[id]) }
+        sweep.cells += 1
+    }
+}
+
+pub fn water_curve(grid: Grid, front: WaterFront, levels: Vec<f64>) -> Vec<WaterStage> fails { Problem } {
+    validate_levels(levels)?
+    let area = grid.frame.cell * grid.frame.cell
+    let sorted: Vec<f64> = []
+    for z in grid.z { if z != VOID { sorted.push(z) } }
+    sorted.sort()
+    let results: Vec<WaterStage> = []
+    let sweep = StageSweep {}
+    for stage in levels {
+        raise_stage(mut sweep, grid, front, stage)
+        let isolated = first_above(sorted, stage) - sweep.cells
+        let peak = if sweep.cells == 0 { 0.0 } else { stage - sweep.lowest }
+        results.push(WaterStage {
+            stage, cells: sweep.cells, isolated,
+            area: sweep.cells.to_f64() * area, volume: sweep.depth.sum * area, max_depth: peak,
+        })
+    }
+    results
+}
+
+fn solve_capacity(sweep: StageSweep, area: f64, target: f64, ceiling: f64) -> Capacity fails { Problem } {
+    if sweep.cells == 0 { fail Problem { why: "no reachable cells" } }
+    let stage = sweep.stage + (target / area - sweep.depth.sum) / sweep.cells.to_f64()
+    if !stage.is_finite() || stage > 1000000.0 {
+        fail Problem { why: "requested storage exceeds supported height" }
+    }
+    let volume = (sweep.depth.sum + (stage - sweep.stage) * sweep.cells.to_f64()) * area
+    if stage <= sweep.stage || stage >= ceiling || (volume - target).abs() > target * 0.00000001 {
+        fail Problem { why: "volume is too close to a threshold to resolve" }
+    }
+    Capacity { stage, cells: sweep.cells, before: volume, volume, status: "interpolated" }
+}
+
+fn equal_volume(a: f64, b: f64) -> bool {
+    (a - b).abs() <= 0.000000000000004 * a.max(b)
+}
+
+pub fn capacity(grid: Grid, front: WaterFront, target: f64) -> Capacity fails { Problem } {
+    if !target.is_finite() || target <= 0.0 { fail Problem { why: "expected a positive volume" } }
+    let area = grid.frame.cell * grid.frame.cell
+    let sweep = StageSweep {}
+    while sweep.cells < front.order.len() {
+        let stage = front.level.z[front.order[sweep.cells]]
+        let prior = sweep.depth
+        accumulate(mut prior, (stage - sweep.stage) * sweep.cells.to_f64())
+        let below = prior.sum * area
+        if target < below && !equal_volume(target, below) { return solve_capacity(sweep, area, target, stage)? }
+        raise_stage(mut sweep, grid, front, stage)
+        let volume = sweep.depth.sum * area
+        if target < volume || equal_volume(target, volume) {
+            let status = if equal_volume(target, volume) { "threshold" } else { "jump" }
+            return Capacity { stage, cells: sweep.cells, before: below.min(volume), volume, status }
+        }
+    }
+    solve_capacity(sweep, area, target, 1000001.0)?
+}
+
+fn stages_json(grid: Grid, front: WaterFront, levels: Vec<f64>) -> str fails { Problem } {
+    let curve = water_curve(grid, front, levels)?
+    let text = "{\"reachable\":${front.order.len()},\"stages\":["
+    for i in 0..curve.len() {
+        let s = curve[i]
+        if i > 0 { text.push(",") }
+        text.push("{\"stage\":${s.stage},\"cells\":${s.cells},\"isolated\":${s.isolated}")
+        text.push(",\"area\":${s.area},\"volume\":${s.volume},\"maxDepth\":${s.max_depth}}")
+    }
+    text.push("]}")
+    text
+}
+
+fn capacity_json(grid: Grid, front: WaterFront, target: f64) -> str fails { Problem } {
+    let result = capacity(grid, front, target)?
+    let text = "{\"requested\":$target,\"stage\":${result.stage},\"status\":\"${result.status}\""
+    text.push(",\"cells\":${result.cells},\"before\":${result.before},\"volume\":${result.volume}}")
+    text
+}
