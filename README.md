@@ -161,6 +161,15 @@ Use planar coordinates and the same linear units for heights and cell spacing. T
 
 Other `layer` choices are `tpi` (center minus neighbor mean), `ruggedness` (root mean square difference from neighbors) and `relief` (maximum minus minimum including the center). Each needs a measured center and at least one measured neighbor. Cells without enough information remain missing. Geographic GeoTIFFs require conversion to a planar grid before terrain analysis.
 
+### Find summits and saddles
+
+```sh
+mise run run -- prominence examples/knoll.asc
+mise run run -- peaks examples/knoll.asc 3 > peaks.asc
+```
+
+A peak's rise is the drop to its highest connection with a dominant summit. Each disconnected land mass keeps one principal peak with unknown rise. See [summits and connecting passes](docs/prominence.md) for equal heights, flat passes and missing data.
+
 ## Compare elevations
 
 ```sh

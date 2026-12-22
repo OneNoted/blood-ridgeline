@@ -31,6 +31,8 @@ const HELP: str = """
     ridgeline info GRID
     ridgeline cell GRID COLUMN ROW
     ridgeline terrain GRID COLUMN ROW
+    ridgeline prominence GRID [MIN_RISE]
+    ridgeline peaks GRID [MIN_RISE]
     ridgeline layer GRID slope|aspect|tpi|ruggedness|relief
     ridgeline shade GRID [AZIMUTH ALTITUDE]
     ridgeline color GRID [LOW HIGH]
@@ -288,6 +290,13 @@ fn dispatch(args: Vec<str>) -> str needs { std.sys.Fs } fails { Problem, std.sys
         let levels = thresholds(args, 2)?
         if args[0] == "bands" { return ascii_text(bands(grid, levels)?) }
         return levels_json(grid, levels)?
+    }
+    if (args[0] == "prominence" || args[0] == "peaks") && (args.len() == 2 || args.len() == 3) {
+        let grid = read_grid(args[1])?
+        let minimum = if args.len() == 3 { decimal(args[2])? } else { 0.0 }
+        let peaks = prominence(grid, minimum)?
+        if args[0] == "peaks" { return ascii_text(peak_mask(grid, peaks)) }
+        return peak_json(grid, peaks)?
     }
     if args[0] == "layer" && args.len() == 3 { return ascii_text(terrain_layer(read_grid(args[1])?, args[2])?) }
     if (args[0] == "cell" || args[0] == "terrain") && args.len() == 4 {

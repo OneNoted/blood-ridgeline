@@ -1,0 +1,118 @@
+namespace ridgeline
+
+struct CrestCell {
+    cell: u64
+    height: f64
+}
+
+pub struct Summit {
+    cell: u64
+    parent: u64 = NO_CELL
+    saddle: u64 = NO_CELL
+    rise: f64 = VOID
+}
+
+struct Ridges {
+    root: Vec<u64> = []
+    saddle: Vec<u64> = []
+    parent: Vec<u64> = []
+    joined: Vec<u64> = []
+}
+
+fn root_peak(mut ridges: Ridges, id: u64) -> u64 {
+    let v = id
+    while ridges.root[v] != v {
+        ridges.root[v] = ridges.root[ridges.root[v]]
+        v = ridges.root[v]
+    }
+    v
+}
+
+fn activate_crest(grid: Grid, mut ridges: Ridges, id: u64) {
+    ridges.root[id] = id
+    let peak = id
+    for d in 0..4 {
+        let q = adjacent(grid.frame, id, d * 2)
+        if q == NO_CELL || ridges.root[q] == NO_CELL { continue }
+        let other = root_peak(mut ridges, q)
+        if other == peak { continue }
+        let higher = grid.z[peak] > grid.z[other] || (grid.z[peak] == grid.z[other] && peak < other)
+        let lower = if higher { other } else { peak }
+        if !higher { peak = other }
+        ridges.root[lower] = peak
+        if grid.z[lower] > grid.z[id] {
+            ridges.saddle[lower] = id
+            ridges.joined.push(lower)
+        }
+    }
+}
+
+fn ridge_tree(grid: Grid, order: Vec<CrestCell>) -> Ridges {
+    let ridges = Ridges {}
+    ridges.root.resize(grid.z.len(), NO_CELL)
+    ridges.saddle.resize(grid.z.len(), NO_CELL)
+    ridges.parent.resize(grid.z.len(), NO_CELL)
+    let i: u64 = 0
+    while i < order.len() {
+        let level = order[i].height
+        let first = ridges.joined.len()
+        while i < order.len() && order[i].height == level {
+            activate_crest(grid, mut ridges, order[i].cell)
+            i += 1
+        }
+        for j in first..ridges.joined.len() {
+            let at = ridges.joined[j]
+            let winner = root_peak(mut ridges, at)
+            ridges.parent[at] = winner
+        }
+    }
+    ridges
+}
+
+pub fn prominence(grid: Grid, minimum: f64) -> Vec<Summit> fails { Problem } {
+    if !minimum.is_finite() || minimum < 0.0 { fail Problem { why: "minimum prominence must be nonnegative" } }
+    let order: Vec<CrestCell> = []
+    for i in 0..grid.z.len() {
+        if grid.z[i] != VOID { order.push(CrestCell { cell: i, height: grid.z[i] }) }
+    }
+    order.sort_by_key(|p: CrestCell| -> f64 { -p.height })
+    let ridges = ridge_tree(grid, order)
+    let peaks: Vec<Summit> = []
+    for entry in order {
+        let cell = entry.cell
+        let saddle = ridges.saddle[cell]
+        if ridges.root[cell] == cell {
+            peaks.push(Summit { cell })
+        } else if saddle != NO_CELL {
+            let rise = grid.z[cell] - grid.z[saddle]
+            if rise >= minimum {
+                peaks.push(Summit { cell, saddle, rise, parent: ridges.parent[cell] })
+            }
+        }
+    }
+    peaks
+}
+
+fn peak_mask(grid: Grid, peaks: Vec<Summit>) -> Grid {
+    let output = Grid { frame: grid.frame }
+    for z in grid.z { output.z.push(if z == VOID { VOID } else { 0.0 }) }
+    for peak in peaks { output.z[peak.cell] = 1.0 }
+    output
+}
+
+fn peak_json(grid: Grid, peaks: Vec<Summit>) -> str fails { Problem } {
+    let text = "["
+    for i in 0..peaks.len() {
+        if text.len + 1024 > BYTE_LIMIT { fail Problem { why: "summit catalog too large, use a mask or crop" } }
+        if i > 0 { text.push(",") }
+        let p = peaks[i]
+        text.push("{\"peak\":${cell_json(grid, p.cell)},\"rise\":${z_value(p.rise)}")
+        if p.parent == NO_CELL {
+            text.push(",\"parent\":null,\"saddle\":null}")
+        } else {
+            text.push(",\"parent\":${cell_json(grid, p.parent)},\"saddle\":${cell_json(grid, p.saddle)}}")
+        }
+    }
+    text.push("]")
+    text
+}

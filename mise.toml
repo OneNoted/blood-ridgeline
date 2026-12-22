@@ -70,4 +70,5 @@ run = [
     "python3 tests/matrix.py",
     "python3 tests/tour.py",
     "python3 tests/expedition.py",
+    "python3 tests/prominence.py",
 ]

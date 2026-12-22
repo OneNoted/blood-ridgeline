@@ -1,5 +1,6 @@
 # Releases
 
+- [0.23.0](releases/v0.23.0.md) · Measure summit prominence and identify connecting saddles across disconnected surveys.
 - [0.22.0](releases/v0.22.0.md) · Plan directed checkpoint tours and explore a seven-stop expedition in the offline 3D scene.
 - [0.21.0](releases/v0.21.0.md) · Audit disconnected data gaps and reconstruct enclosed holes with a checked harmonic solve.
 - [0.20.0](releases/v0.20.0.md) · Join neighboring grids, diagnose mismatched heights and fit connected tile offsets.
