@@ -72,6 +72,18 @@ mise run run -- fill examples/kettles.asc depth > depth.asc
 
 Each cell rises just enough to reach an open boundary over one of its eight neighbors. The grid edges and measured cells touching missing data are open. The example has two depressions that spill at heights 4 and 7. Twelve cells rise by a combined volume of 168 cubic units. This represents static storage under the boundary assumptions. It does not estimate rainfall, runoff rates or actual flooding.
 
+## Trace a watershed
+
+```sh
+mise run run -- drain examples/kettles.asc
+mise run run -- flow examples/kettles.asc accumulation > upstream.asc
+mise run run -- watershed examples/kettles.asc 2 1 > catchment.asc
+```
+
+Flow follows the steepest drop on the filled surface, with orthogonal and diagonal distances distinguished. Flats take the fewest eight-neighbor steps to a descending cell or an open boundary. `accumulation` includes the cell itself. The example watershed at (2, 1) contains 17 cells, including the target, out of 35 measured cells.
+
+Other `flow` layers include `direction` (1 east, 2 southeast, 4 south and successive powers of two clockwise, with 0 for an outlet), `basin` (one plus the outlet’s row-major index) and `order` (Strahler order for the full graph). Missing cells stay missing.
+
 ## Render relief
 
 ```sh

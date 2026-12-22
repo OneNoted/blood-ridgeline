@@ -13,6 +13,9 @@ const HELP: str = """
     ridgeline levels GRID HEIGHT ...
     ridgeline bands GRID HEIGHT ...
     ridgeline fill GRID [report|height|depth]
+    ridgeline drain GRID
+    ridgeline flow GRID direction|accumulation|basin|order
+    ridgeline watershed GRID COLUMN ROW
     ridgeline sample GRID X Y [linear|nearest]
     ridgeline ascii GRID
     ridgeline crop GRID COLUMN ROW WIDTH HEIGHT
@@ -54,6 +57,18 @@ fn dispatch(args: Vec<str>) -> str needs { std.sys.Fs } fails { Problem, std.sys
         return ascii_text(place_tiff(image, decimal(args[2])?, decimal(args[3])?, decimal(args[4])?)?)
     }
     if args[0] == "info" && args.len() == 2 { return info_json(read_grid(args[1])?) }
+    if args[0] == "drain" && args.len() == 2 {
+        let grid = read_grid(args[1])?
+        return drainage_json(grid, drainage(grid)?)
+    }
+    if args[0] == "flow" && args.len() == 3 {
+        return ascii_text(flow_layer(drainage(read_grid(args[1])?)?, args[2])?)
+    }
+    if args[0] == "watershed" && args.len() == 4 {
+        let grid = read_grid(args[1])?
+        let target = cell_index(grid.frame, unsigned(args[2])?, unsigned(args[3])?)?
+        return ascii_text(watershed(drainage(grid)?, target)?)
+    }
     if args[0] == "fill" && (args.len() == 2 || args.len() == 3) {
         let mode = if args.len() == 3 { args[2] } else { "report" }
         return fill_command(read_grid(args[1])?, mode)?

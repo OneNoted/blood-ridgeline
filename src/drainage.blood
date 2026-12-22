@@ -1,0 +1,167 @@
+namespace ridgeline
+
+pub struct Drainage {
+    filled: Grid
+    receiver: Vec<u64> = []
+    direction: Vec<u64> = []
+    topology: Vec<u64> = []
+    count: Vec<u64> = []
+    strahler: Vec<u64> = []
+    basin: Vec<u64> = []
+}
+
+fn descending(grid: Grid, id: u64) -> u64 {
+    let best: u64 = 8
+    let largest = 0.0
+    for d in 0..8 {
+        let other = adjacent(grid.frame, id, d)
+        if other == NO_CELL || grid.z[other] == VOID { continue }
+        let drop = (grid.z[id] - grid.z[other]) / link_length(d)
+        if drop > largest {
+            best = d
+            largest = drop
+        }
+    }
+    best
+}
+
+fn trace_flats(mut flow: Drainage) fails { Problem } {
+    let grid = flow.filled
+    let pending: Vec<u64> = []
+    let measured: u64 = 0
+    for i in 0..grid.z.len() {
+        if grid.z[i] == VOID { continue }
+        measured += 1
+        let d = descending(grid, i)
+        if d < 8 {
+            flow.direction[i] = d
+            flow.receiver[i] = adjacent(grid.frame, i, d)
+        } else if open_cell(grid, i) {
+            flow.receiver[i] = i
+        } else { continue }
+        pending.push(i)
+    }
+    let head: u64 = 0
+    while head < pending.len() && pending.len() < measured {
+        let i = pending[head]
+        head += 1
+        for d in 0..8 {
+            let neighbor = adjacent(grid.frame, i, d)
+            if neighbor == NO_CELL || flow.receiver[neighbor] != NO_CELL || grid.z[neighbor] != grid.z[i] { continue }
+            flow.direction[neighbor] = (d + 4) % 8
+            flow.receiver[neighbor] = i
+            pending.push(neighbor)
+        }
+    }
+    if pending.len() != measured { fail Problem { why: "flat has no reachable spill point" } }
+}
+
+fn accumulate_flow(mut flow: Drainage) fails { Problem } {
+    let size = flow.receiver.len()
+    let inputs: Vec<u64> = []
+    let highest: Vec<u64> = []
+    inputs.resize(size, 0)
+    highest.resize(size, 0)
+    let measured: u64 = 0
+    for i in 0..size {
+        let receiver = flow.receiver[i]
+        if receiver == NO_CELL { continue }
+        measured += 1
+        flow.count[i] = 1
+        flow.strahler[i] = 1
+        if receiver != i { inputs[receiver] += 1 }
+    }
+    for i in 0..size {
+        if inputs[i] == 0 && flow.receiver[i] != NO_CELL { flow.topology.push(i) }
+    }
+    let head: u64 = 0
+    while head < flow.topology.len() {
+        let id = flow.topology[head]
+        let next = flow.receiver[id]
+        head += 1
+        if next == id { continue }
+        flow.count[next] += flow.count[id]
+        let order = flow.strahler[id]
+        if order > highest[next] {
+            highest[next] = order
+            flow.strahler[next] = order
+        } else if order == highest[next] {
+            flow.strahler[next] = order + 1
+        }
+        inputs[next] -= 1
+        if inputs[next] == 0 { flow.topology.push(next) }
+    }
+    if head != measured { fail Problem { why: "cycle in drainage graph" } }
+    for pos in 0..measured {
+        let id = flow.topology[measured - 1 - pos]
+        let next = flow.receiver[id]
+        flow.basin[id] = if next == id { id } else { flow.basin[next] }
+    }
+}
+
+pub fn drainage(grid: Grid) -> Drainage fails { Problem } {
+    require_planar(grid.frame)?
+    let size = grid.z.len()
+    let flow = Drainage { filled: flood(grid) }
+    flow.receiver.resize(size, NO_CELL)
+    flow.direction.resize(size, 8)
+    flow.basin.resize(size, NO_CELL)
+    flow.count.resize(size, 0)
+    flow.strahler.resize(size, 0)
+    trace_flats(mut flow)?
+    accumulate_flow(mut flow)?
+    flow
+}
+
+pub fn watershed(flow: Drainage, target: u64) -> Grid fails { Problem } {
+    if target >= flow.receiver.len() || flow.receiver[target] == NO_CELL {
+        fail Problem { why: "watershed requires a measured target cell" }
+    }
+    let mask = Grid { frame: flow.filled.frame }
+    mask.z.resize(flow.receiver.len(), VOID)
+    for pos in 0..flow.topology.len() {
+        let id = flow.topology[flow.topology.len() - pos - 1]
+        let parent = flow.receiver[id]
+        mask.z[id] = if id == target || mask.z[parent] == 1.0 { 1.0 } else { 0.0 }
+    }
+    mask
+}
+
+pub fn flow_layer(flow: Drainage, name: str) -> Grid fails { Problem } {
+    if name != "direction" && name != "accumulation" && name != "order" && name != "basin" {
+        fail Problem { why: "expected direction, accumulation, order or basin" }
+    }
+    let result = Grid { frame: flow.filled.frame }
+    for i in 0..flow.receiver.len() {
+        if flow.receiver[i] == NO_CELL { result.z.push(VOID); continue }
+        let value = match name {
+            "accumulation" => flow.count[i],
+            "order" => flow.strahler[i],
+            "basin" => flow.basin[i] + 1,
+            _ => if flow.receiver[i] == i { 0 } else { 1 << flow.direction[i] },
+        }
+        result.z.push(value.to_f64())
+    }
+    result
+}
+
+fn drainage_json(grid: Grid, flow: Drainage) -> str {
+    let outlets: u64 = 0
+    let largest = NO_CELL
+    let contributors: u64 = 0
+    let order: u64 = 0
+    for i in 0..flow.receiver.len() {
+        if flow.receiver[i] != i { continue }
+        outlets += 1
+        order = order.max(flow.strahler[i])
+        if flow.count[i] > contributors {
+            largest = i
+            contributors = flow.count[i]
+        }
+    }
+    let cell = if largest == NO_CELL { "null" } else { cell_json(grid, largest) }
+    let area = grid.frame.cell * grid.frame.cell * contributors.to_f64()
+    let text = "{\"measured\":${flow.topology.len()},\"outlets\":$outlets,\"maxOrder\":$order"
+    text.push(",\"largest\":$cell,\"contributors\":$contributors,\"largestArea\":$area}")
+    text
+}
