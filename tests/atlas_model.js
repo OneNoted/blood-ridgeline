@@ -8,4 +8,9 @@ const masks = input.points.map(i => {
   const basin = model.catchment(i)
   return basin && [basin, model.maskFile(basin)]
 })
-process.stdout.write(JSON.stringify({ routes, masks }))
+const stages = input.stages.map(h => {
+  const path = model.route(14, 23, "terrain", Infinity, h)
+  const journey = path && JSON.parse(model.routeFile(path, "terrain", Infinity))
+  return [model.waterLevel(h), model.dryFile(h), journey]
+})
+process.stdout.write(JSON.stringify({ routes, masks, stages }))

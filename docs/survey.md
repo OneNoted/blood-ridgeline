@@ -25,7 +25,11 @@ Use `frame.cols` and `frame.rows` to index the arrays. Cell `(c, r)` has offset 
 | `relief` | PNG data URL, one RGBA sample per cell |
 | `contours` | A FeatureCollection in grid coordinates. Each position includes height |
 | `interval` | Spacing between contour levels |
+| `spill` | Optional first connecting heights from the exterior. Null where unreachable |
+| `storage` | Optional sampled storage curve with up to 101 stages |
 | `sites` | Station names, kinds and measured cells. Empty for other surveys |
 | `bed` | Gannet Reach only. Heights including offshore soundings |
+
+The two optional storage fields are included when at least one exterior cell is measured. They use four side neighbors and the full `bed` when present. The island curve starts at sea level. Other curves cover the measured range. The D8 drainage graph remains independent of this experiment.
 
 Contour lines for Gannet Reach follow `bed`. On all other surveys they follow `z`. Water always follows the D8 graph on the measured part of `z`. Friction barriers do not interrupt drainage. See [flow rules](drainage.md) and [travel costs](routing.md) for calculation details.

@@ -8,6 +8,8 @@ import re
 import subprocess
 
 from drainage import upstream
+from capacity import curve
+from inundation import connected_at
 from route import absolute_costs, graph, verify
 from support import ROOT, grid_text, invoke, parse_grid, query
 
@@ -34,7 +36,8 @@ def check_model(node, root):
                     cases.append([a, b, mode, grade])
                     expected.append((points, edges, start, dest, dist.get(dest)))
     script = (ROOT / "web/model.js").read_text() + (ROOT / "tests/atlas_model.js").read_text()
-    raw = json.dumps(dict(data=data, cases=cases, points=list(range(25))))
+    stages = [-1, 0, 1, 1.25, 2, 5, 6, 9.5]
+    raw = json.dumps(dict(data=data, cases=cases, points=list(range(25)), stages=stages))
     results = json.loads(subprocess.check_output([node, "-e", script], input=raw, text=True, timeout=15))
     assert len(results["routes"]) == len(cases)
     for result, (points, edges, start, dest, distance) in zip(results["routes"], expected):
@@ -61,7 +64,19 @@ def check_model(node, root):
         assert parse_grid(mask.encode())[1] == [
             [None if z is None else int((c, r) in visitors[pos]) for c, z in enumerate(line)]
             for r, line in enumerate(heights)]
-    print(f"Checked {len(cases)} interactive routes against edge relaxation and all 25 catchment masks.")
+    for level, (report, dry, journey) in zip(stages, results["stages"], strict=True):
+        assert report == curve(heights, level, None, 16)
+        flooded = connected_at(heights, level)
+        expected = [[None if (c, r) in flooded else v for c, v in enumerate(row)] for r, row in enumerate(heights)]
+        assert parse_grid(dry.encode())[1] == expected
+        points, edges = graph(expected, 4)
+        distance = absolute_costs(edges, (4, 2)).get((3, 4))
+        if distance is None:
+            assert journey is None
+        else:
+            props = journey["features"][0]["properties"]
+            assert props["waterStage"] == level and isclose(distance, props["cost"])
+    print(f"Checked {len(cases)} interactive routes, 25 catchment masks and eight dry-ground scenarios.")
 
 
 def page_data(*args):

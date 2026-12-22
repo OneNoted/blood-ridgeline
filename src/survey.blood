@@ -36,6 +36,29 @@ fn add_drainage(mut text: str, grid: Grid) fails { Problem } {
     add_links(mut text, "order", flow.strahler, flow)?
 }
 
+fn chart_levels(low: f64, high: f64) -> Vec<f64> {
+    let levels: Vec<f64> = [low]
+    for i in 1..100 {
+        let v = low + (high - low) * i.to_f64() / 100.0
+        if v > levels[levels.len() - 1] && v < high { levels.push(v) }
+    }
+    if high > low { levels.push(high) }
+    levels
+}
+
+fn add_storage(mut text: str, base: Grid, marine: bool) fails { Problem } {
+    let inlets = exterior_inlets(base)
+    if inlets.len() == 0 { return }
+    let front = priority_flood(base, inlets, false)
+    let stats = summarize(base)
+    let low = if marine { 0.0 } else { stats.minimum }
+    let stages = chart_levels(low, stats.maximum)
+    add_values(mut text, "spill", front.level.z)?
+    text.push(",\"storage\":")
+    text.push(stages_json(base, front, stages)?)
+    check_bundle(text)?
+}
+
 fn add_relief(mut text: str, survey: Survey) fails { Problem } {
     let f = survey.terrain.frame
     let layers = map_layers(survey, true)?
@@ -61,6 +84,7 @@ fn survey_json(survey: Survey, interval: f64) -> str fails { Problem } {
     if survey.marks.len() > 0 { add_values(mut text, "bed", survey.base.z)? }
     add_relief(mut text, survey)?
     add_drainage(mut text, grid)?
+    add_storage(mut text, survey.base, survey.marks.len() > 0)?
     text.push(",\"contours\":")
     text.push(contours_json(survey.base, levels)?)
     text.push("}")

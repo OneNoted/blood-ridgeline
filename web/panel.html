@@ -36,6 +36,7 @@
       <button id="save-map">Map image <span>PNG</span></button>
       <button id="save-route">Route geometry <span>JSON</span></button>
       <button id="save-basin">Catchment mask <span>ASC</span></button>
+      <button id="save-dry" hidden>Dry terrain <span>ASC</span></button>
       <button id="save-data">Survey layers <span>JSON</span></button>
     </div>
   </div>
@@ -69,6 +70,10 @@
     <div id="notice" role="status" hidden></div>
   </section>
   <aside aria-label="Survey tools">
+    <div id="water-switch" hidden>
+      <button id="catchments" aria-pressed="true">Catchment</button>
+      <button id="inundation" aria-pressed="false">Water level</button>
+    </div>
     <section id="route-panel">
       <div class="title-row"><h2>Route planner</h2><button class="quiet" id="reset"><svg><use href="#i-reset"/></svg>Reset</button></div>
       <div id="endpoints">
@@ -93,6 +98,7 @@
           <select id="limit"><option value="">Any</option><option>15%</option><option>25%</option><option>40%</option><option>60%</option><option>80%</option><option>100%</option></select>
         </label>
       </div>
+      <button id="route-level" hidden></button>
       <p id="no-path" role="status" hidden></p>
       <div id="results">
         <div class="stats" aria-live="polite">
@@ -127,6 +133,22 @@
       <dl class="facts" id="basin-data"></dl>
       <button class="wide" id="outlet">Move to outlet<svg><use href="#i-next"/></svg></button>
       <p class="note">Each cell drains to one of eight neighbors on the filled surface. Stored volume is the space between the original and filled heights inside the selection.</p>
+    </section>
+    <section id="level-panel" hidden>
+      <div class="title-row"><h2>Water level</h2><button class="quiet" id="reset-level"><svg><use href="#i-reset"/></svg>Reset</button></div>
+      <p class="hint">Select a cell to find the first stage that reaches it from the survey edge.</p>
+      <label id="level-label" for="level-value">Stage <span id="level-unit"></span></label>
+      <div class="stage-controls">
+        <input id="level-range" type="range" min="0" max="1000" value="0" aria-label="Water level">
+        <input id="level-value" type="number" step="any" inputmode="decimal">
+      </div>
+      <div id="wet-key" class="key"><i></i>Connected<i></i>Isolated low ground</div>
+      <h3>Connected area</h3>
+      <canvas id="curve" role="img" aria-label="Connected area at increasing water levels"></canvas>
+      <dl class="facts" id="stage-data" aria-live="polite"></dl>
+      <button class="wide" id="apply-stage">Route on dry ground<svg><use href="#i-next"/></svg></button>
+      <button class="wide" id="test-ridge">Try the ridge crossing<svg><use href="#i-next"/></svg></button>
+      <p class="note">Water can cross shared cell sides at or below this level. The calculation assumes an unlimited supply and a static surface.</p>
     </section>
     <footer><span id="measure"></span><span id="grid-ref"></span></footer>
   </aside>

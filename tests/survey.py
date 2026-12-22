@@ -3,6 +3,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from drainage import check_receivers, upstream
+from capacity import curve
+from inundation import activation
 from flood import escape_levels
 from png import decode
 from segments import edge, reference
@@ -24,6 +26,14 @@ def check(folder):
     assert data["sites"] == [] and data["interval"] == 2
     w, h, rgba = decode(b64decode(data["relief"].split(",")[1], validate=True))
     assert (w, h) == (6, 5) and rgba[3::4] == bytes(255 if v is not None else 0 for v in data["z"])
+    link = activation(heights, None)
+    assert data["spill"] == [link.get((i % w, i // w)) for i in range(w * h)]
+    table = data["storage"]["stages"]
+    assert len(table) == 101 and table[0]["stage"] == 0 and table[-1]["stage"] == 9
+    for result in table:
+        reference_values = curve(heights, result["stage"], None, 4)
+        for key, value in result.items():
+            close(value, reference_values[key])
     flow = {}
     filled = escape_levels(heights)
     for i, z in enumerate(data["z"]):

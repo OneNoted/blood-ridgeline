@@ -197,6 +197,15 @@ The offsets above ground are the observer height and target height. The straight
 
 A known obstruction returns false even with a gap elsewhere. An unresolved sight line returns null. `viewshed` uses one for visible, zero for blocked, and missing for unknown or excluded targets. Its optional radius is in map units. Requests are bounded to 500,000 total row and column steps toward candidate targets. Planar geometry excludes curvature, refraction and any obstacles absent from the input.
 
+### Find the last dry crossing
+
+```sh
+mise run run -- dry examples/lock.asc 4 > exposed.asc
+mise run run -- crossing examples/lock.asc 3 1 4 1
+```
+
+`dry` preserves the heights of cells outside a connected pool. `crossing` reports the first water stage that disconnects a pair of cells and the cheapest crossing just before that stage. Try **Water → Water level** in the [offline atlas](docs/atlas.md) to compare the ridge crossing at 112.8 and 112.9 meters. See [route costs and closure](docs/routing.md#when-water-cuts-a-crossing).
+
 ## Compare routes
 
 ```sh

@@ -1,5 +1,6 @@
 # Releases
 
+- [0.13.0](releases/v0.13.0.md) · Find the last dry crossing and experiment with a rising water level in the offline atlas.
 - [0.12.0](releases/v0.12.0.md) · Map connected water, measure a stage curve and identify jumps in storage volume.
 - [0.11.0](releases/v0.11.0.md) · Label connected patches and trace cell-exact boundaries around elevation bands and catchments.
 - [0.10.0](releases/v0.10.0.md) · Read HGT windows and project geographic height grids onto a local metric plane.

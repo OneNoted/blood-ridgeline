@@ -13,6 +13,7 @@ function fieldSurvey() {
   const defaults = demo ? Array.from(sites.keys()).slice(0, 2) : [idAt(frame.min), high]
   const state = {
     start: defaults[0], end: defaults[1], station: high, pour: largest,
+    stage: null, applied: null, probe: -1,
     mode: demo ? "route" : "inspect", pick: null, highlight: -1,
     base: "relief", contours: true, labels: demo, streams: true, path: null,
     threshold: demo ? 70 : Math.max(1, Math.round(Math.sqrt(data.drainage.contributors))),
@@ -20,7 +21,7 @@ function fieldSurvey() {
   const title = demo ? "Gannet Reach" : "Terrain survey"
   const digits = (value, n = 1) => {
     if (value == null) return "Unknown"
-    if (Math.abs(value) >= 1e9 || (value !== 0 && Math.abs(value) < .001)) return value.toExponential(2)
+    if (Math.abs(value) >= 1e11 || (value !== 0 && Math.abs(value) < .001)) return value.toExponential(2)
     return Number(value.toFixed(n)).toLocaleString("en-US", { maximumFractionDigits: n })
   }
   function units(value, detailed = false) {
@@ -67,6 +68,15 @@ function fieldSurvey() {
     messageTimer = setTimeout(() => { by("notice").hidden = true }, 3400)
   }
   function choose(i) {
+    if (state.mode === "level") {
+      const first = data.spill[i]
+      if (first == null) { notify("This cell has no measured path to the perimeter."); return }
+      if (first < low) { notify("This cell is already connected at sea level."); return }
+      by("notice").hidden = true
+      state.probe = i
+      setStage(first)
+      return
+    }
     if (!measured(i)) {
       notify(demo ? "Select a point on land." : "Select a measured cell.")
       return
@@ -89,9 +99,10 @@ function fieldSurvey() {
   function read(i) {
     if (i < 0) { set("readout", ""); return }
     const coords = model.position(i)
-    const value = z[i] ?? data.bed?.[i]
+    const value = state.mode === "level" ? data.spill[i] : z[i] ?? data.bed?.[i]
     const point = [digits(coords[0], 3), digits(coords[1], 3)].join("  /  ")
-    set("readout", point + "  ·  " + (value == null ? "No data" : measure(value, true)))
+    const prefix = state.mode === "level" ? "Spill " : ""
+    set("readout", point + "  ·  " + (value == null ? "No data" : prefix + measure(value, true)))
   }
   function scale(width, distance, zoom) {
     by("scale").style.width = width + "px"
@@ -312,7 +323,9 @@ function fieldSurvey() {
     const limit = parseFloat(by("limit").value)
     state.limit = Number.isFinite(limit) ? limit : Infinity
     state.cost = by("cost").value
-    const route = model.route(state.start, state.end, state.cost, state.limit)
+    const route = model.route(state.start, state.end, state.cost, state.limit, state.applied)
+    by("route-level").hidden = state.applied == null
+    if (state.applied != null) set("route-level", "Water at " + measure(state.applied, true) + " · Clear")
     state.path = route
     by("results").hidden = !route
     by("no-path").hidden = !!route
@@ -325,7 +338,9 @@ function fieldSurvey() {
       set("grade", digits(route.grade) + "%")
       set("price", digits(route.cost))
     } else {
-      set("no-path", "No connected route. Check the grade limit and cover barriers, or pick two cells on the same landform.")
+      set("no-path", state.applied == null ?
+        "No connected route. Check the grade limit and cover barriers, or pick two cells on the same landform." :
+        "No dry route under these constraints. Check the endpoints and water level.")
     }
     updatePick()
     highlight(-1)
@@ -333,10 +348,15 @@ function fieldSurvey() {
   function mode(name) {
     state.mode = name
     state.pick = null
-    for (const id of ["route", "inspect", "water"]) {
-      by(id).setAttribute("aria-pressed", String(id === name))
+    for (const id of ["route", "inspect", "water", "level"]) {
+      if (id !== "level") by(id).setAttribute("aria-pressed", String(id === name || (name === "level" && id === "water")))
       by(id + "-panel").hidden = id !== name
     }
+    by("water-switch").hidden = !data.storage || !["water", "level"].includes(name)
+    by("catchments").setAttribute("aria-pressed", String(name === "water"))
+    by("inundation").setAttribute("aria-pressed", String(name === "level"))
+    by("save-dry").hidden = name !== "level"
+    if (name === "level") drawCurve()
     by("notice").hidden = true
     by("save-route").hidden = name !== "route"
     by("save-basin").hidden = name !== "water"
@@ -373,6 +393,7 @@ function fieldSurvey() {
     state.end = defaults[1]
     by("cost").selectedIndex = 0
     by("limit").selectedIndex = 0
+    state.applied = null
     state.pick = null
     calculate()
     atlas.fit()
@@ -386,6 +407,103 @@ function fieldSurvey() {
   click("drain", () => { mode("water"); choose(state.station) })
   click("largest", () => { choose(largest); atlas.focus(largest) })
   click("outlet", () => { const i = state.basin.outlet; choose(i); atlas.focus(i) })
+
+  const curve = data.storage?.stages ?? []
+  const low = curve[0]?.stage ?? 0, top = curve.at(-1)?.stage ?? 0
+  const chart = by("curve")
+  const initialStage = demo ? 100 : (low + top) / 2
+  function drawCurve() {
+    const w = chart.clientWidth, h = chart.clientHeight
+    if (!curve.length || !w || !h) return
+    const ratio = Math.min(2, devicePixelRatio)
+    chart.width = w * ratio
+    chart.height = h * ratio
+    const ctx = chart.getContext("2d")
+    ctx.scale(ratio, ratio)
+    const x = value => 5 + (w - 10) * (value - low) / (top - low || 1)
+    const y = area => h - 24 - (h - 36) * area / (curve.at(-1).area || 1)
+    ctx.beginPath()
+    for (const p of curve) ctx.lineTo(x(p.stage), y(p.area))
+    ctx.strokeStyle = "#165b77"
+    ctx.lineWidth = 2
+    ctx.stroke()
+    ctx.lineTo(x(top), h - 24)
+    ctx.lineTo(x(low), h - 24)
+    ctx.closePath()
+    ctx.fillStyle = "#79bacc4d"
+    ctx.fill()
+    ctx.fillStyle = "#526961"
+    ctx.font = "11px Arial"
+    ctx.fillText(measure(low, true), 1, h - 6)
+    ctx.textAlign = "right"
+    ctx.fillText(measure(top, true), w - 2, h - 6)
+    ctx.beginPath()
+    ctx.moveTo(x(state.stage), 6)
+    ctx.lineTo(x(state.stage), h - 24)
+    ctx.lineWidth = 1.5
+    ctx.stroke()
+    ctx.beginPath()
+    ctx.arc(x(state.stage), y(state.wet.area), 4, 0, Math.PI * 2)
+    ctx.fillStyle = "#fffffa"
+    ctx.fill()
+    ctx.stroke()
+  }
+  function setStage(value) {
+    state.stage = Math.max(low, Math.min(top, value))
+    const result = model.waterLevel(state.stage)
+    state.wet = result
+    by("level-range").value = Math.round(1000 * (state.stage - low) / (top - low || 1))
+    by("level-range").setAttribute("aria-valuetext", measure(state.stage, true))
+    by("level-value").value = state.stage
+    const area = demo ? digits(result.area / 10000, 2) + " ha" : digits(result.area, 3) + " u²"
+    facts("stage-data", [["Connected area", area], ["Water volume", digits(result.volume, 2) + " " + unit + "³"],
+      ["Maximum depth", measure(result.maxDepth, true)], ["Connected cells", digits(result.cells)],
+      ["Isolated cells", digits(result.isolated)]])
+    drawCurve()
+    atlas.draw()
+  }
+  if (curve.length) {
+    set("level-unit", "(" + unit + ")")
+    by("level-value").min = low
+    by("level-value").max = top
+    by("level-range").disabled = low === top
+    by("test-ridge").hidden = !demo
+    setStage(initialStage)
+    new ResizeObserver(drawCurve).observe(chart)
+    const adjust = fraction => {
+      state.probe = -1
+      setStage(Number((low + fraction * (top - low)).toPrecision(13)))
+    }
+    listen("level-range", "input", () => adjust(Number(by("level-range").value) / 1000))
+    listen("level-value", "change", () => {
+      state.probe = -1
+      const value = by("level-value").valueAsNumber
+      setStage(Number.isFinite(value) ? value : state.stage)
+    })
+    listen("curve", "pointerdown", e => {
+      const box = chart.getBoundingClientRect()
+      adjust((e.clientX - box.left - 5) / Math.max(1, box.width - 10))
+    })
+    click("inundation", () => mode("level"))
+    click("catchments", () => mode("water"))
+    click("reset-level", () => { state.probe = -1; setStage(initialStage) })
+    click("apply-stage", () => {
+      state.applied = state.stage
+      mode("route")
+      calculate()
+    })
+    click("test-ridge", () => {
+      const summits = [...sites].filter(([i, site]) => site.kind === "summit")
+      state.start = summits[0][0]
+      state.end = summits[1][0]
+      by("limit").selectedIndex = 0
+      by("cost").selectedIndex = 0
+      by("apply-stage").click()
+      atlas.fit()
+    })
+    click("route-level", () => { state.applied = null; calculate() })
+    click("save-dry", () => save(new Blob([model.dryFile(state.stage)], { type: "text/plain" }), "dry.asc"))
+  }
 
   function save(blob, filename) {
     closeMenus()

@@ -207,6 +207,20 @@ h4 { font-size: 40px; margin: 8px 0 24px }
 .key i + i { margin-left: 14px; height: 3px; background: #004eaa; border: 0 }
 #outlet { margin: 16px 0 0 }
 footer { margin-top: auto; padding: 16px 0; border-top: 1px solid var(--line); color: var(--quiet); font: 11px var(--mono) }
+#water-switch { display: flex; padding: 3px; border-radius: 8px; background: #e8eee8; margin-bottom: 20px; font-size: 13px }
+#water-switch button { flex: 1; padding: 8px; color: var(--quiet) }
+#water-switch [aria-pressed=true] { color: var(--ink); background: white; box-shadow: var(--shade) }
+.stage-controls { display: flex; gap: 12px; align-items: center; margin: 4px 0 12px }
+#level-range { min-width: 0; flex: 1; margin: 0; accent-color: #16687b }
+#level-value { width: 103px; height: 37px; border: 1px solid var(--line); border-radius: 5px; background: white; padding: 5px 8px }
+#wet-key i { background: #5daec7; border-color: #2a687f }
+#wet-key i + i { background: #f0bf5c; border: 1px solid #a17326; height: 13px }
+#curve { height: 132px; margin: 6px 0 12px; cursor: crosshair }
+#apply-stage, #test-ridge { margin: 14px 0 0 }
+#test-ridge { color: var(--ink); background: transparent; margin-top: 8px }
+#test-ridge:hover { background: #e8eee8 }
+#route-level { padding: 8px 11px; margin-top: 14px; background: #dcedef; color: #155469; font-size: 12px }
+#route-level::after { content: "×"; font-size: 18px; line-height: 1 }
 @media (max-height: 790px) and (min-width: 791px) {
   header { min-height: 64px }
   aside { padding-top: 20px }

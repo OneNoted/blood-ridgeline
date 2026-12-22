@@ -76,7 +76,7 @@ function surveyAtlas(canvas, data, model, state, events) {
     events.scale(units * pitch / cell, units, zoom)
   }
 
-  function drawSea() {
+  function drawSea(layer, tint) {
     const left = Math.max(0, x0 / pitch)
     const top = Math.max(0, y0 / pitch)
     const right = Math.max(0, (width - x0) / pitch - cols)
@@ -84,16 +84,16 @@ function surveyAtlas(canvas, data, model, state, events) {
     const slicesX = [[0, 1, -left, left], [0, cols, 0, cols], [cols - 1, 1, cols, right]]
     const slicesY = [[0, 1, -top, top], [0, rows, 0, rows], [rows - 1, 1, rows, bottom]]
     for (const [sx, sw, x, w] of slicesX) for (const [sy, sh, y, h] of slicesY) {
-      if (w && h) ctx.drawImage(relief, sx, sy, sw, sh, x, y, w, h)
+      if (w && h) ctx.drawImage(layer, sx, sy, sw, sh, x, y, w, h)
     }
     const fade = 16
     for (const [extent, x, y, dx, dy] of [[left, 0, 0, -1, 0], [right, cols, 0, 1, 0],
       [top, 0, 0, 0, -1], [bottom, 0, rows, 0, 1]]) {
       if (extent <= 0) continue
       const gradient = ctx.createLinearGradient(x, y, x + dx * fade, y + dy * fade)
-      gradient.addColorStop(0, "#7ab1c100")
-      gradient.addColorStop(.4, "#7ab1c1c9")
-      gradient.addColorStop(1, "#7ab1c1")
+      gradient.addColorStop(0, tint + "00")
+      gradient.addColorStop(.4, tint + "c9")
+      gradient.addColorStop(1, tint)
       ctx.fillStyle = gradient
       if (dx) ctx.fillRect(x, -top, dx * extent, top + rows + bottom)
       else ctx.fillRect(-left, y, left + cols + right, dy * extent)
@@ -108,6 +108,30 @@ function surveyAtlas(canvas, data, model, state, events) {
     ctx.stroke()
   }
 
+  let waterLayer, drawnStage
+  function waterAt(stage) {
+    if (waterLayer && drawnStage === stage) return waterLayer
+    waterLayer = document.createElement("canvas")
+    waterLayer.width = cols
+    waterLayer.height = rows
+    drawnStage = stage
+    const surface = waterLayer.getContext("2d")
+    const image = surface.createImageData(cols, rows)
+    const heights = data.bed ?? data.z
+    const scale = Math.max(.001, max.z - min.z)
+    heights.forEach((value, i) => {
+      if (value == null || value > stage) return
+      if (!model.wet(i, stage)) {
+        image.data.set([245, 183, 58, 210], 4 * i)
+      } else {
+        const t = Math.min(1, (stage - value) * 2.8 / scale)
+        image.data.set([70 - t * 38, 182 - t * 80, 207 - t * 59, 201], 4 * i)
+      }
+    })
+    surface.putImageData(image, 0, 0)
+    return waterLayer
+  }
+
   function terrain() {
     ctx.save()
     ctx.translate(x0, y0)
@@ -115,7 +139,7 @@ function surveyAtlas(canvas, data, model, state, events) {
     ctx.lineJoin = "round"
     ctx.lineCap = "round"
     if (relief.naturalWidth) {
-      if (demo) drawSea()
+      if (demo) drawSea(relief, "#7ab1c1")
       else ctx.drawImage(relief, 0, 0)
     }
     if (state.base !== "relief") {
@@ -156,6 +180,12 @@ function surveyAtlas(canvas, data, model, state, events) {
       })
       ctx.stroke()
     }
+    const stage = state.mode === "level" ? state.stage : state.mode === "route" ? state.applied : null
+    if (stage != null) {
+      ctx.imageSmoothingEnabled = false
+      if (demo) drawSea(waterAt(stage), "#357fa4")
+      else ctx.drawImage(waterAt(stage), 0, 0)
+    }
     if (state.mode === "route" && state.path) {
       trace(state.path.ids, "#fff9e6", width < 560 ? 5 : 6.5)
       trace(state.path.ids, "#c13a22", width < 560 ? 2.8 : 3.8)
@@ -181,8 +211,8 @@ function surveyAtlas(canvas, data, model, state, events) {
     const size = compact ? 11 : 13
     const taken = [[6, 8, 136, 64], [width - 66, 0, width, 87], [width - 65, height - 157, width, height]]
     const endpoints = state.start === state.end ? [[state.start, "AB"]] : [[state.start, "A"], [state.end, "B"]]
-    const badges = state.mode === "route" ? endpoints :
-      [[state.mode === "water" ? state.pour : state.station, ""]]
+    const badges = state.mode === "route" ? endpoints : state.mode === "level" ?
+      (state.probe === -1 ? [] : [[state.probe, ""]]) : [[state.mode === "water" ? state.pour : state.station, ""]]
     for (const [id] of badges) {
       const [x, y] = point(id)
       taken.push([x - 13, y - 13, x + 13, y + 13])

@@ -1,0 +1,32 @@
+namespace ridgeline
+
+test "atlas levels vary smoothly across the range and honor constant surveys" {
+    let a = chart_levels(-4.0, 6.0)
+    assert a.len() == 101 && a[0] == -4.0 && a[100] == 6.0 && a[40] == 0.0
+    assert chart_levels(7.0, 7.0).len() == 1
+    let tiny = chart_levels(1.0, 1.0000000000000002)
+    assert tiny.len() == 2 && tiny[1] > tiny[0]
+}
+
+test "a survey without exposed posts omits exterior stages and keeps drainage" {
+    let grid = polygon_fixture("-9999 -9999 -9999 -9999 7 -9999 -9999 -9999 -9999", 3, 3)?
+    let text = survey_json(bare_survey(grid), 5.0)?
+    assert !text.contains("\"spill\"") && !text.contains("\"storage\"")
+    assert text.contains("\"drainage\"")
+}
+
+test "the spill layer uses edge connection rather than D8 drainage" {
+    let grid = polygon_fixture("0 9 9 9 1 -9999 9 9 9", 3, 3)?
+    let text = survey_json(bare_survey(grid), 3.0)?
+    assert text.contains("\"spill\":[0,9,9,9,9,null,9,9,9]")
+    assert text.contains("\"filled\":[0,9,9,9,1,null,9,9,9]")
+    assert text.contains("\"storage\":{\"reachable\":8")
+}
+
+test "the atlas range starts at sea level for a continuous island bed" {
+    let bed = square("-8 2 3 5")?
+    let text = ""
+    add_storage(mut text, bed, true)?
+    assert text.contains("\"spill\":[-8,2,3,5]")
+    assert text.contains("\"stages\":[{\"stage\":0,\"cells\":1")
+}

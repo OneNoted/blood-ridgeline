@@ -5,6 +5,18 @@ struct WaterRequest {
     values: Vec<f64> = []
 }
 
+fn exterior_inlets(grid: Grid) -> Vec<u64> {
+    let inlets: Vec<u64> = []
+    let cols = grid.frame.cols
+    for i in 0..grid.z.len() {
+        if grid.z[i] == VOID { continue }
+        if i < cols || i + cols >= grid.z.len() || i % cols == 0 || i % cols + 1 == cols {
+            inlets.push(i)
+        }
+    }
+    inlets
+}
+
 pub fn connected_water(grid: Grid, source: u64) -> WaterFront fails { Problem } {
     require_planar(grid.frame)?
     let inlets: Vec<u64> = []
@@ -14,13 +26,7 @@ pub fn connected_water(grid: Grid, source: u64) -> WaterFront fails { Problem } 
         }
         inlets.push(source)
     } else {
-        let cols = grid.frame.cols
-        for i in 0..grid.z.len() {
-            if grid.z[i] == VOID { continue }
-            if i < cols || i + cols >= grid.z.len() || i % cols == 0 || i % cols + 1 == cols {
-                inlets.push(i)
-            }
-        }
+        inlets = exterior_inlets(grid)
         if inlets.len() == 0 { fail Problem { why: "no measured boundary cells, choose a source with --from" } }
     }
     priority_flood(grid, inlets, false)

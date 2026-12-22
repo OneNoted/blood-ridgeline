@@ -55,9 +55,25 @@ function terrainModel(data) {
     return { ids, distance, cost, length, ground, ascent, descent, grade }
   }
 
-  function route(start, goal, mode, limit = Infinity) {
+  const source = data.bed ?? z
+  const wet = (i, stage) => stage != null && data.spill[i] != null && data.spill[i] <= stage
+  function waterLevel(stage) {
+    let n = 0, isolated = 0, volume = 0, maxDepth = 0
+    source.forEach((value, i) => {
+      if (value == null || value > stage) return
+      if (wet(i, stage)) {
+        const depth = stage - value
+        n++
+        volume += depth
+        maxDepth = Math.max(depth, maxDepth)
+      } else isolated++
+    })
+    return { stage, cells: n, isolated, area: n * cell ** 2, volume: volume * cell ** 2, maxDepth }
+  }
+
+  function route(start, goal, mode, limit = Infinity, stage = null) {
     const weighted = mode === "cover" && friction.length > 0
-    const allowed = i => measured(i) && (!weighted || friction[i] >= 1)
+    const allowed = i => measured(i) && !wet(i, stage) && (!weighted || friction[i] >= 1)
     if (!allowed(start) || !allowed(goal)) return null
     const distance = new Float64Array(z.length).fill(Infinity)
     const previous = new Int32Array(z.length).fill(-1)
@@ -102,7 +118,7 @@ function terrainModel(data) {
           cursor = previous[cursor]
           ids.push(cursor)
         }
-        return { ...pathStats(ids.reverse(), price), expanded }
+        return { ...pathStats(ids.reverse(), price), expanded, stage }
       }
       const c = col(i), r = row(i)
       for (let y = Math.max(0, r - 1); y <= Math.min(rows - 1, r + 1); y++) {
@@ -128,26 +144,32 @@ function terrainModel(data) {
     const { cost, length, ground, ascent, descent, grade } = path
     const properties = { model: mode, cells: path.ids.length, expanded: path.expanded, cost, length, ground, ascent, descent, maxGrade: grade,
       gradeLimit: Number.isFinite(limit) ? limit : null }
+    if (path.stage != null) properties.waterStage = path.stage
     const geometry = point ? { type: "Point", coordinates: position(path.ids[0]) } :
       { type: "LineString", coordinates: path.ids.map(position) }
     return JSON.stringify({ type: "FeatureCollection", gridReference: frame.crs,
       features: [{ type: "Feature", properties, geometry }] })
   }
 
-  function maskFile(basin) {
-    const on = new Set(basin.upstream)
+  function gridFile(value) {
     const output = ["ncols " + cols, "nrows " + rows, "xllcorner " + west,
-      "yllcorner " + frame.south, "cellsize " + cell, "NODATA_value -9999"]
+      "yllcorner " + frame.south, "cellsize " + cell, "NODATA_value -9999999"]
     for (let r = 0; r < rows; r++) {
       const line = []
       for (let c = 0; c < cols; c++) {
         const i = offset(c, r)
-        line.push(measured(i) ? Number(on.has(i)) : -9999)
+        line.push(value(i) ?? -9999999)
       }
       output.push(line.join(" "))
     }
     return output.join("\n") + "\n"
   }
 
-  return { col, row, offset, position, sites, name, measured, route, catchment, maskFile, routeFile }
+  function maskFile(basin) {
+    const on = new Set(basin.upstream)
+    return gridFile(i => measured(i) ? Number(on.has(i)) : null)
+  }
+
+  const dryFile = stage => gridFile(i => wet(i, stage) ? null : source[i])
+  return { col, row, offset, position, sites, name, measured, route, catchment, maskFile, routeFile, wet, waterLevel, dryFile }
 }

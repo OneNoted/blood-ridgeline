@@ -20,6 +20,14 @@ Blood reads the planar elevation grid, fits local slopes, fills depressions, fol
 5. Choose **Trace drainage**. The shaded cells drain into the selection. The dark line continues to its outlet. Move to that outlet at (82, 51) to see all 708 upstream cells, including the outlet itself. They occupy 63.72 hectares.
 6. In **Layers**, try slope, height and travel cover. Gray denotes an unavailable value or blocked cover. The stream slider sets the minimum count at the upstream end of a link. The shoreline remains visible when you hide elevation contours. Ocean color fades beyond the fictional survey for display. The coordinate readout stops at the data boundary.
 
+## Raise the water
+
+Choose **Water → Water level**. Select a measured cell to read the first level at which water arrives from the edge. Gannet Reach begins at sea level for this experiment. A numeric input and slider adjust the stage. Blue marks connected water, amber marks isolated low cells, and the original land tint shows higher ground. The connected-area graph joins a sample of up to 101 stages. The exact readout and export use the full cell array.
+
+Select **Try the ridge crossing** at a level of 112.8 m. Then return to Water level and try 112.9 m. The second stage disconnects the two summits. **Route on dry ground** instead applies the selected stage to your current endpoints. The route retains that specific stage until you apply a different one, clear the filter or reset the route. An exported route records an active stage as `waterStage`.
+
+The **Dry terrain** export keeps original heights outside the pool and masks connected cells. For Gannet Reach this uses the continuous bed. The route planner also requires positive land heights on that survey. On other surveys a measured perimeter cell is necessary for the Water level panel. Gaps never admit water. The calculation uses an unlimited source at the edge, with no simulation of timing or tides.
+
 ## Controls
 
 Drag the map to pan. Zoom at the pointer with the wheel or pinch with two fingers. The square-corner button fits the entire view. Focus the map for arrow-key movement, Enter to select a cell, plus and minus to zoom and Home to fit. Escape closes an open menu or cancels point selection. The profile also supports left and right arrows.
