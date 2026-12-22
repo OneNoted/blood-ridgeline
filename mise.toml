@@ -65,4 +65,5 @@ run = [
     "python3 tests/siteplan.py",
     "python3 tests/mosaic.py",
     "python3 tests/seams.py",
+    "python3 tests/gaps.py",
 ]

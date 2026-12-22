@@ -175,6 +175,16 @@ mise run run -- sieve examples/knoll.asc 2 6 10 > tall.asc
 
 Both commands select the lower elevation bound and exclude the upper bound. Omit the pair to use all measured cells. Only neighbors sharing a side connect. Each patch label is one plus the row-major index of its first cell. Labels are zero outside the selection and missing in gaps. `sieve` retains original heights of selected patches meeting the minimum size and masks everything else. The example keeps the two adjacent high cells and drops two isolated peaks.
 
+### Inspect missing cells
+
+```sh
+mise run run -- gaps examples/gaps.asc 5
+mise run run -- gaps examples/gaps.asc 5 mask > gaps.asc
+mise run run -- gaps examples/gaps.asc 5 distance > steps.asc
+```
+
+Gaps connect through shared edges. A `mask` marks measured cells as zero, enclosed groups of up to five cells as one, larger enclosed groups as two and all groups touching the frame edge as three. `labels` gives each gap a one-based ID. `distance` counts the fewest horizontal and vertical steps to any measured cell, or stays missing when there are no observations.
+
 ### Export patch boundaries
 
 ```sh

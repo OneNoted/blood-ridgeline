@@ -37,6 +37,7 @@ const HELP: str = """
     ridgeline bands GRID HEIGHT ...
     ridgeline patches GRID [LOW HIGH]
     ridgeline sieve GRID MIN_CELLS [LOW HIGH]
+    ridgeline gaps GRID MAX_CELLS [report|mask|labels|distance]
     ridgeline outline GRID [LOW HIGH]
     ridgeline catchment GRID COLUMN ROW
     ridgeline spill GRID [--from COLUMN ROW]
@@ -231,6 +232,10 @@ fn dispatch(args: Vec<str>) -> str needs { std.sys.Fs } fails { Problem, std.sys
     if args[0] == "outline" && args.len() >= 2 {
         let grid = read_grid(args[1])?
         return outline_json(grid, select_band(grid, patch_range(args, 2)?)?, NO_CELL)?
+    }
+    if args[0] == "gaps" && (args.len() == 3 || args.len() == 4) {
+        let mode = if args.len() == 4 { args[3] } else { "report" }
+        return gap_command(read_grid(args[1])?, unsigned(args[2])?, mode)?
     }
     if (args[0] == "patches" && args.len() >= 2) || (args[0] == "sieve" && args.len() >= 3) {
         return patch_command(read_grid(args[1])?, args)?
