@@ -1,6 +1,7 @@
 namespace ridgeline
 
 const HELP: str = """
+    ridgeline tiff-info FILE.tif
     ridgeline info GRID.asc
     ridgeline cell GRID.asc COLUMN ROW
     ridgeline sample GRID.asc X Y [linear|nearest]
@@ -12,12 +13,22 @@ const HELP: str = """
     Columns run east from zero. Rows run south from zero.
     """
 
-fn read_grid(path: str) -> Grid needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
+fn read_file(path: str) -> std.bytes.Bytes needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
     let info = std.sys.Fs.stat(path)?
     if !(info.kind is .File) || info.len > BYTE_LIMIT {
         fail Problem { why: "expected a regular grid file up to 16 MiB" }
     }
-    let text = try { std.sys.Fs.read_text(path)? } catch {
+    let handle = std.sys.Fs.open(path, .Read)?
+    defer { let _ = try std.sys.Fs.close(move handle) }
+    let bytes = std.bytes.Bytes.new()
+    let count = std.sys.Fs.read_at(handle, 0, info.len, mut bytes)?
+    if count != info.len { fail Problem { why: "short grid file read" } }
+    bytes
+}
+
+fn read_grid(path: str) -> Grid needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
+    let bytes = read_file(path)?
+    let text = try { std.text.from_utf8_slice(bytes.view_of())? } catch {
         std.Malformed { at } => fail Problem { why: "invalid UTF-8 at byte $at" },
     }
     ascii_grid(text)?
@@ -25,6 +36,7 @@ fn read_grid(path: str) -> Grid needs { std.sys.Fs } fails { Problem, std.sys.Io
 
 fn dispatch(args: Vec<str>) -> str needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
     if args.len() == 0 || (args.len() == 1 && args[0] == "--help") { return HELP }
+    if args[0] == "tiff-info" && args.len() == 2 { return tiff_info(tiff_layout(read_file(args[1])?)?) }
     if args[0] == "info" && args.len() == 2 { return info_json(read_grid(args[1])?) }
     if args[0] == "cell" && args.len() == 4 {
         let grid = read_grid(args[1])?

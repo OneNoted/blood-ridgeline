@@ -1,0 +1,182 @@
+namespace ridgeline
+
+struct Tag {
+    id: u64 = 0
+    kind: u64 = 0
+    count: u64 = 0
+    offset: u64 = 0
+}
+
+struct Directory {
+    bytes: std.bytes.Bytes
+    big: bool
+    base: u64
+    tags: Vec<Tag> = []
+}
+
+struct Strips {
+    file: Directory
+    cols: u64
+    rows: u64
+    bits: u64
+    format: u64
+    strip_rows: u64
+    offsets: Vec<u64> = []
+}
+
+fn word(file: Directory, at: u64) -> u64 {
+    if !file.big { return std.bytes.load_u16_le(file.bytes.view_of(), at).to_u64() }
+    (file.bytes.byte(at).to_u64() << 8) | file.bytes.byte(at + 1).to_u64()
+}
+
+fn long_word(file: Directory, at: u64) -> u64 {
+    if !file.big { return std.bytes.load_u32_le(file.bytes.view_of(), at).to_u64() }
+    (word(file, at) << 16) | word(file, at + 2)
+}
+
+fn field_width(kind: u64) -> u64 fails { Problem } {
+    match kind {
+        1 | 2 | 6 | 7 => 1,
+        3 | 8 => 2,
+        4 | 9 | 11 | 13 => 4,
+        5 | 10 | 12 => 8,
+        _ => fail Problem { why: "unsupported TIFF field type $kind" },
+    }
+}
+
+fn lookup(file: Directory, id: u64) -> Tag {
+    for entry in file.tags {
+        if entry.id == id { return entry }
+    }
+    Tag {}
+}
+
+fn required(file: Directory, id: u64) -> Tag fails { Problem } {
+    let entry = lookup(file, id)
+    if entry.id == 0 { fail Problem { why: "missing TIFF tag $id" } }
+    entry
+}
+
+fn directory(bytes: std.bytes.Bytes) -> Directory fails { Problem } {
+    let size = bytes.len()
+    if size < 8 || size > BYTE_LIMIT || bytes.byte(0) != bytes.byte(1) ||
+        (bytes.byte(0) != 73 && bytes.byte(0) != 77) {
+        fail Problem { why: "expected a classic TIFF header" }
+    }
+    let file = Directory { bytes, big: bytes.byte(0) == 77, base: 0 }
+    if word(file, 2) != 42 { fail Problem { why: "only classic TIFF is supported" } }
+    let base = long_word(file, 4)
+    if base < 8 || base + 2 > size { fail Problem { why: "TIFF directory is outside the file" } }
+    file.base = base
+    let count = word(file, base)
+    let end = base + 2 + count * 12
+    if count == 0 || count > 256 || end + 4 > size {
+        fail Problem { why: "expected a complete TIFF directory with 1..256 tags" }
+    }
+    if long_word(file, end) != 0 { fail Problem { why: "multiple TIFF images are unsupported" } }
+    for i in 0..count {
+        let start = base + 2 + 12 * i
+        let id = word(file, start)
+        let kind = word(file, start + 2)
+        let n = long_word(file, start + 4)
+        if id == 0 || n == 0 || lookup(file, id).id != 0 {
+            fail Problem { why: "duplicate or empty TIFF tag $id" }
+        }
+        let length = n * field_width(kind)?
+        let offset = if length <= 4 { start + 8 } else { long_word(file, start + 8) }
+        if offset + length > size { fail Problem { why: "TIFF tag $id extends past the file" } }
+        file.tags.push(Tag { id, kind, count: n, offset })
+    }
+    file
+}
+
+fn field_number(file: Directory, entry: Tag, index: u64) -> u64 fails { Problem } {
+    if index >= entry.count { fail Problem { why: "TIFF field index out of bounds" } }
+    if entry.kind == 3 { return word(file, entry.offset + 2 * index) }
+    if entry.kind == 4 { return long_word(file, entry.offset + 4 * index) }
+    fail Problem { why: "TIFF tag ${entry.id} must contain SHORT or LONG values" }
+}
+
+fn single(file: Directory, id: u64, fallback: u64) -> u64 fails { Problem } {
+    let entry = lookup(file, id)
+    if entry.id == 0 { return fallback }
+    if entry.count != 1 { fail Problem { why: "expected one value for TIFF tag $id" } }
+    field_number(file, entry, 0)?
+}
+
+fn range_key(start: u64, length: u64) -> u64 {
+    start * (BYTE_LIMIT + 1) + start + length
+}
+
+fn verify_ranges(image: Strips) fails { Problem } {
+    let file = image.file
+    let ranges = [range_key(0, 8), range_key(file.base, 6 + 12 * file.tags.len())]
+    for tag in file.tags {
+        let len = tag.count * field_width(tag.kind)?
+        if len > 4 { ranges.push(range_key(tag.offset, len)) }
+    }
+    for i in 0..image.offsets.len() {
+        let rows = image.strip_rows.min(image.rows - image.strip_rows * i)
+        ranges.push(range_key(image.offsets[i], rows * image.cols * (image.bits / 8)))
+    }
+    ranges.sort()
+    let last: u64 = 0
+    for range in ranges {
+        if range / (BYTE_LIMIT + 1) < last { fail Problem { why: "overlapping TIFF fields or strips" } }
+        last = range % (BYTE_LIMIT + 1)
+    }
+}
+
+fn check_encoding(file: Directory, bits: u64, format: u64) fails { Problem } {
+    if single(file, 259, 1)? != 1 || single(file, 317, 1)? != 1 {
+        fail Problem { why: "expected uncompressed TIFF without prediction" }
+    }
+    if single(file, 262, 1)? != 1 || single(file, 266, 1)? != 1 || single(file, 274, 1)? != 1 ||
+        single(file, 277, 1)? != 1 || single(file, 284, 1)? != 1 || lookup(file, 324).id != 0 {
+        fail Problem { why: "expected top-left, single-band BlackIsZero TIFF strips" }
+    }
+    let integer = (format == 1 || format == 2) && (bits == 8 || bits == 16 || bits == 32)
+    let real = format == 3 && (bits == 32 || bits == 64)
+    if !integer && !real {
+        fail Problem { why: "unsupported TIFF sample format $format with $bits bits" }
+    }
+}
+
+fn tiff_layout(bytes: std.bytes.Bytes) -> Strips fails { Problem } {
+    let file = directory(bytes)?
+    let cols = single(file, 256, 0)?
+    let rows = single(file, 257, 0)?
+    validate_dimensions(cols, rows)?
+    let bits = single(file, 258, 1)?
+    let format = single(file, 339, 1)?
+    check_encoding(file, bits, format)?
+    let strip_rows = single(file, 278, rows)?.min(rows)
+    if strip_rows == 0 { fail Problem { why: "RowsPerStrip must be positive" } }
+    let offsets = required(file, 273)?
+    let lengths = required(file, 279)?
+    let count = (rows + strip_rows - 1) / strip_rows
+    if offsets.count != count || lengths.count != count { fail Problem { why: "inconsistent TIFF strip count" } }
+    let image = Strips { file, cols, rows, bits, format, strip_rows }
+    for i in 0..count {
+        let offset = field_number(file, offsets, i)?
+        let length = field_number(file, lengths, i)?
+        let expected = strip_rows.min(rows - i * strip_rows) * cols * (bits / 8)
+        if length != expected || offset + length > bytes.len() {
+            fail Problem { why: "invalid TIFF strip $i length or offset" }
+        }
+        image.offsets.push(offset)
+    }
+    verify_ranges(image)?
+    image
+}
+
+fn tiff_info(image: Strips) -> str {
+    let order = if image.file.big { "big" } else { "little" }
+    let kind = match image.format { 1 => "unsigned", 2 => "signed", _ => "float" }
+    let scale = lookup(image.file, 33550).id != 0
+    let tie = lookup(image.file, 33922).id != 0
+    let output = "{\"order\":\"$order\",\"cols\":${image.cols},\"rows\":${image.rows}"
+    output.push(",\"format\":\"$kind\",\"bits\":${image.bits},\"strips\":${image.offsets.len()}")
+    output.push(",\"rowsPerStrip\":${image.strip_rows},\"scaleTag\":$scale,\"tiepointTag\":$tie}")
+    output
+}

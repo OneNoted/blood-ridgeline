@@ -41,4 +41,8 @@ The default bilinear sample at (440, 150) is 56.5. A missing neighbor with posit
 
 Crops take a starting column, row, width and height. Refinement divides the cell size by the given integer and uses bilinear interpolation at new centers. Coarsening averages measured heights within each block. Its factor must divide both dimensions. Output grids use lower-left corner registration and `-9999999` for gaps, leaving `-9999` available as a measured value.
 
-Use `mise run oracle` with Python 3 to compare registration, statistics and raster operations against independent calculations.
+## Check a TIFF layout
+
+Use `tiff-info FILE.tif` to inspect byte order, sample encoding, strip dimensions and the presence of map tags before interpreting elevations. It validates one classic, single-band, uncompressed image with a top-left origin and disjoint strip and metadata ranges. The diagnostic also works on rasters without coordinates.
+
+Use `mise run oracle` with Python 3 to compare registration, statistics and raster operations against independent calculations. When available, `tiffinfo` from libtiff also decodes the test strips.

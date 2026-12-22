@@ -28,11 +28,14 @@ pub fn east(frame: Frame) -> f64 { frame.west + frame.cell * frame.cols.to_f64()
 
 pub fn north(frame: Frame) -> f64 { frame.south + frame.cell * frame.rows.to_f64() }
 
-fn validate_frame(frame: Frame) fails { Problem } {
-    if frame.cols == 0 || frame.rows == 0 || frame.cols > 4096 || frame.rows > 4096 ||
-        frame.cols * frame.rows > CELL_LIMIT {
+fn validate_dimensions(cols: u64, rows: u64) fails { Problem } {
+    if cols == 0 || rows == 0 || cols > 4096 || rows > 4096 || cols * rows > CELL_LIMIT {
         fail Problem { why: "expected 1..4096 rows and columns and at most $CELL_LIMIT cells" }
     }
+}
+
+fn validate_frame(frame: Frame) fails { Problem } {
+    validate_dimensions(frame.cols, frame.rows)?
     if !frame.cell.is_finite() || frame.cell < 0.00001 || frame.cell > 1000000.0 {
         fail Problem { why: "cell size must be between 0.00001 and 1000000" }
     }
