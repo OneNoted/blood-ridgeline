@@ -1,0 +1,51 @@
+namespace ridgeline
+
+struct ViewerFiles {
+    markup: str
+    style: str
+    model: str
+    map: str
+    controls: str
+}
+
+fn viewer_asset(file: str) -> str needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
+    let path = "web/$file"
+    let bytes = read_limited(path, 262144)?
+    try { std.text.from_utf8_slice(bytes.view_of())? } catch {
+        std.Malformed { at } => fail Problem { why: "$path has invalid UTF-8 at byte $at" },
+    }
+}
+
+fn viewer_files() -> ViewerFiles needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
+    ViewerFiles {
+        markup: viewer_asset("panel.html")?,
+        style: viewer_asset("field.css")?,
+        model: viewer_asset("model.js")?,
+        map: viewer_asset("atlas.js")?,
+        controls: viewer_asset("workbench.js")?,
+    }
+}
+
+fn viewer_html(data: str, files: ViewerFiles) -> str fails { Problem } {
+    if data.contains("<") { fail Problem { why: "unexpected markup in survey" } }
+    for source in [files.markup, files.style, files.model, files.map, files.controls] {
+        if source.trim().len == 0 { fail Problem { why: "empty viewer component" } }
+    }
+    let text = "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
+    text.push("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">")
+    text.push("<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; base-uri 'none'; form-action 'none'\">")
+    text.push("<title>Terrain survey</title><style>")
+    text.push(files.style)
+    text.push("</style></head><body>")
+    text.push(files.markup)
+    text.push("<noscript>Enable JavaScript for the interactive map, or export the SVG sheet.</noscript>")
+    text.push("<script id=\"survey\" type=\"application/json\">")
+    text.push(data)
+    text.push("</script><script>\n\"use strict\"\n")
+    for script in [files.model, files.map, files.controls] {
+        text.push(script)
+        text.push("\n")
+    }
+    text.push("</script></body></html>")
+    text
+}

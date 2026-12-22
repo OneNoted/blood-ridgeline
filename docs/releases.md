@@ -1,5 +1,6 @@
 # Releases
 
+- [0.9.0](releases/v0.9.0.md) · Explore a terrain survey in one offline HTML file, from a route profile to its watershed.
 - [0.8.0](releases/v0.8.0.md) · Print terrain sheets and survey Gannet Reach from its seabed to Needle Fell.
 - [0.7.0](releases/v0.7.0.md) · Measure continuous terrain sections, sight lines and viewsheds.
 - [0.6.0](releases/v0.6.0.md) · Route over slopes and measure access, barriers and near-optimal corridors.

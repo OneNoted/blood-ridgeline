@@ -16,6 +16,10 @@ run = "transfusion test"
 [tasks.run]
 run = "transfusion run --"
 
+[tasks.demo]
+description = "Write the standalone island atlas to build/gannet.html"
+run = "mkdir -p build && transfusion run -- view > build/gannet.html"
+
 [tasks.oracle]
 run = [
     "python3 tests/ascii.py",
@@ -39,4 +43,5 @@ run = [
     "python3 tests/png.py",
     "python3 tests/sheet.py",
     "python3 tests/survey.py",
+    "python3 tests/view.py",
 ]

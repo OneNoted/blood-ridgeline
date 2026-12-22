@@ -15,6 +15,15 @@ mise run test
 mise run run -- --help
 ```
 
+## Open an offline atlas
+
+```sh
+mise run demo
+mise run run -- view examples/spur.asc 5 examples/cover.asc > spur.html
+```
+
+Open `build/gannet.html` for the island or `spur.html` for the small test valley. Both files work offline in a browser with JavaScript. Choose a pair of route endpoints, follow the elevation profile, inspect slopes and trace runoff to an outlet. Export the visible map, a route, a catchment mask or the complete survey. See the [atlas tour](docs/atlas.md) for keyboard controls and worked examples.
+
 ## Survey Gannet Reach
 
 Gannet Reach is a fictional island built from warped landforms and local height variations. All three layers cover the same 4,800 by 3,600 meters. No external map data is used.
@@ -204,4 +213,4 @@ The reader expects a positive square ModelPixelScale and one ModelTiepoint. It a
 
 Use `tiff-info FILE.tif` to inspect byte order, sample encoding, strip dimensions and the presence of map tags before interpreting elevations. It validates one classic, single-band, uncompressed image with a top-left origin and disjoint strip and metadata ranges. The diagnostic also works on rasters without coordinates.
 
-Use `mise run oracle` with Python 3 to compare registration, statistics and raster operations against independent calculations. When available, `tiffinfo` from libtiff also decodes the test strips. With `rsvg-convert` installed the checks render the island sheet too.
+Use `mise run oracle` with Python 3 to compare registration, statistics and raster operations against independent calculations. When available, `tiffinfo` from libtiff also decodes the test strips. With `rsvg-convert` installed the checks render the island sheet too. Node enables additional route and catchment comparisons. A local Chromium installation enables offline viewer checks under a regular user account.
