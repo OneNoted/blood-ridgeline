@@ -6,6 +6,8 @@ const HELP: str = """
     ridgeline tiff GRID [projected|geographic EPSG]
     ridgeline info GRID
     ridgeline cell GRID COLUMN ROW
+    ridgeline terrain GRID COLUMN ROW
+    ridgeline layer GRID slope|aspect|tpi|ruggedness|relief
     ridgeline sample GRID X Y [linear|nearest]
     ridgeline ascii GRID
     ridgeline crop GRID COLUMN ROW WIDTH HEIGHT
@@ -47,9 +49,11 @@ fn dispatch(args: Vec<str>) -> str needs { std.sys.Fs } fails { Problem, std.sys
         return ascii_text(place_tiff(image, decimal(args[2])?, decimal(args[3])?, decimal(args[4])?)?)
     }
     if args[0] == "info" && args.len() == 2 { return info_json(read_grid(args[1])?) }
-    if args[0] == "cell" && args.len() == 4 {
+    if args[0] == "layer" && args.len() == 3 { return ascii_text(terrain_layer(read_grid(args[1])?, args[2])?) }
+    if (args[0] == "cell" || args[0] == "terrain") && args.len() == 4 {
         let grid = read_grid(args[1])?
         let id = cell_index(grid.frame, unsigned(args[2])?, unsigned(args[3])?)?
+        if args[0] == "terrain" { return terrain_json(grid, id)? }
         return cell_json(grid, id)
     }
     if args[0] == "sample" && (args.len() == 4 || args.len() == 5) {

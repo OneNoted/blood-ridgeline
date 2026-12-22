@@ -41,6 +41,18 @@ The default bilinear sample at (440, 150) is 56.5. A missing neighbor with posit
 
 Crops take a starting column, row, width and height. Refinement divides the cell size by the given integer and uses bilinear interpolation at new centers. Coarsening averages measured heights within each block. Its factor must divide both dimensions. Output grids use lower-left corner registration and `-9999999` for gaps, leaving `-9999` available as a measured value.
 
+## Measure terrain
+
+```sh
+mise run run -- terrain examples/notch.asc 2 1
+mise run run -- layer examples/notch.asc slope > slope.asc
+mise run run -- layer examples/notch.asc aspect > aspect.asc
+```
+
+Use planar coordinates and the same linear units for heights and cell spacing. The local fit weights a measured center by four, its orthogonal neighbors by two, and diagonal neighbors by one. It needs three noncollinear measurements including the center. Gradients are signed rises per unit east and north. Slope is in degrees above horizontal. Aspect measures the downhill bearing clockwise from north. Flat terrain has no aspect.
+
+Other `layer` choices are `tpi` (center minus neighbor mean), `ruggedness` (root mean square difference from neighbors) and `relief` (maximum minus minimum including the center). Each needs a measured center and at least one measured neighbor. Cells without enough information remain missing. Geographic GeoTIFFs require conversion to a planar grid before terrain analysis.
+
 ## Exchange GeoTIFFs
 
 ```sh

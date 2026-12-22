@@ -1,0 +1,136 @@
+namespace ridgeline
+
+const DEG: f64 = 57.29577951308232
+
+pub struct LocalSurface {
+    count: u64 = 0
+    fit: bool = false
+    dx: f64 = 0.0
+    dy: f64 = 0.0
+    position: f64 = VOID
+    ruggedness: f64 = VOID
+    relief: f64 = VOID
+}
+
+struct PlaneSums {
+    weight: f64 = 0.0
+    x: f64 = 0.0
+    y: f64 = 0.0
+    z: f64 = 0.0
+    xx: f64 = 0.0
+    yy: f64 = 0.0
+    xy: f64 = 0.0
+    xz: f64 = 0.0
+    yz: f64 = 0.0
+}
+
+fn require_planar(frame: Frame) fails { Problem } {
+    if frame.crs.model == 2 { fail Problem { why: "expected a planar grid with linear map units" } }
+}
+
+fn add_offset(mut sums: PlaneSums, x: f64, y: f64, z: f64) {
+    let w = (2.0 - x.abs()) * (2.0 - y.abs())
+    sums.weight += w
+    sums.x += w * x
+    sums.y += w * y
+    sums.z += w * z
+    sums.xx += w * x * x
+    sums.yy += w * y * y
+    sums.xy += w * x * y
+    sums.xz += w * x * z
+    sums.yz += w * y * z
+}
+
+fn solve_plane(mut sample: LocalSurface, s: PlaneSums, step: f64) {
+    let xx = s.weight * s.xx - s.x * s.x
+    let xy = s.weight * s.xy - s.x * s.y
+    let yy = s.weight * s.yy - s.y * s.y
+    let det = xx * yy - xy * xy
+    if det > 0.0 {
+        let xz = s.weight * s.xz - s.x * s.z
+        let yz = s.weight * s.yz - s.y * s.z
+        sample.dx = (yy * xz - xy * yz) / (det * step)
+        sample.dy = (xx * yz - xy * xz) / (det * step)
+        sample.fit = true
+    }
+}
+
+pub fn neighborhood(grid: Grid, id: u64) -> LocalSurface {
+    let height = grid.z[id]
+    let sample = LocalSurface {}
+    if height == VOID { return sample }
+    let f = grid.frame
+    let col = id % f.cols
+    let row = id / f.cols
+    let sums = PlaneSums {}
+    let sum = 0.0
+    let squares = 0.0
+    let low = height
+    let high = height
+    let start_row = row.max(1) - 1
+    let start_col = col.max(1) - 1
+    for r in start_row..(row + 2).min(f.rows) {
+        for c in start_col..(col + 2).min(f.cols) {
+            let z = grid.z[r * f.cols + c]
+            if z == VOID { continue }
+            let dz = z - height
+            sample.count += 1
+            sum += dz
+            squares += dz * dz
+            low = low.min(z)
+            high = high.max(z)
+            add_offset(mut sums, c.to_f64() - col.to_f64(), row.to_f64() - r.to_f64(), dz)
+        }
+    }
+    if sample.count > 1 {
+        let neighbors = (sample.count - 1).to_f64()
+        sample.position = -sum / neighbors
+        sample.ruggedness = (squares / neighbors).sqrt()
+        sample.relief = high - low
+    }
+    if sample.count >= 3 { solve_plane(mut sample, sums, f.cell) }
+    sample
+}
+
+pub fn inclination(surface: LocalSurface) -> f64 {
+    if !surface.fit { return VOID }
+    surface.dx.hypot(surface.dy).atan() * DEG
+}
+
+pub fn aspect(surface: LocalSurface) -> f64 {
+    if !surface.fit || (surface.dx == 0.0 && surface.dy == 0.0) { return VOID }
+    let angle = (-surface.dx).atan2(-surface.dy) * DEG
+    if angle < 0.0 { angle += 360.0 }
+    if angle == 360.0 { 0.0 } else { angle }
+}
+
+pub fn terrain_layer(grid: Grid, name: str) -> Grid fails { Problem } {
+    require_planar(grid.frame)?
+    if name != "slope" && name != "aspect" && name != "tpi" && name != "ruggedness" && name != "relief" {
+        fail Problem { why: "expected slope, aspect, tpi, ruggedness or relief" }
+    }
+    let layer = Grid { frame: grid.frame }
+    for i in 0..grid.z.len() {
+        let local = neighborhood(grid, i)
+        let value = match name {
+            "slope" => inclination(local),
+            "aspect" => aspect(local),
+            "tpi" => local.position,
+            "ruggedness" => local.ruggedness,
+            _ => local.relief,
+        }
+        layer.z.push(elevation(value, VOID)?)
+    }
+    layer
+}
+
+fn terrain_json(grid: Grid, id: u64) -> str fails { Problem } {
+    require_planar(grid.frame)?
+    let local = neighborhood(grid, id)
+    let dx = if local.fit { "${local.dx}" } else { "null" }
+    let dy = if local.fit { "${local.dy}" } else { "null" }
+    let text = "{\"cell\":${cell_json(grid, id)},\"samples\":${local.count},\"east\":$dx,\"north\":$dy"
+    text.push(",\"slope\":${z_value(inclination(local))},\"aspect\":${z_value(aspect(local))}")
+    text.push(",\"tpi\":${z_value(local.position)},\"ruggedness\":${z_value(local.ruggedness)},\"relief\":${z_value(local.relief)}}")
+    text
+}
