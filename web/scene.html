@@ -1,0 +1,70 @@
+<svg hidden aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 2v13m-5-5 5 5 5-5M4 16v5h16v-5"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M9 20H4v-5m11 5h5v-5"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M4 11a8 8 0 1 1 1 6M4 5v6h6"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+  <symbol id="i-cube" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10M7 5l9 5"/></symbol>
+</svg>
+<header>
+  <div class="heading">
+    <svg class="mountains" viewBox="0 0 48 44" aria-hidden="true">
+      <path d="M2 32 17 9l8 13 7-11 14 21-22 10ZM2 32l22 4 22-4M7 25l12 2 6-5 6 6 11-2M11 19l7 2 3-5m7 1 6 4 3-2"/>
+      <circle cx="26" cy="5" r="3"/>
+    </svg>
+    <div><h1 id="area">Terrain survey</h1><p id="subtitle"></p></div>
+  </div>
+  <div id="presets" role="group" aria-label="View direction">
+    <button id="overview" aria-pressed="true">Overview</button>
+    <button id="east" aria-pressed="false">From east</button>
+    <button id="plan" aria-pressed="false">Overhead</button>
+  </div>
+  <div class="exports">
+    <button id="save-image">Save PNG</button>
+    <button id="save-model"><svg aria-hidden="true"><use href="#i-download"/></svg>Model</button>
+  </div>
+</header>
+<main>
+  <section id="stage" aria-label="Terrain">
+    <canvas id="relief" tabindex="0" aria-label="3D survey. Drag or use arrows to orbit. Shift and drag to pan. Plus or minus to zoom. Home to fit."></canvas>
+    <div id="pick" hidden></div>
+    <div id="orientation" aria-hidden="true">
+      <svg viewBox="0 0 62 62"><circle cx="31" cy="31" r="28"/><g id="needle"><path d="M31 13 23 43l8-5 8 5Z"/><path d="M31 13v25l8 5Z"/></g></svg>
+      <output id="heading"></output>
+    </div>
+    <div id="tools">
+      <button id="closer" aria-label="Zoom in"><svg><use href="#i-plus"/></svg></button>
+      <button id="further" aria-label="Zoom out"><svg><use href="#i-minus"/></svg></button>
+      <button id="fit" aria-label="Fit terrain"><svg><use href="#i-home"/></svg></button>
+    </div>
+    <div id="key"><strong id="key-name">Elevation</strong><div id="swatch"></div><div class="ends"><span id="low"></span><span id="high"></span></div></div>
+    <div id="gesture">Drag to orbit · Shift-drag to pan · Scroll to zoom</div>
+  </section>
+  <aside>
+    <div class="toolbar"><h2>Relief</h2><button id="reset"><svg aria-hidden="true"><use href="#i-back"/></svg>Reset</button></div>
+    <div id="palettes" role="group" aria-label="Color">
+      <button id="elevation" aria-pressed="true">Height</button>
+      <button id="slope" aria-pressed="false">Slope</button>
+      <button id="stone" aria-pressed="false">Stone</button>
+    </div>
+    <label class="slider" for="scale">Vertical scale <output id="scale-value"></output></label>
+    <input id="scale" type="range" min="0.25" max="5" step="0.05">
+    <label class="slider" for="sun">Light direction <output id="sun-value"></output></label>
+    <input id="sun" type="range" min="0" max="360">
+    <label class="slider" for="light">Light altitude <output id="light-value"></output></label>
+    <input id="light" type="range" min="0" max="90">
+    <div class="options">
+      <label><input id="contours" type="checkbox">Contours</label>
+      <label><input id="wire" type="checkbox">Wireframe</label>
+      <label id="sites-row"><input id="sites" type="checkbox">Places</label>
+      <label id="sea-row"><input id="sea" type="checkbox">Sea surface</label>
+    </div>
+    <section id="path-card">
+      <div class="toolbar"><h2 id="path-heading">Route</h2><label><input id="trail" type="checkbox">Show</label></div>
+      <p id="endpoints"></p>
+      <canvas id="path" tabindex="0" aria-label="Elevation profile. Select a point or use left and right arrows."></canvas>
+      <div class="ends" id="path-data"><span id="run"></span><span id="climb"></span></div>
+    </section>
+    <div id="surface"><svg aria-hidden="true"><use href="#i-cube"/></svg><span id="counts"></span></div>
+  </aside>
+</main>

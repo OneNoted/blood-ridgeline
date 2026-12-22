@@ -5,6 +5,7 @@ const HELP: str = """
     ridgeline sites
     ridgeline survey [GRID INTERVAL [FRICTION]]
     ridgeline view [GRID INTERVAL [FRICTION]]
+    ridgeline scene [GRID [C1 R1 C2 R2 [travel options]]]
     ridgeline sheet [GRID INTERVAL [MIN_CELLS]]
     ridgeline hgt-info FILE.hgt
     ridgeline hgt FILE.hgt [COLUMN ROW WIDTH HEIGHT [STRIDE]]
@@ -119,6 +120,7 @@ fn dispatch(args: Vec<str>) -> str needs { std.sys.Fs } fails { Problem, std.sys
     }
     if args[0] == "hgt-info" && args.len() == 2 { return hgt_info(hgt_layout(args[1])?) }
     if args[0] == "survey" { return survey_command(args)? }
+    if args[0] == "scene" { return viewer_html(scene_command(args)?, scene_files()?)? }
     if args[0] == "view" { return viewer_html(survey_command(args)?, viewer_files()?)? }
     if args[0] == "sites" && args.len() == 1 { return mark_json(gannet_survey()?) }
     if args[0] == "sheet" && args.len() == 1 { return render_sheet(gannet_survey()?, 25.0, 70)? }

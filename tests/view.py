@@ -95,11 +95,11 @@ def page_data(*args):
     return page
 
 
-def browser_test(browser, root, page, w, h):
+def browser_test(browser, root, page, w, h, checks_file="atlas_ui.js"):
     trap = """<script>window.addEventListener("error", e => {
         document.documentElement.dataset.failure = e.message + " on line " + e.lineno
     })</script>"""
-    checks = (ROOT / "tests/atlas_ui.js").read_text()
+    checks = (ROOT / "tests" / checks_file).read_text()
     file = root / "portable.html"
     file.write_text(page.replace("<body>", "<body>" + trap).replace("</body>", "<script>" + checks + "</script></body>"))
     command = [browser, "--headless", "--disable-gpu", "--no-first-run", "--no-default-browser-check",

@@ -1,5 +1,6 @@
 # Releases
 
+- [0.17.0](releases/v0.17.0.md) · Explore colored 3D terrain and route profiles in a portable offline scene or export binary glTF.
 - [0.16.0](releases/v0.16.0.md) · Measure triangulated surfaces, write Wavefront geometry and close terrain into binary STL solids.
 - [0.15.0](releases/v0.15.0.md) · Index XYZ observations, test withheld predictions and reconstruct terrain with three local estimators.
 - [0.14.0](releases/v0.14.0.md) · Align repeated surveys and quantify paired errors, cut and fill, and measured overlap.

@@ -17,8 +17,8 @@ run = "transfusion test"
 run = "transfusion run --"
 
 [tasks.demo]
-description = "Write the standalone island atlas to build/gannet.html"
-run = "mkdir -p build && transfusion run -- view > build/gannet.html"
+description = "Write the island atlas and 3D terrain scene under build/"
+run = "mkdir -p build && transfusion run -- view > build/gannet.html && transfusion run -- scene > build/relief.html"
 
 [tasks.oracle]
 run = [
@@ -58,4 +58,5 @@ run = [
     "python3 tests/mesh.py",
     "python3 tests/solid.py",
     "python3 tests/glb.py",
+    "python3 tests/scene.py",
 ]

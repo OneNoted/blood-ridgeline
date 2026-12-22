@@ -24,6 +24,15 @@ mise run run -- view examples/spur.asc 5 examples/cover.asc > spur.html
 
 Open `build/gannet.html` for the island or `spur.html` for the small test valley. Both files work offline in a browser with JavaScript. Choose a pair of route endpoints, follow the elevation profile, inspect slopes and trace runoff to an outlet. Export the visible map, a route, a catchment mask or the complete survey. See the [atlas tour](docs/atlas.md) for keyboard controls and worked examples.
 
+### Orbit the terrain
+
+Open `build/relief.html` from the same demo for a [3D island scene](docs/scene.md). Orbit with a drag, adjust light and vertical scale, inspect the original seabed or mark a point on the route profile. The scene also exports a colored glTF model or a transparent PNG.
+
+```sh
+mise run run -- scene examples/notch.asc 0 0 4 3 > pass.html
+mise run run -- glb examples/notch.asc > pass.glb
+```
+
 ## Survey Gannet Reach
 
 Gannet Reach is a fictional island built from warped landforms and local height variations. All three layers cover the same 4,800 by 3,600 meters. No external map data is used.
