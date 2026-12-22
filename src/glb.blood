@@ -1,0 +1,138 @@
+namespace ridgeline
+
+struct MeshScene {
+    mesh: TerrainMesh
+    base: f64
+    ceiling: f64
+    scale: f64
+    minimum: Vertex3
+    maximum: Vertex3
+    positions: Vec<Vertex3> = []
+    normals: Vec<Vertex3> = []
+}
+
+fn add_vector(mut total: Vertex3, v: Vertex3) {
+    total.x += v.x
+    total.y += v.y
+    total.z += v.z
+}
+
+fn scene_normals(mut scene: MeshScene) {
+    let zero = Vertex3 { x: 0.0, y: 0.0, z: 0.0 }
+    scene.normals.resize(scene.positions.len(), zero)
+    for t in scene.mesh.faces {
+        let v = face_vector(scene.positions[t.a], scene.positions[t.b], scene.positions[t.c])
+        add_vector(mut scene.normals[t.a], v)
+        add_vector(mut scene.normals[t.b], v)
+        add_vector(mut scene.normals[t.c], v)
+    }
+}
+
+fn bound_scene(mut scene: MeshScene, v: Vertex3) {
+    scene.minimum.x = scene.minimum.x.min(v.x)
+    scene.minimum.y = scene.minimum.y.min(v.y)
+    scene.minimum.z = scene.minimum.z.min(v.z)
+    scene.maximum.x = scene.maximum.x.max(v.x)
+    scene.maximum.y = scene.maximum.y.max(v.y)
+    scene.maximum.z = scene.maximum.z.max(v.z)
+}
+
+fn build_scene(grid: Grid, scale: f64) -> MeshScene fails { Problem } {
+    if !scale.is_finite() || scale < 0.001 || scale > 1000.0 {
+        fail Problem { why: "expected a vertical scale from 0.001 to 1000" }
+    }
+    let mesh = triangulate(grid)?
+    if mesh.faces.len() == 0 { fail Problem { why: "terrain contains no triangles" } }
+    let base = 1000000.0
+    let ceiling = -1000000.0
+    for i in 0..grid.z.len() {
+        if mesh.vertex[i] != 0 {
+            base = base.min(grid.z[i])
+            ceiling = ceiling.max(grid.z[i])
+        }
+    }
+    let scene = MeshScene {
+        mesh, base, ceiling, scale,
+        minimum: Vertex3 { x: 1e10, y: 1e10, z: 1e10 },
+        maximum: Vertex3 { x: -1e10, y: -1e10, z: -1e10 },
+    }
+    for i in 0..grid.z.len() {
+        let v = float_vertex(grid.frame, i, (grid.z[i] - base) * scale)
+        let position = Vertex3 { x: v.x, y: v.z, z: -v.y }
+        if mesh.vertex[i] > 0 { bound_scene(mut scene, position) }
+        scene.positions.push(position)
+    }
+    scene_normals(mut scene)
+    scene
+}
+
+fn color_channel(standard: f64) -> u8 {
+    let value = standard / 255.0
+    let channel = if value <= 0.04045 { value / 12.92 } else { ((value + 0.055) / 1.055).pow(2.4) }
+    (255.0 * channel).round().to_u8()
+}
+
+fn scene_buffer(grid: Grid, scene: MeshScene) -> std.bytes.Bytes {
+    let mesh = scene.mesh
+    let bytes = std.bytes.Bytes.with_capacity(28 * mesh.count + 12 * mesh.faces.len())
+    let span = scene.ceiling - scene.base
+    for i in 0..grid.z.len() {
+        if mesh.vertex[i] == 0 { continue }
+        write_triple(mut bytes, scene.positions[i])
+        write_triple(mut bytes, unit_vector(scene.normals[i]))
+        let color = tint(if span == 0.0 { 0.5 } else { (grid.z[i] - scene.base) / span })
+        bytes.push(color_channel(color.r))
+        bytes.push(color_channel(color.g))
+        bytes.push(color_channel(color.b))
+        bytes.push(255u8)
+    }
+    for t in mesh.faces {
+        bytes.push_u32_le((mesh.vertex[t.a] - 1).to_u32())
+        bytes.push_u32_le((mesh.vertex[t.b] - 1).to_u32())
+        bytes.push_u32_le((mesh.vertex[t.c] - 1).to_u32())
+    }
+    bytes
+}
+
+fn triple_json(v: Vertex3) -> str { "[${v.x},${v.y},${v.z}]" }
+
+fn scene_json(f: Frame, scene: MeshScene) -> str {
+    let n = scene.mesh.count
+    let vertex_bytes = n * 28
+    let indices = scene.mesh.faces.len() * 3
+    let index_bytes = indices * 4
+    let origin = center(f, (f.rows - 1) * f.cols)
+    let text = "{\"asset\":{\"version\":\"2.0\"},\"scene\":0,\"scenes\":[{\"nodes\":[0]}],\"nodes\":[{\"mesh\":0}]"
+    text.push(",\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0,\"NORMAL\":1,\"COLOR_0\":2},\"indices\":3,\"material\":0}]}]")
+    text.push(",\"materials\":[{\"doubleSided\":true,\"pbrMetallicRoughness\":{\"metallicFactor\":0,\"roughnessFactor\":1}}]")
+    text.push(",\"buffers\":[{\"byteLength\":${vertex_bytes + index_bytes}}],\"bufferViews\":[")
+    text.push("{\"buffer\":0,\"byteOffset\":0,\"byteStride\":28,\"byteLength\":$vertex_bytes,\"target\":34962},")
+    text.push("{\"buffer\":0,\"byteOffset\":$vertex_bytes,\"byteLength\":$index_bytes,\"target\":34963}]")
+    text.push(",\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":$n,\"type\":\"VEC3\"")
+    text.push(",\"min\":${triple_json(scene.minimum)},\"max\":${triple_json(scene.maximum)}},")
+    text.push("{\"bufferView\":0,\"byteOffset\":12,\"componentType\":5126,\"count\":$n,\"type\":\"VEC3\"},")
+    text.push("{\"bufferView\":0,\"byteOffset\":24,\"componentType\":5121,\"normalized\":true,\"count\":$n,\"type\":\"VEC4\"},")
+    text.push("{\"bufferView\":1,\"componentType\":5125,\"count\":$indices,\"type\":\"SCALAR\"}]")
+    text.push(",\"extras\":{\"origin\":[${origin.x},${origin.y},${scene.base}],\"verticalScale\":${scene.scale}")
+    text.push(",\"cols\":${f.cols},\"rows\":${f.rows},\"cell\":${f.cell},\"gridReference\":${reference_json(f.crs)}}}")
+    while text.len % 4 != 0 { text.push(" ") }
+    text
+}
+
+pub fn terrain_glb(grid: Grid, scale: f64) -> std.bytes.Bytes fails { Problem } {
+    let scene = build_scene(grid, scale)?
+    let meta = scene_json(grid.frame, scene)
+    let data = scene_buffer(grid, scene)
+    let size = 28 + meta.len + data.len()
+    let bytes = std.bytes.Bytes.with_capacity(size)
+    bytes.push_str("glTF")
+    bytes.push_u32_le(2u32)
+    bytes.push_u32_le(size.to_u32())
+    bytes.push_u32_le(meta.len.to_u32())
+    bytes.push_str("JSON")
+    bytes.push_str(meta)
+    bytes.push_u32_le(data.len().to_u32())
+    bytes.push_str("BIN\x00")
+    bytes.push_bytes(data.view_of())
+    bytes
+}

@@ -16,6 +16,7 @@ const HELP: str = """
     ridgeline tiff GRID [projected|geographic EPSG]
     ridgeline mesh GRID
     ridgeline obj GRID [local]
+    ridgeline glb GRID [VERTICAL_SCALE]
     ridgeline solid-info GRID BASE [VERTICAL_SCALE]
     ridgeline stl GRID BASE [VERTICAL_SCALE]
     ridgeline xyz GRID
@@ -284,6 +285,12 @@ fn render(grid: Grid, args: Vec<str>) -> std.bytes.Bytes fails { Problem } {
 }
 
 fn emit(args: Vec<str>) needs { std.sys.Fs, std.sys.Stdio } fails { Problem, std.sys.IoError } {
+    if (args.len() == 2 || args.len() == 3) && args[0] == "glb" {
+        let scale = if args.len() == 3 { decimal(args[2])? } else { 1.0 }
+        let output = terrain_glb(read_grid(args[1])?, scale)?
+        std.sys.Stdio.write_out(output.view_of())?
+        return
+    }
     if (args.len() == 3 || args.len() == 4) && (args[0] == "stl" || args[0] == "solid-info") {
         let base = decimal(args[2])?
         let scale = if args.len() == 4 { decimal(args[3])? } else { 1.0 }

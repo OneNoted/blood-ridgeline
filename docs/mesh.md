@@ -16,6 +16,14 @@ The index covers vertices used by at least one face. `orphaned` counts measured 
 
 `planArea` sums the horizontal area of every triangle. `area` uses the inclined faces. `elevationIntegral` multiplies each projected triangle area by the mean of its three heights and adds the results. It is relative to elevation zero and may be negative. `perimeter` measures projected boundary length, including every hole.
 
+## Open a colored model
+
+```sh
+mise run run -- glb islands.asc 1.5 > terrain.glb
+```
+
+Binary glTF includes local Float32 positions, indexed triangles, area-weighted vertex normals and normalized linear RGBA colors. The positions use a right-handed coordinate system with Y up. For a position (X, Y, Z), recover the map easting as `origin[0] + X` and northing as `origin[1] - Z`. Elevation is `origin[2] + Y / verticalScale`. Find these values, the grid dimensions, cell spacing and coordinate reference in the root `extras` object. The vertical origin is the lowest used height. Scale defaults to one. The coordinates retain the supplied map units, so use meter-based data in viewers that assume meters.
+
 ## Close the sides
 
 ```sh

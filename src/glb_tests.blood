@@ -1,0 +1,53 @@
+namespace ridgeline
+
+test "glTF uses local Y up vertices and the lowest used measurement" {
+    let grid = terrain_block(4, [22.0, 27.0, VOID, -82.0, 20.0, 21.0, VOID, VOID])
+    let scene = build_scene(grid, 1.5)?
+    assert scene.mesh.count == 4 && scene.base == 20.0
+    assert scene.positions[0].x == 0.0 && scene.positions[0].y == 3.0 && scene.positions[0].z == -1.0
+    assert scene.maximum.x == 1.0 && scene.maximum.y == 10.5 && scene.minimum.z == -1.0
+    assert scene.minimum.x == 0.0 && scene.minimum.y == 0.0 && scene.maximum.z == 0.0
+}
+
+test "all vertices on a plane have the same unit normal" {
+    let grid = terrain_block(2, [0.0, 4.0, 5.0, 9.0])
+    let scene = build_scene(grid, 1.0)?
+    for v in scene.normals {
+        let n = unit_vector(v)
+        assert (n.x + 4.0 / 42.0.sqrt()).abs() < 1e-12
+        assert (n.y - 1.0 / 42.0.sqrt()).abs() < 1e-12
+        assert (n.z + 5.0 / 42.0.sqrt()).abs() < 1e-12
+    }
+}
+
+test "three measured samples give three interleaved records and three indices" {
+    let grid = offset_grid()
+    let scene = build_scene(grid, 1.0)?
+    let data = scene_buffer(grid, scene)
+    assert data.len() == 96
+    assert data.byte(27) == 255u8 && data.byte(55) == 255u8 && data.byte(83) == 255u8
+    assert data.byte(84) == 0u8 && data.byte(88) == 2u8 && data.byte(92) == 1u8
+}
+
+test "binary glTF is aligned and labels both chunks" {
+    let raw = terrain_glb(offset_grid(), 1.0)?
+    assert raw.len() % 4 == 0 && raw.byte(0) == 103u8 && raw.byte(4) == 2u8
+    assert raw.byte(16) == 74u8 && raw.byte(19) == 78u8
+    assert raw.byte(raw.len() - 100) == 66u8 && raw.byte(raw.len() - 97) == 0u8
+}
+
+test "linear color channels follow the display transfer function" {
+    assert color_channel(0.0) == 0u8 && color_channel(255.0) == 255u8 && color_channel(128.0) == 55u8
+}
+
+test "avoid exporting a mesh without triangles or with invalid scale" {
+    let bad = try {
+        let _ = build_scene(terrain_block(1, [1.0]), 1.0)?
+        false
+    } catch { Problem { .. } => true }
+    let flat = try {
+        let _ = build_scene(offset_grid(), 0.0)?
+        false
+    } catch { Problem { .. } => true }
+    assert bad && flat
+}
