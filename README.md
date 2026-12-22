@@ -62,6 +62,16 @@ mise run run -- bands examples/notch.asc 20 48 80 > bands.asc
 
 Supply 1 to 256 strictly increasing reference heights. `levels` measures area below, at and above each plane. Fill and cut volumes integrate vertical differences over square cell footprints, regardless of connectivity. Unknown ground has a separate area and contributes no volume. A `bands` raster counts how many thresholds each sample reaches. At height 48 the code is two in this example.
 
+## Fill closed depressions
+
+```sh
+mise run run -- fill examples/kettles.asc
+mise run run -- fill examples/kettles.asc height > filled.asc
+mise run run -- fill examples/kettles.asc depth > depth.asc
+```
+
+Each cell rises just enough to reach an open boundary over one of its eight neighbors. The grid edges and measured cells touching missing data are open. The example has two depressions that spill at heights 4 and 7. Twelve cells rise by a combined volume of 168 cubic units. This represents static storage under the boundary assumptions. It does not estimate rainfall, runoff rates or actual flooding.
+
 ## Render relief
 
 ```sh

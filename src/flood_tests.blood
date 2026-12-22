@@ -1,0 +1,69 @@
+namespace ridgeline
+
+fn kettles() -> Grid fails { Problem } {
+    ascii_grid("nrows 5 ncols 7 xllcorner 0 yllcorner 0 cellsize 2\n9 9 9 9 9 9 9\n9 1 1 7 3 3 9\n4 1 1 7 3 3 8\n9 1 1 7 3 3 9\n9 9 9 9 9 9 9")?
+}
+
+test "priority updates lower a live key without inserting duplicates" {
+    let queue = frontier(8)
+    for i in 0..8 { offer(mut queue, i, 8.0 - i.to_f64()) }
+    offer(mut queue, 1, -3.0)
+    offer(mut queue, 2, -3.0)
+    offer(mut queue, 6, 14.0)
+    assert queue.ids.len() == 8
+    for target in [1, 2, 7, 6, 5, 4, 3, 0] {
+        assert take_first(mut queue) == target
+        for i in 0..queue.ids.len() { assert queue.positions[queue.ids[i]] == i }
+    }
+    assert queue.ids.len() == 0
+    offer(mut queue, 1, 4.0)
+    assert take_first(mut queue) == 1
+}
+
+test "the eight clockwise directions never wrap around a scan line" {
+    let f = terrain_grid("0 1 2 3 4 5 6 7 8")?.frame
+    let ids = [5, 8, 7, 6, 3, 0, 1, 2]
+    for i in 0..8 {
+        assert adjacent(f, 4, i) == ids[i]
+        assert adjacent(f, ids[i], (i + 4) % 8) == 4
+    }
+    assert adjacent(f, 0, 7) == NO_CELL && adjacent(f, 2, 1) == NO_CELL
+    assert adjacent(f, 6, 3) == NO_CELL && adjacent(f, 8, 0) == NO_CELL
+}
+
+test "two connected kettles fill to separate controlling sills" {
+    let grid = kettles()?
+    let filled = flood(grid)
+    assert filled.z[8] == 4.0 && filled.z[11] == 7.0 && filled.z[17] == 7.0
+    assert grid.z[8] == 1.0 && grid.z[11] == 3.0
+    let report = storage(grid, filled)
+    assert report.raised == 12 && report.max_depth == 4.0
+    assert report.volume == (6.0 * 3.0 + 6.0 * 4.0) * 4.0
+    assert flood(filled) == filled
+}
+
+test "a missing or lower diagonal opens an otherwise closed basin" {
+    for outlet in ["-9999", "2"] {
+        let grid = terrain_grid("$outlet 8 8 8 3 8 8 8 8")?
+        let filled = flood(grid)
+        assert grid == filled
+        assert open_cell(grid, 4) == (outlet == "-9999")
+    }
+}
+
+test "depth keeps the mask, never lowers high ground and handles negative elevations" {
+    let grid = terrain_grid("-9 -9 -9 -7 -12 -7 -8 -9 -9")?
+    let filled = flood(grid)
+    assert filled.z[4] == -9.0
+    assert fill_depth(grid, filled)?.z == [0.0, 0.0, 0.0, 0.0, 3.0, 0.0, 0.0, 0.0, 0.0]
+    let masked = terrain_grid("1 2 1 2 -9999 2 1 2 1")?
+    assert fill_depth(masked, flood(masked))?.z[4] == VOID
+}
+
+test "empty and one-axis grids have zero retained volume" {
+    for row in ["-9999 -9999 -9999", "4 0 4"] {
+        let grid = ascii_grid("ncols 3 nrows 1 cellsize 1 xllcorner 0 yllcorner 0 $row")?
+        assert flood(grid) == grid
+        assert storage(grid, flood(grid)).volume == 0.0
+    }
+}
