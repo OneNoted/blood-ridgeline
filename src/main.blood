@@ -73,6 +73,7 @@ const HELP: str = """
     ridgeline sample GRID X Y [linear|nearest]
     ridgeline align SOURCE TEMPLATE nearest|linear|coverage
     ridgeline align SOURCE TEMPLATE area [MIN_FRACTION]
+    ridgeline mosaic first|last|min|max|mean|strict|count GRID GRID ...
     ridgeline change BEFORE AFTER [DEADBAND]
     ridgeline delta BEFORE AFTER [DEADBAND]
     ridgeline change-png BEFORE AFTER LIMIT [DEADBAND]
@@ -147,6 +148,7 @@ fn dispatch(args: Vec<str>) -> str needs { std.sys.Fs } fails { Problem, std.sys
         let image = tiff_layout(read_file(args[1])?)?
         return ascii_text(place_tiff(image, decimal(args[2])?, decimal(args[3])?, decimal(args[4])?)?)
     }
+    if args[0] == "mosaic" && args.len() >= 4 { return ascii_text(mosaic(load_tiles(args, 2)?, args[1])?) }
     if args[0] == "align" && (args.len() == 4 || (args.len() == 5 && args[3] == "area")) {
         let minimum = if args.len() == 5 { decimal(args[4])? } else { 0.0 }
         return ascii_text(resample(read_grid(args[1])?, read_grid(args[2])?.frame, args[3], minimum)?)

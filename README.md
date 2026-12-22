@@ -117,6 +117,15 @@ mise run run -- align examples/resurvey.asc examples/knoll.asc coverage > covera
 
 The template supplies only the output frame. Choose `nearest` for codes or `linear` for a continuous surface at target centers. Use `area` to average heights weighted by the shared area of source and target cells. An optional minimum measured fraction filters partial footprints. With the default of zero, any positive measured overlap qualifies. `coverage` gives the measured fraction from zero to one. All four methods require common planar coordinates.
 
+### Join neighboring tiles
+
+```sh
+mise run run -- mosaic count examples/west.asc examples/east.asc examples/north.asc > overlap.asc
+mise run run -- mosaic mean examples/west.asc examples/east.asc examples/north.asc > merged.asc
+```
+
+Combine two to sixteen grids on the same cell lattice. Missing values never replace measurements. Pick `first`, `last`, `min`, `max` or `mean` for overlapping observations. `strict` rejects any disagreement and `count` records the number of measurements at each address, including zero in gaps. Each output spans the full rectangular union.
+
 ### Measure changes
 
 ```sh
