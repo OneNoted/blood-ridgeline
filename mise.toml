@@ -35,4 +35,5 @@ run = [
     "python3 tests/access.py",
     "python3 tests/sections.py",
     "python3 tests/sight.py",
+    "python3 tests/island.py",
 ]

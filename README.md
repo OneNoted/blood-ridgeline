@@ -15,6 +15,20 @@ mise run test
 mise run run -- --help
 ```
 
+## Survey Gannet Reach
+
+Gannet Reach is a fictional island built from warped landforms and local height variations. All three layers cover the same 4,800 by 3,600 meters. No external map data is used.
+
+```sh
+mise run run -- island info
+mise run run -- island > gannet.asc
+mise run run -- island cover > cover.asc
+mise run run -- island bed 60 > seabed.asc
+mise run run -- route gannet.asc 20 59 123 65 --friction cover.asc > crossing.json
+```
+
+The 30-meter land grid masks the sea. `bed` retains the negative elevations offshore and `cover` assigns travel multipliers for the shore, scrub, wet ground and exposed heights. A cell size between 15 and 120 meters must divide both map dimensions exactly. Cell addresses in the examples refer to the default 30-meter survey.
+
 ## Inspect a grid
 
 ```sh

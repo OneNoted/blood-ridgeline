@@ -1,0 +1,47 @@
+namespace ridgeline
+
+test "island layers share a fixed local survey extent and an explicit water mask" {
+    let bed = island(120, "bed")?
+    let land = island(120, "land")?
+    let cover = island(120, "cover")?
+    assert bed.frame == land.frame && land.frame == cover.frame
+    assert bed.frame.cols == 40 && bed.frame.rows == 30
+    assert bed.frame.west == 10000.0 && east(bed.frame) == 14800.0
+    assert bed.frame.south == 20000.0 && north(bed.frame) == 23600.0
+    for i in 0..bed.z.len() {
+        let water = bed.z[i] <= 0.0
+        assert (land.z[i] == VOID) == water && (cover.z[i] == VOID) == water
+        if !water { assert land.z[i] == bed.z[i] && cover.z[i] >= 1.0 }
+        if i < 40 || i >= 1160 || i % 40 == 0 || i % 40 == 39 { assert water }
+    }
+}
+
+test "cell center elevations agree at every shared station of nested survey resolutions" {
+    let fine = island(40, "bed")?
+    let coarse = island(120, "bed")?
+    for i in 0..coarse.z.len() {
+        let col = i % coarse.frame.cols
+        let row = i / coarse.frame.cols
+        let j = (3 * row + 1) * fine.frame.cols + 3 * col + 1
+        assert center(coarse.frame, i) == center(fine.frame, j)
+        assert coarse.z[i] == fine.z[j]
+    }
+}
+
+test "the survey has open water, two watersides and substantial topographic relief" {
+    let grid = island(120, "land")?
+    let stats = summarize(grid)
+    assert stats.count > 300 && stats.count < 800
+    assert stats.minimum > 0.0 && stats.minimum < 10.0 && stats.maximum > 200.0
+    assert summarize(island(120, "bed")?).minimum < -25.0
+    assert grid == island(120, "land")?
+}
+
+test "only supported whole-cell island layers are generated" {
+    for step in [0, 5, 17, 119, 300, 18446744073709551615] {
+        let bad = try { let _ = island(step, "land")?; false } catch { Problem { .. } => true }
+        assert bad
+    }
+    let bad = try { let _ = island(60, "abyss")?; false } catch { Problem { .. } => true }
+    assert bad
+}
