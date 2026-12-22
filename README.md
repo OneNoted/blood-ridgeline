@@ -126,6 +126,15 @@ mise run run -- mosaic mean examples/west.asc examples/east.asc examples/north.a
 
 Combine two to sixteen grids on the same cell lattice. Missing values never replace measurements. Pick `first`, `last`, `min`, `max` or `mean` for overlapping observations. `strict` rejects any disagreement and `count` records the number of measurements at each address, including zero in gaps. Each output spans the full rectangular union.
 
+### Check vertical seams
+
+```sh
+mise run run -- seams examples/west.asc examples/east.asc examples/north.asc
+mise run run -- mosaic level examples/west.asc examples/east.asc examples/north.asc > leveled.asc
+```
+
+The three examples share fourteen pairs of measurements. Fixing the first tile and adjusting the others reduces the RMS difference from 3.21 to 0.34 height units. See the [tile guide](docs/mosaic.md) for limits and assumptions.
+
 ### Measure changes
 
 ```sh

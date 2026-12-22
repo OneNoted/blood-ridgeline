@@ -88,10 +88,15 @@ fn join_tiles(tiles: Vec<Grid>, layout: TileLayout, method: str, offsets: Vec<f6
 
 pub fn mosaic(tiles: Vec<Grid>, method: str) -> Grid fails { Problem } {
     if method != "count" && method != "first" && method != "last" && method != "min" &&
-        method != "max" && method != "mean" && method != "strict" {
-        fail Problem { why: "use first, last, min, max, mean, count or strict in a mosaic" }
+        method != "max" && method != "mean" && method != "strict" && method != "level" {
+        fail Problem { why: "use first, last, min, max, mean, count, level or strict in a mosaic" }
     }
     let layout = tile_layout(tiles)?
+    if method == "level" {
+        let fit = fit_tiles(tiles, layout)?
+        if fit.groups != 1 { fail Problem { why: "leveling needs connected overlaps, inspect seams first" } }
+        return join_tiles(tiles, layout, "mean", fit.offsets)?
+    }
     let offsets: Vec<f64> = []
     offsets.resize(tiles.len(), 0.0)
     join_tiles(tiles, layout, method, offsets)?

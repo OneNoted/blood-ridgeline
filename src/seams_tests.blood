@@ -1,0 +1,58 @@
+namespace ridgeline
+
+fn seam_series() -> Vec<Grid> {
+    let a = shifted_grid(0.0, 0.0, [0.0, 1.0, 2.0, 4.0])
+    let b = shifted_grid(2.0, 0.0, [5.0, 6.0, 8.0, 9.0])
+    let c = shifted_grid(4.0, 0.0, [1.0, 2.0, 4.0, 5.0])
+    [a, b, c]
+}
+
+test "a chain can tie the final tile to the first through a neighbor" {
+    let tiles = seam_series()
+    let fit = fit_tiles(tiles, tile_layout(tiles)?)?
+    assert fit.samples == 4 && fit.edges.len() == 2 && fit.groups == 1
+    assert near(fit.offsets[0], 0.0) && near(fit.offsets[1], -4.0) && near(fit.offsets[2], 1.0)
+    assert near(fit.residual, 0.0) && near(fit.raw, 4.527692569)
+    let terrain = mosaic(tiles, "level")?
+    assert near(terrain.z[3], 3.0) && near(terrain.z[7], 6.0)
+}
+
+test "the first tile establishes the reference height" {
+    let tiles = seam_series()
+    let terrain = mosaic([tiles[2], tiles[1], tiles[0]], "level")?
+    assert near(terrain.z[0], -1.0) && near(terrain.z[3], 2.0)
+}
+
+test "variable differences leave a nonzero residual" {
+    let a = shifted_grid(0.0, 0.0, [0.0, 1.0, 0.0, VOID])
+    let b = shifted_grid(0.0, 0.0, [3.0, 6.0, VOID, 6.0])
+    let fit = fit_tiles([a, b], tile_layout([a, b])?)?
+    assert fit.samples == 2 && near(fit.offsets[1], -4.0)
+    assert near(fit.residual, 1.0) && near(fit.raw, 4.123105626)
+}
+
+test "area overlap alone cannot connect two tiles across missing ground" {
+    let a = shifted_grid(0.0, 0.0, [0.0, VOID, 0.0, VOID])
+    let b = shifted_grid(0.0, 0.0, [VOID, 6.0, VOID, 6.0])
+    let fit = fit_tiles([a, b], tile_layout([a, b])?)?
+    assert fit.groups == 2 && fit.samples == 0 && fit.residual == VOID
+    assert seams_json(fit).contains("\"rawRms\":null")
+    let failed = try { let _ = mosaic([a, b], "level")?; false } catch { Problem { .. } => true }
+    assert failed
+}
+
+test "every component is fixed at its own first measurement" {
+    let tiles = seam_series()
+    let isolated = shifted_grid(10.0, -10.0, [1.0, 2.0, 3.0, 4.0])
+    let data = [isolated, tiles[2], tiles[0], tiles[1]]
+    let fit = fit_tiles(data, tile_layout(data)?)?
+    assert fit.groups == 2 && fit.anchor[2] == 1 && fit.anchor[0] == 0
+    assert near(fit.offsets[2], -1.0) && near(fit.offsets[3], -5.0)
+}
+
+test "corrected outliers outside the supported elevation range fail" {
+    let a = shifted_grid(0.0, 0.0, [0.0, 1000000.0, 0.0, VOID])
+    let b = shifted_grid(2.0, 0.0, [0.0, 45.0, VOID, VOID])
+    let failed = try { let _ = mosaic([a, b], "level")?; false } catch { Problem { .. } => true }
+    assert failed
+}

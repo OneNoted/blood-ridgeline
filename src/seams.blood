@@ -1,0 +1,156 @@
+namespace ridgeline
+
+pub struct Seam {
+    first: u64
+    second: u64
+    samples: u64 = 0
+    mean: f64 = 0.0
+    scatter: f64 = 0.0
+}
+
+pub struct TileFit {
+    groups: u64
+    anchor: Vec<u64> = []
+    offsets: Vec<f64> = []
+    edges: Vec<Seam> = []
+    samples: u64 = 0
+    raw: f64 = VOID
+    residual: f64 = VOID
+}
+
+fn compare_tiles(a: Grid, b: Grid, layout: TileLayout, i: u64, j: u64) -> Seam {
+    let edge = Seam { first: i, second: j }
+    let left = layout.left[i].max(layout.left[j])
+    let top = layout.top[i].max(layout.top[j])
+    let right = (layout.left[i] + a.frame.cols).min(layout.left[j] + b.frame.cols)
+    let bottom = (layout.top[i] + a.frame.rows).min(layout.top[j] + b.frame.rows)
+    if left >= right || top >= bottom { return edge }
+    for y in top..bottom {
+        let start_a = (y - layout.top[i]) * a.frame.cols + left - layout.left[i]
+        let start_b = (y - layout.top[j]) * b.frame.cols + left - layout.left[j]
+        for x in 0..(right - left) {
+            let za = a.z[start_a + x]
+            let zb = b.z[start_b + x]
+            if za == VOID || zb == VOID { continue }
+            let diff = zb - za
+            let delta = diff - edge.mean
+            edge.samples += 1
+            edge.mean += delta / edge.samples.to_f64()
+            edge.scatter += delta * (diff - edge.mean)
+        }
+    }
+    edge
+}
+
+fn join_components(mut fit: TileFit, edge: Seam) {
+    fit.edges.push(edge)
+    fit.samples += edge.samples
+    let a = fit.anchor[edge.first]
+    let b = fit.anchor[edge.second]
+    if a == b { return }
+    for i in 0..fit.anchor.len() {
+        if fit.anchor[i] == a.max(b) { fit.anchor[i] = a.min(b) }
+    }
+    fit.groups -= 1
+}
+
+fn solve_positive(mut matrix: Vec<f64>, mut vector: Vec<f64>) fails { Problem } {
+    let n = vector.len()
+    for i in 0..n {
+        for j in 0..(i + 1) {
+            let element = matrix[i * n + j]
+            for k in 0..j { element -= matrix[i * n + k] * matrix[j * n + k] }
+            if i == j {
+                if element <= 0.0 || !element.is_finite() { fail Problem { why: "singular tile network" } }
+                matrix[i * n + i] = element.sqrt()
+            } else {
+                matrix[i * n + j] = element / matrix[j * n + j]
+                vector[i] -= matrix[i * n + j] * vector[j]
+            }
+        }
+        vector[i] /= matrix[i * n + i]
+    }
+    for step in 0..n {
+        let i = n - step - 1
+        for j in (i + 1)..n { vector[i] -= matrix[j * n + i] * vector[j] }
+        vector[i] /= matrix[i * n + i]
+    }
+}
+
+fn network_offsets(anchor: Vec<u64>, edges: Vec<Seam>) -> Vec<f64> fails { Problem } {
+    let n = anchor.len()
+    let matrix: Vec<f64> = []
+    let rhs: Vec<f64> = []
+    matrix.resize(n * n, 0.0)
+    rhs.resize(n, 0.0)
+    for i in 0..n {
+        if anchor[i] == i { matrix[i * n + i] = 1.0 }
+    }
+    for edge in edges {
+        let a = edge.first
+        let b = edge.second
+        let weight = edge.samples.to_f64()
+        if anchor[a] != a {
+            matrix[a * n + a] += weight
+            rhs[a] += weight * edge.mean
+        }
+        if anchor[b] != b {
+            matrix[b * n + b] += weight
+            rhs[b] -= weight * edge.mean
+        }
+        if anchor[a] != a && anchor[b] != b {
+            matrix[b * n + a] -= weight
+        }
+    }
+    solve_positive(mut matrix, mut rhs)?
+    rhs
+}
+
+fn seam_error(edge: Seam, delta: f64) -> f64 {
+    let bias = edge.mean + delta
+    edge.scatter.max(0.0) + edge.samples.to_f64() * bias * bias
+}
+
+pub fn fit_tiles(tiles: Vec<Grid>, layout: TileLayout) -> TileFit fails { Problem } {
+    let fit = TileFit { groups: tiles.len() }
+    for i in 0..tiles.len() { fit.anchor.push(i) }
+    for i in 0..tiles.len() {
+        for j in (i + 1)..tiles.len() {
+            let edge = compare_tiles(tiles[i], tiles[j], layout, i, j)
+            if edge.samples > 0 { join_components(mut fit, edge) }
+        }
+    }
+    fit.offsets = network_offsets(fit.anchor, fit.edges)?
+    if fit.samples > 0 {
+        let raw = Compensated {}
+        let corrected = Compensated {}
+        for edge in fit.edges {
+            accumulate(mut raw, seam_error(edge, 0.0))
+            let delta = fit.offsets[edge.second] - fit.offsets[edge.first]
+            accumulate(mut corrected, seam_error(edge, delta))
+        }
+        fit.raw = (raw.sum / fit.samples.to_f64()).sqrt()
+        fit.residual = (corrected.sum / fit.samples.to_f64()).sqrt()
+    }
+    fit
+}
+
+fn seams_json(fit: TileFit) -> str {
+    let text = "{\"groups\":${fit.groups},\"pairs\":${fit.samples},\"rawRms\":${z_value(fit.raw)}"
+    text.push(",\"residualRms\":${z_value(fit.residual)},\"tiles\":[")
+    for i in 0..fit.anchor.len() {
+        if i > 0 { text.push(",") }
+        text.push("{\"id\":$i,\"anchor\":${fit.anchor[i]},\"add\":${fit.offsets[i]}}")
+    }
+    text.push("],\"seams\":[")
+    for i in 0..fit.edges.len() {
+        let edge = fit.edges[i]
+        let delta = fit.offsets[edge.second] - fit.offsets[edge.first]
+        let rms = (seam_error(edge, delta) / edge.samples.to_f64()).sqrt()
+        if i > 0 { text.push(",") }
+        text.push("{\"first\":${edge.first},\"second\":${edge.second},\"pairs\":${edge.samples}")
+        text.push(",\"mean\":${edge.mean},\"correctedMean\":${edge.mean + delta},\"residualRms\":$rms}")
+    }
+    text.push("]}")
+    text
+}
