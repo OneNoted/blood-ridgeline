@@ -1,5 +1,6 @@
 # Releases
 
+- [0.11.0](releases/v0.11.0.md) · Label connected patches and trace cell-exact boundaries around elevation bands and catchments.
 - [0.10.0](releases/v0.10.0.md) · Read HGT windows and project geographic height grids onto a local metric plane.
 - [0.9.0](releases/v0.9.0.md) · Explore a terrain survey in one offline HTML file, from a route profile to its watershed.
 - [0.8.0](releases/v0.8.0.md) · Print terrain sheets and survey Gannet Reach from its seabed to Needle Fell.

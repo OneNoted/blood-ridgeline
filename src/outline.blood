@@ -1,0 +1,158 @@
+namespace ridgeline
+
+struct Wall {
+    cell: u64
+    heading: u64
+}
+
+struct Ring {
+    vertices: Vec<u64> = []
+    area: f64 = 0.0
+}
+
+struct Footprint {
+    rim: Ring = Ring {}
+    holes: Vec<Ring> = []
+    sides: u64 = 0
+}
+
+fn start_vertex(f: Frame, wall: Wall) -> u64 {
+    let north_west = wall.cell + wall.cell / f.cols
+    match wall.heading {
+        0 => north_west + f.cols + 1,
+        1 => north_west,
+        2 => north_west + 1,
+        _ => north_west + f.cols + 2,
+    }
+}
+
+fn next_wall(f: Frame, labels: Patches, wall: Wall, part: u64) -> Wall {
+    let heading = wall.heading
+    let across = adjacent(f, wall.cell, 2 * heading + 1)
+    if across != NO_CELL && labels.owner[across] == part {
+        return Wall { cell: across, heading: (heading + 1) % 4 }
+    }
+    let ahead = adjacent(f, wall.cell, 2 * heading)
+    if ahead != NO_CELL && labels.owner[ahead] == part { return Wall { cell: ahead, heading } }
+    Wall { cell: wall.cell, heading: (heading + 3) % 4 }
+}
+
+fn follow_ring(f: Frame, labels: Patches, first: Wall, part: u64, mut seen: Vec<u64>, mut shape: Footprint)
+    -> Ring fails { Problem } {
+    let wall = first
+    let ring = Ring {}
+    for step in 0..labels.sides[part] {
+        let bit = 1 << wall.heading
+        if seen[wall.cell] & bit != 0 { fail Problem { why: "boundary retraced an edge" } }
+        seen[wall.cell] = seen[wall.cell] | bit
+        shape.sides += 1
+        let col = wall.cell % f.cols
+        if wall.heading == 1 { ring.area -= col.to_f64() }
+        if wall.heading == 3 { ring.area += (col + 1).to_f64() }
+        let next = next_wall(f, labels, wall, part)
+        if next.heading != wall.heading { ring.vertices.push(start_vertex(f, next)) }
+        if next == first { return ring }
+        wall = next
+    }
+    fail Problem { why: "open polygon boundary" }
+}
+
+fn patch_boundary(f: Frame, labels: Patches, part: u64, mut seen: Vec<u64>) -> Footprint fails { Problem } {
+    let shape = Footprint {}
+    let area = 0.0
+    for j in labels.first[part]..labels.first[part + 1] {
+        let cell = labels.members[j]
+        for heading in 0..4 {
+            if seen[cell] & (1 << heading) != 0 { continue }
+            let outside = adjacent(f, cell, (2 * heading + 2) % 8)
+            if outside != NO_CELL && labels.owner[outside] == part { continue }
+            let wall = Wall { cell, heading }
+            let ring = follow_ring(f, labels, wall, part, mut seen, mut shape)?
+            area += ring.area
+            if ring.area > 0.0 {
+                if shape.rim.vertices.len() > 0 { fail Problem { why: "multiple rims for one patch" } }
+                shape.rim = ring
+            } else { shape.holes.push(ring) }
+        }
+    }
+    let count = labels.first[part + 1] - labels.first[part]
+    if area != count.to_f64() || shape.sides != labels.sides[part] {
+        fail Problem { why: "polygon failed cell conservation" }
+    }
+    shape
+}
+
+fn patch_centroid(f: Frame, labels: Patches, part: u64) -> Point {
+    let eastward: u64 = 0
+    let downward: u64 = 0
+    let count = (labels.first[part + 1] - labels.first[part]).to_f64()
+    for j in labels.first[part]..labels.first[part + 1] {
+        eastward += labels.members[j] % f.cols
+        downward += labels.members[j] / f.cols
+    }
+    Point {
+        x: f.west + (eastward.to_f64() / count + 0.5) * f.cell,
+        y: north(f) - (downward.to_f64() / count + 0.5) * f.cell,
+    }
+}
+
+fn patch_properties(grid: Grid, labels: Patches, part: u64, shape: Footprint, target: u64) -> str {
+    let f = grid.frame
+    let id = labels.members[labels.first[part]] + 1
+    let stats = patch_stats(grid, labels, part)
+    let centroid = patch_centroid(f, labels, part)
+    let area = if f.crs.model == 2 { "null" } else { "${stats.count.to_f64() * f.cell * f.cell}" }
+    let perimeter = if f.crs.model == 2 { "null" } else { "${shape.sides.to_f64() * f.cell}" }
+    let text = "{\"patch\":$id,\"cells\":${stats.count},\"holes\":${shape.holes.len()},\"area\":$area"
+    text.push(",\"perimeter\":$perimeter,\"centroid\":[${centroid.x},${centroid.y}]")
+    text.push(",\"min\":${stats.minimum},\"max\":${stats.maximum},\"mean\":${stats.mean}")
+    if target != NO_CELL { text.push(",\"target\":${target + 1}") }
+    text.push("}")
+    text
+}
+
+fn write_ring(mut output: Features, f: Frame, ring: Ring) fails { Problem } {
+    let stride = f.cols + 1
+    output.text.push("[")
+    for j in 0..(ring.vertices.len() + 1) {
+        let corner = ring.vertices[j % ring.vertices.len()]
+        let x = f.west + (corner % stride).to_f64() * f.cell
+        let y = f.south + (f.rows - corner / stride).to_f64() * f.cell
+        if output.text.len + 80 > BYTE_LIMIT { fail Problem { why: "polygon output exceeds 16 MiB" } }
+        if j != 0 { output.text.push(",") }
+        output.text.push("[")
+        output.text.push_f64_shortest(x)
+        output.text.push(",")
+        output.text.push_f64_shortest(y)
+        output.text.push("]")
+    }
+    output.text.push("]")
+}
+
+fn outline_json(grid: Grid, mask: Vec<bool>, target: u64) -> str fails { Problem } {
+    let f = grid.frame
+    let labels = components(f, mask)
+    if labels.sides.len() > 16384 { fail Problem { why: "more than 16384 polygons, use a smaller selection" } }
+    let seen: Vec<u64> = []
+    seen.resize(grid.z.len(), 0)
+    let output = collection(f)
+    for part in 0..labels.sides.len() {
+        let shape = patch_boundary(f, labels, part, mut seen)?
+        let props = patch_properties(grid, labels, part, shape, target)
+        feature_start(mut output, props, "Polygon")
+        output.text.push("[")
+        write_ring(mut output, f, shape.rim)?
+        for hole in shape.holes {
+            output.text.push(",")
+            write_ring(mut output, f, hole)?
+        }
+        output.text.push("]}}")
+    }
+    finish_collection(mut output)
+}
+
+fn catchment_json(grid: Grid, flow: Drainage, target: u64) -> str fails { Problem } {
+    let selected = watershed(flow, target)?
+    let mask = select_band(selected, Range { low: 1.0, high: 2.0 })?
+    outline_json(grid, mask, target)?
+}

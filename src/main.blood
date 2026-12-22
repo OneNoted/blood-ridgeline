@@ -25,6 +25,8 @@ const HELP: str = """
     ridgeline bands GRID HEIGHT ...
     ridgeline patches GRID [LOW HIGH]
     ridgeline sieve GRID MIN_CELLS [LOW HIGH]
+    ridgeline outline GRID [LOW HIGH]
+    ridgeline catchment GRID COLUMN ROW
     ridgeline fill GRID [report|height|depth]
     ridgeline drain GRID
     ridgeline flow GRID direction|accumulation|basin|order
@@ -128,6 +130,10 @@ fn dispatch(args: Vec<str>) -> str needs { std.sys.Fs } fails { Problem, std.sys
         (args[0] == "corridor" && args.len() >= 7) {
         return access_command(read_grid(args[1])?, args)?
     }
+    if args[0] == "outline" && args.len() >= 2 {
+        let grid = read_grid(args[1])?
+        return outline_json(grid, select_band(grid, patch_range(args, 2)?)?, NO_CELL)?
+    }
     if (args[0] == "patches" && args.len() >= 2) || (args[0] == "sieve" && args.len() >= 3) {
         return patch_command(read_grid(args[1])?, args)?
     }
@@ -151,11 +157,12 @@ fn dispatch(args: Vec<str>) -> str needs { std.sys.Fs } fails { Problem, std.sys
     if args[0] == "streams" && args.len() == 3 {
         return streams_json(drainage(read_grid(args[1])?)?, unsigned(args[2])?)?
     }
-    if (args[0] == "watershed" || args[0] == "trace") && args.len() == 4 {
+    if (args[0] == "watershed" || args[0] == "trace" || args[0] == "catchment") && args.len() == 4 {
         let grid = read_grid(args[1])?
         let target = cell_index(grid.frame, unsigned(args[2])?, unsigned(args[3])?)?
         let flow = drainage(grid)?
         if args[0] == "trace" { return trace_json(flow, target)? }
+        if args[0] == "catchment" { return catchment_json(grid, flow, target)? }
         return ascii_text(watershed(flow, target)?)
     }
     if args[0] == "fill" && (args.len() == 2 || args.len() == 3) {

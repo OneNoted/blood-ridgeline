@@ -109,6 +109,17 @@ mise run run -- sieve examples/knoll.asc 2 6 10 > tall.asc
 
 Both commands select the lower elevation bound and exclude the upper bound. Omit the pair to use all measured cells. Only neighbors sharing a side connect. Each patch label is one plus the row-major index of its first cell. Labels are zero outside the selection and missing in gaps. `sieve` retains original heights of selected patches meeting the minimum size and masks everything else. The example keeps the two adjacent high cells and drops two isolated peaks.
 
+### Export patch boundaries
+
+```sh
+mise run run -- outline examples/lagoon.asc 1 10 > lagoon.json
+mise run run -- catchment examples/kettles.asc 5 1 > drainage-area.json
+```
+
+`outline` traces cell edges for the same selection as `patches`. `catchment` traces every contributing cell of a specified pour point. Since D8 flow includes diagonal links a catchment can occupy more than one polygon. Each feature carries the same one-based `target` index in that case.
+
+Each Polygon uses a closed counterclockwise outer ring followed by clockwise holes. Vertices are horizontal map coordinates. Properties include patch ID, cell and hole counts, the centroid of the selected cell centers, minimum, maximum and mean heights. Area and perimeter include the effect of holes and are null on angular grids. The centroid can fall in a hole. Export up to 16,384 polygons and 16 MiB at a time.
+
 ## Fill closed depressions
 
 ```sh

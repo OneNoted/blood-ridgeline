@@ -47,4 +47,5 @@ run = [
     "python3 tests/hgt.py",
     "python3 tests/projection.py",
     "python3 tests/patches.py",
+    "python3 tests/outline.py",
 ]
