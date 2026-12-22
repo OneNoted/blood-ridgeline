@@ -1,0 +1,87 @@
+namespace ridgeline
+
+struct Section {
+    col: f64
+    row: f64
+    dx: f64
+    dy: f64
+    length: f64
+}
+
+struct Sweep {
+    nx: u64
+    ny: u64
+    ix: u64 = 1
+    iy: u64 = 1
+    time: f64 = 0.0
+    z: f64
+}
+
+struct Span {
+    start: f64
+    end: f64
+    left: f64
+    middle: f64
+    right: f64
+}
+
+fn section(frame: Frame, a: u64, b: u64) -> Section {
+    let col = (a % frame.cols).to_f64()
+    let row = (a / frame.cols).to_f64()
+    let dx = (b % frame.cols).to_f64() - col
+    let dy = (b / frame.cols).to_f64() - row
+    Section { col, row, dx, dy, length: frame.cell * dx.hypot(dy) }
+}
+
+fn section_point(frame: Frame, line: Section, t: f64) -> Point {
+    let col = line.col + t * line.dx
+    let row = line.row + t * line.dy
+    let x = frame.west + (col + 0.5) * frame.cell
+    let y = frame.south + (frame.rows.to_f64() - row - 0.5) * frame.cell
+    Point { x, y }
+}
+
+fn section_height(grid: Grid, line: Section, t: f64) -> f64 {
+    let col = near_integer(line.col + t * line.dx, 1e-10)
+    let row = near_integer(line.row + t * line.dy, 1e-10)
+    bilinear(grid, col, row)
+}
+
+fn begin_section(line: Section, initial: f64) -> Sweep {
+    Sweep { nx: line.dx.abs().to_u64(), ny: line.dy.abs().to_u64(), z: initial }
+}
+
+fn advance(mut sweep: Sweep) -> f64 {
+    let x = sweep.ix * sweep.ny
+    let y = sweep.iy * sweep.nx
+    let t = if x <= y { sweep.ix.to_f64() / sweep.nx.to_f64() } else { sweep.iy.to_f64() / sweep.ny.to_f64() }
+    if x <= y { sweep.ix += 1 }
+    if y <= x { sweep.iy += 1 }
+    t
+}
+
+fn next_span(grid: Grid, line: Section, mut sweep: Sweep) -> Span {
+    let start = sweep.time
+    let left = sweep.z
+    let end = advance(mut sweep)
+    let middle = section_height(grid, line, (start + end) * 0.5)
+    let right = section_height(grid, line, end)
+    sweep.time = end
+    sweep.z = right
+    Span { start, end, left, middle, right }
+}
+
+fn known(span: Span) -> bool {
+    span.left != VOID && span.middle != VOID && span.right != VOID
+}
+
+fn turning_time(left: f64, middle: f64, right: f64) -> f64 {
+    let quadratic = 2.0 * ((left - middle) + (right - middle))
+    if quadratic == 0.0 { return -1.0 }
+    (quadratic - (right - left)) / (2.0 * quadratic)
+}
+
+fn span_height(left: f64, middle: f64, right: f64, u: f64) -> f64 {
+    let quadratic = 2.0 * ((left - middle) + (right - middle))
+    left + u * ((right - left) + (u - 1.0) * quadratic)
+}

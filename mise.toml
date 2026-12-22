@@ -33,4 +33,5 @@ run = [
     "python3 tests/contours.py",
     "python3 tests/route.py",
     "python3 tests/access.py",
+    "python3 tests/sections.py",
 ]

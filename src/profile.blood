@@ -1,0 +1,75 @@
+namespace ridgeline
+
+pub struct Station {
+    distance: f64
+    x: f64
+    y: f64
+    z: f64
+}
+
+pub struct Profile {
+    length: f64
+    unknown: f64 = 0.0
+    ascent: f64 = 0.0
+    descent: f64 = 0.0
+    samples: Vec<Station> = []
+}
+
+fn station(mut path: Profile, frame: Frame, line: Section, t: f64, height: f64) {
+    let point = section_point(frame, line, t)
+    let distance = t * line.length
+    if path.samples.len() > 0 {
+        let prior = path.samples[path.samples.len() - 1]
+        if distance <= prior.distance { return }
+        if height == VOID || prior.z == VOID { path.unknown += distance - prior.distance }
+        else if height > prior.z { path.ascent += height - prior.z }
+        else { path.descent += prior.z - height }
+    }
+    path.samples.push(Station { distance, x: point.x, y: point.y, z: height })
+}
+
+fn add_turn(mut path: Profile, f: Frame, line: Section, span: Span, u: f64) {
+    let time = span.start + (span.end - span.start) * u
+    let z = span_height(span.left, span.middle, span.right, u)
+    station(mut path, f, line, time, z)
+}
+
+pub fn profile(grid: Grid, start: u64, end: u64) -> Profile fails { Problem } {
+    let f = grid.frame
+    require_planar(f)?
+    if start >= grid.z.len() || end >= grid.z.len() { fail Problem { why: "profile endpoint outside grid" } }
+    let line = section(f, start, end)
+    let path = Profile { length: line.length }
+    station(mut path, f, line, 0.0, grid.z[start])
+    if start == end { return path }
+    let sweep = begin_section(line, grid.z[start])
+    while sweep.time < 1.0 {
+        let span = next_span(grid, line, mut sweep)
+        let turn = if known(span) { turning_time(span.left, span.middle, span.right) } else { -1.0 }
+        let u = near_integer(2.0 * turn, 1e-10) * 0.5
+        if u > 0.0 && u < 0.5 { add_turn(mut path, f, line, span, u) }
+        station(mut path, f, line, (span.start + span.end) * 0.5, span.middle)
+        if u > 0.5 && u < 1.0 { add_turn(mut path, f, line, span, u) }
+        station(mut path, f, line, span.end, span.right)
+    }
+    path
+}
+
+fn profile_json(path: Profile) -> str {
+    let text = "{\"length\":${path.length},\"unknown\":${path.unknown},\"ascent\":${path.ascent},\"descent\":${path.descent},\"samples\":["
+    for i in 0..path.samples.len() {
+        let sample = path.samples[i]
+        if i > 0 { text.push(",") }
+        text.push("{\"d\":")
+        text.push_f64_shortest(sample.distance)
+        text.push(",\"x\":")
+        text.push_f64_shortest(sample.x)
+        text.push(",\"y\":")
+        text.push_f64_shortest(sample.y)
+        text.push(",\"z\":")
+        if sample.z == VOID { text.push("null") } else { text.push_f64_shortest(sample.z) }
+        text.push("}")
+    }
+    text.push("]}")
+    text
+}

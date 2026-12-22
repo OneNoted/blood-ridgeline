@@ -93,6 +93,15 @@ mise run run -- streams examples/kettles.asc 10 > streams.json
 
 `trace` follows any measured cell to its outlet. Starting at the outlet returns a Point. `streams` includes links with at least the requested contributors at their upstream end. It splits LineStrings at junctions and changes of Strahler order. [Drainage conventions](docs/drainage.md) covers tie breaking and feature properties.
 
+## Inspect a cross section
+
+```sh
+mise run run -- profile examples/knoll.asc 2 2 4 4
+mise run run -- profile examples/spur.asc 3 6 6 6
+```
+
+Each profile joins two cell centers in a straight line. The JSON reports horizontal distances, map positions and interpolated heights at patch boundaries, midpoints and interior crests or troughs. On a bilinear surface each patch can introduce a quadratic height variation along this line. Patches with missing data leave a gap. Ascent and descent exclude those gaps and `unknown` gives their total length.
+
 ## Compare routes
 
 ```sh
