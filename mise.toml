@@ -28,4 +28,5 @@ run = [
     "python3 tests/levels.py",
     "python3 tests/flood.py",
     "python3 tests/drainage.py",
+    "python3 tests/streams.py",
 ]

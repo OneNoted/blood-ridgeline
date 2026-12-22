@@ -84,6 +84,15 @@ Flow follows the steepest drop on the filled surface, with orthogonal and diagon
 
 Other `flow` layers include `direction` (1 east, 2 southeast, 4 south and successive powers of two clockwise, with 0 for an outlet), `basin` (one plus the outlet’s row-major index) and `order` (Strahler order for the full graph). Missing cells stay missing.
 
+### Export channel lines
+
+```sh
+mise run run -- trace examples/kettles.asc 5 1 > path.json
+mise run run -- streams examples/kettles.asc 10 > streams.json
+```
+
+`trace` follows any measured cell to its outlet. Starting at the outlet returns a Point. `streams` includes links with at least the requested contributors at their upstream end. It splits LineStrings at junctions and changes of Strahler order. [Drainage conventions](docs/drainage.md) covers tie breaking and feature properties.
+
 ## Render relief
 
 ```sh

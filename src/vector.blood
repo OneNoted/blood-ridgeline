@@ -1,0 +1,33 @@
+namespace ridgeline
+
+struct Features {
+    text: str
+    count: u64 = 0
+}
+
+fn collection(frame: Frame) -> Features {
+    let source = reference_json(frame.crs)
+    Features { text: "{\"type\":\"FeatureCollection\",\"gridReference\":$source,\"features\":[" }
+}
+
+fn feature_start(mut output: Features, properties: str, kind: str) {
+    if output.count != 0 { output.text.push(",") }
+    output.count += 1
+    output.text.push("{\"type\":\"Feature\",\"properties\":$properties,\"geometry\":{\"type\":\"$kind\",\"coordinates\":")
+}
+
+fn write_position(mut output: Features, point: Point, z: f64) fails { Problem } {
+    if output.text.len + 96 > BYTE_LIMIT { fail Problem { why: "vector output exceeds 16 MiB, use a smaller selection" } }
+    output.text.push("[")
+    output.text.push_f64_shortest(point.x)
+    output.text.push(",")
+    output.text.push_f64_shortest(point.y)
+    output.text.push(",")
+    output.text.push_f64_shortest(z)
+    output.text.push("]")
+}
+
+fn finish_collection(mut output: Features) -> str {
+    output.text.push("]}")
+    output.text
+}

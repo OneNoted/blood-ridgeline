@@ -1,0 +1,86 @@
+namespace ridgeline
+
+pub struct Reach {
+    cells: Vec<u64> = []
+    length: f64 = 0.0
+    drop: f64 = 0.0
+}
+
+fn junctions(flow: Drainage, minimum: u64) -> Vec<bool> fails { Problem } {
+    if minimum == 0 { fail Problem { why: "expected a positive contributing cell threshold" } }
+    let inputs: Vec<u64> = []
+    let stops: Vec<bool> = []
+    let size = flow.receiver.len()
+    inputs.resize(size, 0)
+    stops.resize(size, false)
+    for i in 0..size {
+        if flow.count[i] < minimum { continue }
+        let receiver = flow.receiver[i]
+        if receiver == i { stops[i] = true; continue }
+        inputs[receiver] += 1
+        if flow.strahler[i] != flow.strahler[receiver] { stops[receiver] = true }
+    }
+    for i in 0..size {
+        if flow.count[i] >= minimum && inputs[i] != 1 { stops[i] = true }
+    }
+    stops
+}
+
+fn downstream(flow: Drainage, start: u64, stops: Vec<bool>) -> Reach fails { Problem } {
+    if start >= flow.receiver.len() || flow.receiver[start] == NO_CELL {
+        fail Problem { why: "trace requires a measured start cell" }
+    }
+    let reach = Reach {}
+    let current = start
+    let distance = Compensated {}
+    reach.cells.push(current)
+    for i in 0..flow.topology.len() {
+        let next = flow.receiver[current]
+        if next == current { break }
+        accumulate(mut distance, link_length(flow.direction[current]))
+        current = next
+        reach.cells.push(current)
+        if stops.len() > 0 && stops[current] { break }
+    }
+    reach.length = distance.sum * flow.filled.frame.cell
+    reach.drop = flow.filled.z[start] - flow.filled.z[current]
+    reach
+}
+
+fn write_reach(mut output: Features, flow: Drainage, reach: Reach) fails { Problem } {
+    let f = flow.filled.frame
+    let start = reach.cells[0]
+    let end = reach.cells[reach.cells.len() - 1]
+    let area = flow.count[end].to_f64() * f.cell * f.cell
+    let props = "{\"from\":${start + 1},\"to\":${end + 1},\"order\":${flow.strahler[start]}"
+    props.push(",\"firstCount\":${flow.count[start]},\"lastCount\":${flow.count[end]},\"area\":$area")
+    props.push(",\"length\":${reach.length},\"drop\":${reach.drop}}")
+    let point = start == end
+    feature_start(mut output, props, if point { "Point" } else { "LineString" })
+    if !point { output.text.push("[") }
+    for i in 0..reach.cells.len() {
+        if i > 0 { output.text.push(",") }
+        let id = reach.cells[i]
+        write_position(mut output, center(f, id), flow.filled.z[id])?
+    }
+    if !point { output.text.push("]") }
+    output.text.push("}}")
+}
+
+pub fn streams_json(flow: Drainage, minimum: u64) -> str fails { Problem } {
+    let stops = junctions(flow, minimum)?
+    let output = collection(flow.filled.frame)
+    for i in 0..stops.len() {
+        if stops[i] && flow.receiver[i] != i {
+            let reach = downstream(flow, i, stops)?
+            write_reach(mut output, flow, reach)?
+        }
+    }
+    finish_collection(mut output)
+}
+
+pub fn trace_json(flow: Drainage, start: u64) -> str fails { Problem } {
+    let output = collection(flow.filled.frame)
+    write_reach(mut output, flow, downstream(flow, start, [])?)?
+    finish_collection(mut output)
+}

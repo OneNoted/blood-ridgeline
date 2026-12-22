@@ -1,0 +1,52 @@
+namespace ridgeline
+
+test "a full trace descends to an outlet and retains its filled profile" {
+    let flow = drainage(kettles()?)?
+    let trace = downstream(flow, 12, [])?
+    assert trace.cells[0] == 12 && trace.cells[trace.cells.len() - 1] == 14
+    assert trace.length > 10.0 && trace.drop == 3.0
+    assert trace_json(flow, 12)?.contains("\"LineString\"")
+    assert trace_json(flow, 14)?.contains("\"Point\"")
+}
+
+test "all active flow edges are partitioned into reaches with constant order" {
+    let flow = drainage(kettles()?)?
+    for minimum in [1, 2, 4, 8, 36] {
+        let stops = junctions(flow, minimum)?
+        let used: Vec<u64> = []
+        used.resize(flow.receiver.len(), 0)
+        for id in 0..stops.len() {
+            if !stops[id] || flow.receiver[id] == id { continue }
+            let part = downstream(flow, id, stops)?
+            assert part.cells.len() > 1 && part.length > 0.0 && part.drop >= 0.0
+            let last = part.cells[part.cells.len() - 1]
+            assert stops[last]
+            for i in 0..(part.cells.len() - 1) {
+                let from = part.cells[i]
+                assert flow.receiver[from] == part.cells[i + 1]
+                assert flow.strahler[from] == flow.strahler[id]
+                used[from] += 1
+            }
+        }
+        for i in 0..used.len() {
+            let expected = if flow.count[i] >= minimum && flow.receiver[i] != i { 1 } else { 0 }
+            assert used[i] == expected
+        }
+    }
+}
+
+test "the threshold is inclusive and an outlet alone contributes no false segment" {
+    let grid = ascii_grid("nrows 1 ncols 4 xllcorner 10 yllcorner 80 cellsize 2 4 3 2 1")?
+    let flow = drainage(grid)?
+    let lines = streams_json(flow, 2)?
+    assert lines.contains("\"from\":2") && lines.contains("\"to\":4")
+    assert lines.contains("\"length\":4") && lines.contains("\"drop\":2")
+    assert streams_json(flow, 4)?.contains("\"features\":[]")
+}
+
+test "trace origins must be measured and thresholds must be positive" {
+    let flow = drainage(terrain_grid("1 2 3 4 -9999 6 7 8 9")?)?
+    let a = try { let _ = trace_json(flow, 4)?; false } catch { Problem { .. } => true }
+    let b = try { let _ = streams_json(flow, 0)?; false } catch { Problem { .. } => true }
+    assert a && b
+}
