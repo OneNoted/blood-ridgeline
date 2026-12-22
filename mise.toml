@@ -25,4 +25,5 @@ run = [
     "python3 tests/export.py",
     "python3 tests/terrain.py",
     "python3 tests/lighting.py",
+    "python3 tests/levels.py",
 ]

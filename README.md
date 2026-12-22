@@ -53,6 +53,15 @@ Use planar coordinates and the same linear units for heights and cell spacing. T
 
 Other `layer` choices are `tpi` (center minus neighbor mean), `ruggedness` (root mean square difference from neighbors) and `relief` (maximum minus minimum including the center). Each needs a measured center and at least one measured neighbor. Cells without enough information remain missing. Geographic GeoTIFFs require conversion to a planar grid before terrain analysis.
 
+## Compare elevations
+
+```sh
+mise run run -- levels examples/notch.asc 20 48 80
+mise run run -- bands examples/notch.asc 20 48 80 > bands.asc
+```
+
+Supply 1 to 256 strictly increasing reference heights. `levels` measures area below, at and above each plane. Fill and cut volumes integrate vertical differences over square cell footprints, regardless of connectivity. Unknown ground has a separate area and contributes no volume. A `bands` raster counts how many thresholds each sample reaches. At height 48 the code is two in this example.
+
 ## Render relief
 
 ```sh

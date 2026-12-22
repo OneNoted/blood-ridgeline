@@ -1,0 +1,49 @@
+namespace ridgeline
+
+test "elevation levels separate exact hits from the areas on either side" {
+    let grid = plane_grid()?
+    let levels = hypsometry(grid, [5.0, 10.0, 13.0, 16.0, 17.0])?
+    assert levels.len() == 5
+    assert levels[0].below == 0 && levels[0].above == 6 && levels[0].cut == 144.0
+    assert levels[1].below == 2 && levels[1].equal == 1 && levels[1].above == 3
+    assert levels[1].fill == 24.0 && levels[1].cut == 48.0
+    assert levels[2].below == 4 && levels[2].equal == 0 && levels[2].cut == 16.0
+    assert levels[3].above == 0 && levels[3].equal == 1
+    assert levels[4].fill == 144.0 && levels[4].cut == 0.0
+}
+
+test "equal-height shelves add no volume at their own reference plane" {
+    let grid = terrain_grid("-2 -2 0 0 0 1 1 1 -9999")?
+    let levels = hypsometry(grid, [-2.0, 0.0, 1.0])?
+    assert levels[1].equal == 3 && levels[1].fill == 4.0 && levels[1].cut == 3.0
+    assert levels[0].equal == 2 && levels[2].equal == 3
+    assert bands(grid, [-2.0, 0.0, 1.0])?.z == [1.0, 1.0, 2.0, 2.0, 2.0, 3.0, 3.0, 3.0, VOID]
+}
+
+test "reference volumes are invariant under a common vertical offset" {
+    let grid = terrain_grid("-3 -1 0 2 3 4 4 5 7")?
+    let shifted = grid
+    for i in 0..shifted.z.len() { shifted.z[i] += 900000.0 }
+    let a = hypsometry(grid, [-2.75, 0.0, 4.125])?
+    let b = hypsometry(shifted, [899997.25, 900000.0, 900004.125])?
+    for i in 0..3 {
+        assert a[i].fill == b[i].fill && a[i].cut == b[i].cut
+    }
+}
+
+test "an unknown survey contributes no measured area, band codes or volume" {
+    let grid = ascii_grid("nrows 1 ncols 1 xllcorner 0 yllcorner 0 cellsize 2 -9999")?
+    let result = hypsometry(grid, [0.0])?
+    assert result[0].fill == 0.0 && result[0].cut == 0.0
+    assert levels_json(grid, [0.0])?.contains("\"unknownArea\":4")
+    assert bands(grid, [0.0])?.z == [VOID]
+}
+
+test "thresholds must be finite, increasing and bounded" {
+    let grid = plane_grid()?
+    let empty: Vec<f64> = []
+    for levels in [empty, [1.0, 1.0], [1.0, 0.0], [-1000001.0], [1000001.0]] {
+        let rejected = try { let _ = hypsometry(grid, levels)?; false } catch { Problem { .. } => true }
+        assert rejected
+    }
+}
