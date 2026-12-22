@@ -1,0 +1,48 @@
+namespace ridgeline
+
+test "a flat surface receives the sine of the light altitude" {
+    let patch = LocalSurface { fit: true }
+    assert near(intensity(patch, sunlight(15.0, 30.0)?), 0.5)
+    assert near(intensity(patch, sunlight(0.0, 90.0)?), 1.0)
+    assert near(intensity(patch, sunlight(360.0, 0.0)?), 0.0)
+}
+
+test "aspect and azimuth share the north-clockwise convention" {
+    let facing = LocalSurface { fit: true, dx: -1.0 }
+    assert near(intensity(facing, sunlight(90.0, 45.0)?), 1.0)
+    assert near(intensity(facing, sunlight(270.0, 45.0)?), 0.0)
+    let away = LocalSurface { fit: true, dy: 2.0 }
+    assert intensity(away, sunlight(0.0, 20.0)?) == 0.0
+}
+
+test "PGM reserves zero for undefined fits and one for dark slopes" {
+    let grid = terrain_grid("-9999 1 2 0 1 2 0 1 2")?
+    let bytes = hillshade(grid, sunlight(90.0, 20.0)?)?
+    assert bytes.len() == 20
+    assert bytes.byte(11) == 0 && bytes.byte(12) == 1
+    let bright = hillshade(grid, sunlight(270.0, 45.0)?)?
+    assert bright.byte(19) == 255
+}
+
+test "elevation tints interpolate across stops and clamp on either side" {
+    assert tint(-2.0) == tint(0.0) && tint(1.0) == tint(2.0)
+    let half = tint(0.125)
+    assert half.r == (tint(0.0).r + tint(0.25).r) * 0.5
+    assert tint(0.0).g < tint(0.5).g
+}
+
+test "coloring an isolated height preserves its hue even without a gradient" {
+    let grid = ascii_grid("nrows 1 ncols 2 xllcorner 0 yllcorner 0 cellsize 1 92 -9999")?
+    let bytes = color_relief(grid, automatic_range(grid))?
+    assert bytes.len() == 17 && bytes.byte(11) == tint(0.5).r.to_u8()
+    assert bytes.byte(14) == 0 && bytes.byte(15) == 0 && bytes.byte(16) == 0
+}
+
+test "invalid light angles and reversed scales are rejected" {
+    for pair in [[-0.1, 0.0], [361.0, 45.0], [0.0, -0.5], [0.0, 91.0]] {
+        let rejected = try { let _ = sunlight(pair[0], pair[1])?; false } catch { Problem { .. } => true }
+        assert rejected
+    }
+    let rejected = try { let _ = fixed_range(20.0, 20.0)?; false } catch { Problem { .. } => true }
+    assert rejected
+}

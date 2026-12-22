@@ -53,6 +53,17 @@ Use planar coordinates and the same linear units for heights and cell spacing. T
 
 Other `layer` choices are `tpi` (center minus neighbor mean), `ruggedness` (root mean square difference from neighbors) and `relief` (maximum minus minimum including the center). Each needs a measured center and at least one measured neighbor. Cells without enough information remain missing. Geographic GeoTIFFs require conversion to a planar grid before terrain analysis.
 
+## Render relief
+
+```sh
+mise run run -- shade examples/notch.asc 315 45 > notch.pgm
+mise run run -- color examples/notch.asc 0 100 > notch.ppm
+```
+
+Both binary Netpbm images use one pixel per cell with north at the top. `shade` takes a compass azimuth and altitude above the horizon, defaulting to 315° and 45°. Gray value zero marks an unknown gradient. A fully shaded surface has value one. Illumination is local, so a distant ridge will not cast a shadow.
+
+`color` interpolates between forest, grass, moor, stone and snow colors with northwest illumination. The optional lower and upper heights hold the color scale fixed across images. By default it spans the measured minimum and maximum. Missing samples appear black.
+
 ## Exchange GeoTIFFs
 
 ```sh

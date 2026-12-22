@@ -8,6 +8,8 @@ const HELP: str = """
     ridgeline cell GRID COLUMN ROW
     ridgeline terrain GRID COLUMN ROW
     ridgeline layer GRID slope|aspect|tpi|ruggedness|relief
+    ridgeline shade GRID [AZIMUTH ALTITUDE]
+    ridgeline color GRID [LOW HIGH]
     ridgeline sample GRID X Y [linear|nearest]
     ridgeline ascii GRID
     ridgeline crop GRID COLUMN ROW WIDTH HEIGHT
@@ -74,13 +76,27 @@ fn dispatch(args: Vec<str>) -> str needs { std.sys.Fs } fails { Problem, std.sys
     fail Problem { why: "expected a command, see --help" }
 }
 
+fn render(grid: Grid, args: Vec<str>) -> std.bytes.Bytes fails { Problem } {
+    if args[0] == "shade" {
+        let sun = if args.len() == 4 { sunlight(decimal(args[2])?, decimal(args[3])?)? }
+            else { sunlight(315.0, 45.0)? }
+        return hillshade(grid, sun)?
+    }
+    if args[0] == "color" {
+        let limits = if args.len() == 4 { fixed_range(decimal(args[2])?, decimal(args[3])?)? }
+            else { automatic_range(grid) }
+        return color_relief(grid, limits)?
+    }
+    let raster = grid
+    if args.len() == 4 {
+        raster.frame.crs = assigned_reference(grid.frame.crs, args[2], unsigned(args[3])?)?
+    }
+    geo_bytes(raster)
+}
+
 fn emit(args: Vec<str>) needs { std.sys.Fs, std.sys.Stdio } fails { Problem, std.sys.IoError } {
-    if (args.len() == 2 || args.len() == 4) && args[0] == "tiff" {
-        let grid = read_grid(args[1])?
-        if args.len() == 4 {
-            grid.frame.crs = assigned_reference(grid.frame.crs, args[2], unsigned(args[3])?)?
-        }
-        let output = geo_bytes(grid)
+    if (args.len() == 2 || args.len() == 4) && (args[0] == "tiff" || args[0] == "shade" || args[0] == "color") {
+        let output = render(read_grid(args[1])?, args)?
         std.sys.Stdio.write_out(output.view_of())?
     } else {
         std.sys.Stdio.println(dispatch(args)?)
