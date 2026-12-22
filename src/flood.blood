@@ -8,30 +8,41 @@ pub struct Storage {
     volume: f64 = 0.0
 }
 
-pub fn flood(grid: Grid) -> Grid {
-    let f = grid.frame
+pub struct WaterFront {
+    level: Grid
+    order: Vec<u64> = []
+}
+
+fn priority_flood(grid: Grid, inlets: Vec<u64>, diagonal: bool) -> WaterFront {
     let queue = frontier(grid.z.len())
-    let visited: Vec<bool> = []
-    let filled = grid
-    for i in 0..grid.z.len() {
-        let empty = grid.z[i] == VOID
-        let seed = !empty && open_cell(grid, i)
-        visited.push(empty || seed)
-        if seed { offer(mut queue, i, grid.z[i]) }
+    let front = WaterFront { level: Grid { frame: grid.frame } }
+    front.level.z.resize(grid.z.len(), VOID)
+    for i in inlets {
+        front.level.z[i] = grid.z[i]
+        offer(mut queue, i, grid.z[i])
     }
+    let directions = if diagonal { 8 } else { 4 }
     while queue.ids.len() > 0 {
         let id = take_first(mut queue)
-        let level = filled.z[id]
-        for direction in 0..8 {
-            let neighbor = adjacent(f, id, direction)
-            if neighbor == NO_CELL || visited[neighbor] { continue }
-            visited[neighbor] = true
+        front.order.push(id)
+        let level = front.level.z[id]
+        for d in 0..directions {
+            let neighbor = adjacent(grid.frame, id, if diagonal { d } else { 2 * d })
+            if neighbor == NO_CELL || grid.z[neighbor] == VOID || front.level.z[neighbor] != VOID { continue }
             let spill = grid.z[neighbor].max(level)
-            filled.z[neighbor] = spill
+            front.level.z[neighbor] = spill
             offer(mut queue, neighbor, spill)
         }
     }
-    filled
+    front
+}
+
+pub fn flood(grid: Grid) -> Grid {
+    let outlets: Vec<u64> = []
+    for i in 0..grid.z.len() {
+        if grid.z[i] != VOID && open_cell(grid, i) { outlets.push(i) }
+    }
+    priority_flood(grid, outlets, true).level
 }
 
 pub fn fill_depth(grid: Grid, filled: Grid) -> Grid fails { Problem } {

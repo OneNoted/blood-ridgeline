@@ -48,4 +48,5 @@ run = [
     "python3 tests/projection.py",
     "python3 tests/patches.py",
     "python3 tests/outline.py",
+    "python3 tests/inundation.py",
 ]

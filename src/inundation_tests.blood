@@ -1,0 +1,53 @@
+namespace ridgeline
+
+fn lock_grid() -> Grid fails { Problem } {
+    ascii_grid("nrows 3 ncols 5 xllcorner 0 yllcorner 0 cellsize 2 9 9 9 9 9 0 2 5 1 7 9 9 9 9 9")?
+}
+
+test "a waiting depression joins the water when the sill first connects" {
+    let grid = lock_grid()?
+    let front = connected_water(grid, NO_CELL)?
+    assert front.level.z[8] == 5.0 && front.level.z[9] == 7.0
+    let low = water_depth(grid, front.level, 4.0)?
+    assert low.z[5] == 4.0 && low.z[6] == 2.0 && low.z[7] == VOID && low.z[8] == VOID
+    let raised = water_depth(grid, front.level, 5.0)?
+    assert raised.z[7] == 0.0 && raised.z[8] == 4.0 && raised.z[9] == VOID
+    assert summarize(raised).count == 4
+    for j in 1..front.order.len() {
+        assert front.level.z[front.order[j]] >= front.level.z[front.order[j - 1]]
+    }
+}
+
+test "the chosen source can be inside the bowl" {
+    let grid = lock_grid()?
+    let front = connected_water(grid, 8)?
+    assert front.level.z[8] == 1.0 && front.level.z[5] == 5.0
+    let pool = water_depth(grid, front.level, 1.0)?
+    assert summarize(pool).count == 1 && pool.z[8] == 0.0
+    assert summarize(water_depth(grid, front.level, 0.0)?).count == 0
+}
+
+test "corner contact and a missing neighbor do not leak through a dam" {
+    let grid = polygon_fixture("0 9 9 9 1 -9999 9 9 9", 3, 3)?
+    assert flood(grid).z[4] == 1.0
+    assert connected_water(grid, NO_CELL)?.level.z[4] == 9.0
+    let cut = square("0 -9999 -9999 2")?
+    assert connected_water(cut, 0)?.level.z[3] == VOID
+    assert connected_water(cut, NO_CELL)?.level.z[3] == 2.0
+}
+
+test "source cells must be measured and exterior flooding needs an exposed measurement" {
+    let grid = polygon_fixture("-9999 -9999 -9999 -9999 1 -9999 -9999 -9999 -9999", 3, 3)?
+    for id in [0, 9, NO_CELL] {
+        let bad = try { let _ = connected_water(grid, id)?; false } catch { Problem { .. } => true }
+        assert bad
+    }
+    assert connected_water(grid, 4)?.order.len() == 1
+}
+
+test "depth exports enforce elevation limits even across the full supported relief" {
+    let grid = square("-1000000 1 2 1000000")?
+    let front = connected_water(grid, NO_CELL)?
+    let bad = try { let _ = water_depth(grid, front.level, 2.0)?; false } catch { Problem { .. } => true }
+    assert bad
+}

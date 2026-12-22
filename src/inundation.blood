@@ -1,0 +1,69 @@
+namespace ridgeline
+
+struct WaterRequest {
+    source: u64 = NO_CELL
+    values: Vec<f64> = []
+}
+
+pub fn connected_water(grid: Grid, source: u64) -> WaterFront fails { Problem } {
+    require_planar(grid.frame)?
+    let inlets: Vec<u64> = []
+    if source != NO_CELL {
+        if source >= grid.z.len() || grid.z[source] == VOID {
+            fail Problem { why: "water source must be a measured cell" }
+        }
+        inlets.push(source)
+    } else {
+        let cols = grid.frame.cols
+        for i in 0..grid.z.len() {
+            if grid.z[i] == VOID { continue }
+            if i < cols || i + cols >= grid.z.len() || i % cols == 0 || i % cols + 1 == cols {
+                inlets.push(i)
+            }
+        }
+        if inlets.len() == 0 { fail Problem { why: "no measured boundary cells, choose a source with --from" } }
+    }
+    priority_flood(grid, inlets, false)
+}
+
+fn submerged(level: f64, stage: f64) -> bool { level != VOID && level <= stage }
+
+pub fn water_depth(grid: Grid, spill: Grid, stage: f64) -> Grid fails { Problem } {
+    validate_levels([stage])?
+    let depth = Grid { frame: grid.frame }
+    for i in 0..grid.z.len() {
+        if submerged(spill.z[i], stage) { depth.z.push(elevation(stage - grid.z[i], VOID)?) }
+        else { depth.z.push(VOID) }
+    }
+    depth
+}
+
+fn wet_outline(grid: Grid, spill: Grid, stage: f64) -> str fails { Problem } {
+    validate_levels([stage])?
+    let mask: Vec<bool> = []
+    for level in spill.z { mask.push(submerged(level, stage)) }
+    outline_json(grid, mask, NO_CELL)?
+}
+
+fn parse_water(f: Frame, args: Vec<str>) -> WaterRequest fails { Problem } {
+    let query = WaterRequest {}
+    let end = args.len()
+    if end >= 5 && args[end - 3] == "--from" {
+        query.source = cell_index(f, unsigned(args[end - 2])?, unsigned(args[end - 1])?)?
+        end -= 3
+    }
+    if end > 258 { fail Problem { why: "at most 256 water levels" } }
+    for i in 2..end { query.values.push(decimal(args[i])?) }
+    query
+}
+
+fn water_command(grid: Grid, args: Vec<str>) -> str fails { Problem } {
+    let request = parse_water(grid.frame, args)?
+    let fields = if args[0] == "spill" { 0 } else { 1 }
+    if request.values.len() != fields { fail Problem { why: "expected $fields levels before the optional source" } }
+    let front = connected_water(grid, request.source)?
+    if args[0] == "spill" { return ascii_text(front.level) }
+    let stage = request.values[0]
+    if args[0] == "pool" { return ascii_text(water_depth(grid, front.level, stage)?) }
+    wet_outline(grid, front.level, stage)?
+}

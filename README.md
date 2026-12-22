@@ -120,6 +120,18 @@ mise run run -- catchment examples/kettles.asc 5 1 > drainage-area.json
 
 Each Polygon uses a closed counterclockwise outer ring followed by clockwise holes. Vertices are horizontal map coordinates. Properties include patch ID, cell and hole counts, the centroid of the selected cell centers, minimum, maximum and mean heights. Area and perimeter include the effect of holes and are null on angular grids. The centroid can fall in a hole. Export up to 16,384 polygons and 16 MiB at a time.
 
+## Map connected water
+
+```sh
+mise run run -- spill examples/lock.asc > thresholds.asc
+mise run run -- pool examples/lock.asc 5 > pool.asc
+mise run run -- shore examples/lock.asc 4 --from 3 1 > shoreline.json
+```
+
+Water reaches a cell at the lowest stage that connects it by a path of edge-sharing cells. Only measured cells participate. By default every measured exterior cell is a potential inlet. `--from COLUMN ROW` limits flooding to a single source. Gaps block the path and diagonal contacts cannot transmit water. The terrain is static.
+
+`spill` gives the first connecting stage. `pool` keeps depths on connected cells, including zero on the shoreline, and masks dry cells. `shore` outlines those cells as polygons and reports the original heights. The lock fixture's inner bowl connects from the west when the stage reaches five. From the bowl itself, stage four covers just that cell.
+
 ## Fill closed depressions
 
 ```sh
