@@ -23,3 +23,19 @@ A* uses the shortest possible combination of diagonal and straight runs on an op
 `cost` uses Dijkstra's algorithm to find minimum cost to every destination. A missing output means blocked or unreachable. A reachable cost above the one-million raster limit stops the export. For large costs use `reach` with a budget. A reachability mask uses one for included cells, zero for traversable cells outside the budget and missing for barriers. `--reverse` prices every move in the opposite direction.
 
 `corridor` includes a cell when the sum of the least cost from the start to that cell and from that cell to the goal is at most the optimum plus the requested allowance. The allowance is absolute. A positive allowance may include out-and-back detours. Budget comparisons allow a relative tolerance of one part in a trillion.
+
+## When water cuts a crossing
+
+```sh
+mise run run -- island bed > sound.asc
+mise run run -- island cover > land-cover.asc
+mise run run -- crossing sound.asc 51 38 112 49 --friction land-cover.asc > saddle.json
+mise run run -- dry sound.asc 112.8 > exposed.asc
+mise run run -- route exposed.asc 51 38 112 49 --friction land-cover.asc > remaining.json
+```
+
+Begin with the bed so water can enter from the survey boundary. The cover layer excludes the ocean from travel. The ridge between Needle Fell and East Crag disconnects at a stage of 112.9 m. The route in `saddle.json` depends on the cell at (90, 68). A different initial water source can be specified with `--from COLUMN ROW` on `crossing` or `dry`.
+
+The first search maximizes the lowest water threshold on any route. A diagonal move depends on the dry state of both support cells, even when the path does not visit their centers. Cover barriers and grade limits apply throughout. A second search takes the cheapest available route just before that threshold. `limiting` lists every traversed cell and support cell of that particular route reached by water at the threshold. Alternative paths can have other limiting cells.
+
+The `firstBlocked` stage is null when no water can reach a required cell of the surviving route. A crossing already disconnected on the original terrain gives a command error. The simpler `dry` command masks the connected pool, including zero-depth contacts, and keeps untouched terrain at its original height. These are geometric comparisons on a fixed raster.

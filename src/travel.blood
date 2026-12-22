@@ -9,12 +9,14 @@ pub struct Travel {
 struct TravelOptions {
     rules: Travel
     reverse: bool
+    source: u64 = NO_CELL
 }
 
 fn travel_args(grid: Grid, args: Vec<str>, start: u64, allow_reverse: bool) -> TravelOptions
     needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
     let rules = Travel {}
     let reverse = false
+    let source = NO_CELL
     let i = start
     while i < args.len() {
         let flag = args[i]
@@ -23,6 +25,9 @@ fn travel_args(grid: Grid, args: Vec<str>, start: u64, allow_reverse: bool) -> T
         } else if flag == "--friction" && rules.friction.len() == 0 && i + 1 < args.len() {
             i += 1
             rules.friction = checked_friction(grid, read_grid(args[i])?)?
+        } else if flag == "--from" && args[0] == "crossing" && source == NO_CELL && i + 2 < args.len() {
+            source = cell_index(grid.frame, unsigned(args[i + 1])?, unsigned(args[i + 2])?)?
+            i += 2
         } else if flag == "--reverse" && allow_reverse && !reverse {
             reverse = true
         } else if flag == "--grade" && rules.max_grade < 0.0 && i + 1 < args.len() {
@@ -34,7 +39,7 @@ fn travel_args(grid: Grid, args: Vec<str>, start: u64, allow_reverse: bool) -> T
         }
         i += 1
     }
-    TravelOptions { rules, reverse }
+    TravelOptions { rules, reverse, source }
 }
 
 fn climb_price(dz: f64) -> f64 {

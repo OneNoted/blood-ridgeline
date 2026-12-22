@@ -72,6 +72,10 @@ fn water_command(grid: Grid, args: Vec<str>) -> str fails { Problem } {
     if args[0] == "spill" { return ascii_text(front.level) }
     let value = request.values[0]
     if args[0] == "capacity" { return capacity_json(grid, front, value)? }
+    if args[0] == "dry" {
+        validate_levels([value])?
+        return ascii_text(dry_grid(grid, front.level, value, false))
+    }
     if args[0] == "pool" { return ascii_text(water_depth(grid, front.level, value)?) }
     wet_outline(grid, front.level, value)?
 }

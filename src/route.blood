@@ -108,6 +108,10 @@ pub fn route_json(grid: Grid, route: Journey, rules: Travel) -> str fails { Prob
 fn route_command(grid: Grid, args: Vec<str>) -> str needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
     let start = cell_index(grid.frame, unsigned(args[2])?, unsigned(args[3])?)?
     let goal = cell_index(grid.frame, unsigned(args[4])?, unsigned(args[5])?)?
-    let rules = travel_args(grid, args, 6, false)?.rules
+    let options = travel_args(grid, args, 6, false)?
+    let rules = options.rules
+    if args[0] == "crossing" {
+        return crossing_json(grid, last_crossing(grid, start, goal, rules, options.source)?, rules)?
+    }
     route_json(grid, best_route(grid, start, goal, rules)?, rules)?
 }

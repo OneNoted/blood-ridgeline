@@ -1,0 +1,41 @@
+namespace ridgeline
+
+test "a high detour outlasts the shorter low crossing" {
+    let grid = polygon_fixture("9 9 9 9 9 9 1 1 1 9 9 2 2 2 9", 5, 3)?
+    let rules = Travel { distance_only: true }
+    let simple = best_route(grid, 5, 9, rules)?
+    assert simple.length == 8.0
+    let route = last_crossing(grid, 5, 9, rules, NO_CELL)?
+    assert route.stage == 9.0 && route.journey.length == 12.0
+    assert route.limits.len() == 7
+    let mask = connected_water(grid, NO_CELL)?
+    assert dry_grid(grid, mask.level, 9.0, false).z[5] == VOID
+    assert dry_grid(grid, mask.level, 9.0, true).z[5] == 9.0
+}
+
+test "grade rules can force a diagonal whose support cells close the passage" {
+    let grid = square("9 2 2 9")?
+    let route = last_crossing(grid, 0, 3, Travel { max_grade: 0.0 }, NO_CELL)?
+    assert route.stage == 2.0 && route.journey.cells.len() == 2
+    assert route.limits.len() == 2 && route.limits[0] == 1 && route.limits[1] == 2
+    let blocked = Travel { max_grade: 0.0, friction: [1.0, 0.0, 1.0, 1.0] }
+    let bad = try { let _ = last_crossing(grid, 0, 3, blocked, NO_CELL)?; false } catch { Problem { .. } => true }
+    assert bad
+}
+
+test "a source isolated by gaps cannot flood the route" {
+    let grid = polygon_fixture("2 -9999 7 3 2", 5, 1)?
+    let route = last_crossing(grid, 2, 4, Travel {}, 0)?
+    assert route.stage == NEVER_WET && route.limits.len() == 0
+    let text = crossing_json(grid, route, Travel {})?
+    assert text.contains("\"firstBlocked\":null") && text.contains("\"limiting\":[]")
+}
+
+test "a low endpoint can stay dry until the controlling sill opens" {
+    let grid = lock_grid()?
+    let same = last_crossing(grid, 8, 8, Travel {}, NO_CELL)?
+    assert same.stage == 5.0 && same.limits.len() == 1 && same.limits[0] == 8
+    assert same.journey.cost == 0.0 && same.journey.cells.len() == 1
+    let inward = last_crossing(grid, 8, 9, Travel {}, 8)?
+    assert inward.stage == 1.0
+}
