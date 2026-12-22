@@ -1,0 +1,94 @@
+namespace ridgeline
+
+fn assigned_reference(existing: Reference, model: str, code: u64) -> Reference fails { Problem } {
+    let kind = match model {
+        "projected" => 1,
+        "geographic" => 2,
+        _ => fail Problem { why: "choose projected or geographic" },
+    }
+    if code == 0 || code > 32766 { fail Problem { why: "expected a reference code from 1 to 32766" } }
+    if (existing.model != 0 && kind != existing.model) || (existing.code != 0 && code != existing.code) {
+        fail Problem { why: "coordinate reference conflicts with input" }
+    }
+    Reference { model: kind, code }
+}
+
+fn write_tag(mut output: std.bytes.Bytes, id: u64, kind: u64, count: u64, field: u64) {
+    output.push_u16_le(id.to_u16())
+    output.push_u16_le(kind.to_u16())
+    output.push_u32_le(count.to_u32())
+    output.push_u32_le(field.to_u32())
+}
+
+fn key_sequence(crs: Reference) -> Vec<u64> {
+    let keys: Vec<u64> = [1, 1, 0, 0]
+    if crs.model != 0 {
+        for v in [1024, 0, 1, crs.model] { keys.push(v) }
+    }
+    for v in [1025, 0, 1, 1] { keys.push(v) }
+    if crs.code != 0 {
+        let id = if crs.model == 1 { 3072 } else { 2048 }
+        for v in [id, 0, 1, crs.code] { keys.push(v) }
+    }
+    keys[3] = keys.len() / 4 - 1
+    keys
+}
+
+fn write_longs(mut output: std.bytes.Bytes, numbers: Vec<u64>) -> u64 {
+    if numbers.len() == 1 { return numbers[0] }
+    let start = output.len()
+    for value in numbers { output.push_u32_le(value.to_u32()) }
+    start
+}
+
+pub fn geo_bytes(grid: Grid) -> std.bytes.Bytes {
+    let f = grid.frame
+    let row_bytes = f.cols * 8
+    let strip_rows = (8192 / row_bytes).max(1).min(f.rows)
+    let strips = (f.rows + strip_rows - 1) / strip_rows
+    let output = std.bytes.Bytes.with_capacity(512 + row_bytes * f.rows + 8 * strips)
+    output.push_str("II")
+    output.push_u16_le(42u16)
+    output.push_u32_le(0u32)
+    let offsets: Vec<u64> = []
+    let lengths: Vec<u64> = []
+    for i in 0..strips {
+        let start = i * strip_rows * f.cols
+        let count = strip_rows.min(f.rows - i * strip_rows) * f.cols
+        offsets.push(output.len())
+        lengths.push(count * 8)
+        for j in 0..count { output.push_u64_le(grid.z[start + j].to_bits()) }
+    }
+    let scale = output.len()
+    for v in [f.cell, f.cell, 0.0] { output.push_u64_le(v.to_bits()) }
+    let tie = output.len()
+    for v in [0.0, f.rows.to_f64(), 0.0, f.west, f.south, 0.0] { output.push_u64_le(v.to_bits()) }
+    let starts = write_longs(mut output, offsets)
+    let sizes = write_longs(mut output, lengths)
+    let key_start = output.len()
+    let keys = key_sequence(f.crs)
+    for key in keys { output.push_u16_le(key.to_u16()) }
+    let marker = output.len()
+    let text = "$VOID\x00"
+    output.push_str(text)
+    if output.len() % 2 == 1 { output.push(0u8) }
+    let directory_offset = output.len()
+    std.bytes.store_u32_le(mut output, 4, directory_offset.to_u32())
+    output.push_u16_le(14u16)
+    write_tag(mut output, 256, 4, 1, f.cols)
+    write_tag(mut output, 257, 4, 1, f.rows)
+    write_tag(mut output, 258, 3, 1, 64)
+    write_tag(mut output, 259, 3, 1, 1)
+    write_tag(mut output, 262, 3, 1, 1)
+    write_tag(mut output, 273, 4, strips, starts)
+    write_tag(mut output, 277, 3, 1, 1)
+    write_tag(mut output, 278, 4, 1, strip_rows)
+    write_tag(mut output, 279, 4, strips, sizes)
+    write_tag(mut output, 339, 3, 1, 3)
+    write_tag(mut output, 33550, 12, 3, scale)
+    write_tag(mut output, 33922, 12, 6, tie)
+    write_tag(mut output, 34735, 3, keys.len(), key_start)
+    write_tag(mut output, 42113, 2, text.len, marker)
+    output.push_u32_le(0u32)
+    output
+}

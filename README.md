@@ -41,7 +41,16 @@ The default bilinear sample at (440, 150) is 56.5. A missing neighbor with posit
 
 Crops take a starting column, row, width and height. Refinement divides the cell size by the given integer and uses bilinear interpolation at new centers. Coarsening averages measured heights within each block. Its factor must divide both dimensions. Output grids use lower-left corner registration and `-9999999` for gaps, leaving `-9999` available as a measured value.
 
-## Read a GeoTIFF
+## Exchange GeoTIFFs
+
+```sh
+mise run run -- tiff examples/notch.asc > notch.tif
+mise run run -- tiff-info notch.tif
+mise run run -- info notch.tif
+mise run run -- ascii notch.tif > heights.asc
+```
+
+The writer emits little-endian Float64 strips, explicit missing data and area registration. Redirect to a new file. Optional `projected CODE` or `geographic CODE` arguments assign a known EPSG code to existing coordinates without transforming them. Existing codes survive a TIFF round trip. Conflicting assignments fail.
 
 Every grid command accepts single-band uncompressed GeoTIFF by file signature. Ridgeline reads 8-, 16- and 32-bit integer samples, signed or unsigned, and 32- or 64-bit floats. A GDAL_NODATA tag can declare a numeric marker or floating-point NaN. Only finite heights count as measurements. The default ASCII missing marker does not apply to TIFF files.
 

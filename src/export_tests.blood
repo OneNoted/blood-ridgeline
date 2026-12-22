@@ -1,0 +1,40 @@
+namespace ridgeline
+
+test "canonical GeoTIFF preserves fractional origins and the full Float64 range of supported heights" {
+    let source = ascii_grid("nrows 2 ncols 2 xllcorner -2.731 yllcorner 0.0000002 cellsize 12.5 NODATA_value 4 -9999 4 0.00000001234567 654323.22222223")?
+    let image = tiff_layout(geo_bytes(source))?
+    assert image.bits == 64 && image.format == 3 && !image.file.big
+    assert image.offsets == [8] && image.strip_rows == 2
+    assert registered_tiff(image)? == source
+}
+
+test "partial final strips and a declared projected reference survive a second write" {
+    let source = refine(plane_grid()?, 22)?
+    source.frame.crs = assigned_reference(source.frame.crs, "projected", 32702)?
+    let image = tiff_layout(geo_bytes(source))?
+    assert image.strip_rows == 15 && image.offsets.len() == 3
+    assert image.offsets[1] == 8 + 66 * 8 * 15
+    let restored = registered_tiff(image)?
+    assert restored == source
+    assert registered_tiff(tiff_layout(geo_bytes(restored))?)? == source
+}
+
+test "a point grid exports area registration with unchanged cell centers" {
+    let source = registered_tiff(survey_fixture(true)?)?
+    let copied = tiff_layout(geo_bytes(source))?
+    assert !geo_keys(copied.file)?.point
+    assert registered_tiff(copied)? == source
+}
+
+test "assigning a coordinate code requires a supported model and consistent metadata" {
+    let name = assigned_reference(Reference {}, "geographic", 4326)?
+    assert assigned_reference(name, "geographic", 4326)? == name
+    for model in ["projected", "unknown"] {
+        let rejected = try { let _ = assigned_reference(name, model, 4326)?; false } catch { Problem { .. } => true }
+        assert rejected
+    }
+    for code in [0, 32767, 65536, 4277] {
+        let rejected = try { let _ = assigned_reference(name, "geographic", code)?; false } catch { Problem { .. } => true }
+        assert rejected
+    }
+}
