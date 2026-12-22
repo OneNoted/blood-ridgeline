@@ -57,6 +57,9 @@ const HELP: str = """
     ridgeline profile GRID C1 R1 C2 R2
     ridgeline sight GRID C1 R1 C2 R2 EYE TARGET
     ridgeline viewshed GRID COLUMN ROW EYE TARGET [RADIUS]
+    ridgeline horizon GRID COLUMN ROW EYE AZIMUTH [RADIUS]
+    ridgeline skyline GRID COLUMN ROW EYE BEARINGS [RADIUS]
+    ridgeline shadow GRID AZIMUTH ALTITUDE [RADIUS]
     ridgeline route GRID C1 R1 C2 R2 [travel options]
     ridgeline crossing GRID C1 R1 C2 R2 [--from COLUMN ROW] [travel options]
     ridgeline cost GRID COLUMN ROW [--reverse] [travel options]
@@ -180,11 +183,18 @@ fn dispatch(args: Vec<str>) -> str needs { std.sys.Fs } fails { Problem, std.sys
         if args[0] == "sight" { return sight_json(grid, start, end, decimal(args[6])?, decimal(args[7])?)? }
         return profile_json(profile(grid, start, end)?)
     }
-    if args[0] == "viewshed" && (args.len() == 6 || args.len() == 7) {
+    if args[0] == "shadow" && (args.len() == 4 || args.len() == 5) {
+        let radius = if args.len() == 5 { decimal(args[4])? } else { 3e9 }
+        return ascii_text(shadow_grid(read_grid(args[1])?, decimal(args[2])?, decimal(args[3])?, radius)?)
+    }
+    if (args[0] == "viewshed" || args[0] == "horizon" || args[0] == "skyline") && (args.len() == 6 || args.len() == 7) {
         let grid = read_grid(args[1])?
         let start = cell_index(grid.frame, unsigned(args[2])?, unsigned(args[3])?)?
         let radius = if args.len() == 7 { decimal(args[6])? } else { 3e9 }
-        return ascii_text(viewshed(grid, start, decimal(args[4])?, decimal(args[5])?, radius)?)
+        let eye = decimal(args[4])?
+        if args[0] == "skyline" { return skyline_json(skyline(grid, start, eye, unsigned(args[5])?, radius)?) }
+        if args[0] == "horizon" { return horizon_json(horizon(grid, start, eye, decimal(args[5])?, radius)?) }
+        return ascii_text(viewshed(grid, start, eye, decimal(args[5])?, radius)?)
     }
     if (args[0] == "route" || args[0] == "crossing") && args.len() >= 6 {
         return route_command(read_grid(args[1])?, args)?

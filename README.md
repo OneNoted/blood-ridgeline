@@ -245,6 +245,16 @@ The offsets above ground are the observer height and target height. The straight
 
 A known obstruction returns false even with a gap elsewhere. An unresolved sight line returns null. `viewshed` uses one for visible, zero for blocked, and missing for unknown or excluded targets. Its optional radius is in map units. Requests are bounded to 500,000 total row and column steps toward candidate targets. Planar geometry excludes curvature, refraction and any obstacles absent from the input.
 
+### Trace a skyline
+
+```sh
+mise run run -- horizon examples/spur.asc 0 3 2 90
+mise run run -- skyline examples/knoll.asc 3 3 1.7 72 > skyline.json
+mise run run -- shadow examples/knoll.asc 315 15 > direct.asc
+```
+
+At two units above the western edge of the spur, the eastern skyline rises 31.49° above the horizontal. Bearings turn clockwise from north. A horizon follows a bilinear surface to the edge of measured centers or an optional maximum range. The shadow grid reports one for direct light, zero for an obstruction and a gap where unknown terrain prevents a decision.
+
 ### Find the last dry crossing
 
 ```sh

@@ -59,4 +59,5 @@ run = [
     "python3 tests/solid.py",
     "python3 tests/glb.py",
     "python3 tests/scene.py",
+    "python3 tests/horizon.py",
 ]
