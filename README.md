@@ -79,6 +79,15 @@ The default bilinear sample at (440, 150) is 56.5. A missing neighbor with posit
 
 Crops take a starting column, row, width and height. Refinement divides the cell size by the given integer and uses bilinear interpolation at new centers. Coarsening averages measured heights within each block. Its factor must divide both dimensions. Output grids use lower-left corner registration and `-9999999` for gaps, leaving `-9999` available as a measured value.
 
+### Align two surveys
+
+```sh
+mise run run -- align examples/knoll.asc examples/resurvey.asc area 1 > baseline.asc
+mise run run -- align examples/resurvey.asc examples/knoll.asc coverage > coverage.asc
+```
+
+The template supplies only the output frame. Choose `nearest` for codes or `linear` for a continuous surface at target centers. Use `area` to average heights weighted by the shared area of source and target cells. An optional minimum measured fraction filters partial footprints. With the default of zero, any positive measured overlap qualifies. `coverage` gives the measured fraction from zero to one. All four methods require common planar coordinates.
+
 ## Measure terrain
 
 ```sh

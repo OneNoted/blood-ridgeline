@@ -51,6 +51,8 @@ const HELP: str = """
     ridgeline reach GRID COLUMN ROW BUDGET [--reverse] [travel options]
     ridgeline corridor GRID C1 R1 C2 R2 ALLOWANCE [travel options]
     ridgeline sample GRID X Y [linear|nearest]
+    ridgeline align SOURCE TEMPLATE nearest|linear|coverage
+    ridgeline align SOURCE TEMPLATE area [MIN_FRACTION]
     ridgeline ascii GRID
     ridgeline crop GRID COLUMN ROW WIDTH HEIGHT
     ridgeline refine GRID FACTOR
@@ -117,6 +119,10 @@ fn dispatch(args: Vec<str>) -> str needs { std.sys.Fs } fails { Problem, std.sys
     if args[0] == "place" && args.len() == 5 {
         let image = tiff_layout(read_file(args[1])?)?
         return ascii_text(place_tiff(image, decimal(args[2])?, decimal(args[3])?, decimal(args[4])?)?)
+    }
+    if args[0] == "align" && (args.len() == 4 || (args.len() == 5 && args[3] == "area")) {
+        let minimum = if args.len() == 5 { decimal(args[4])? } else { 0.0 }
+        return ascii_text(resample(read_grid(args[1])?, read_grid(args[2])?.frame, args[3], minimum)?)
     }
     if args[0] == "info" && args.len() == 2 { return info_json(read_grid(args[1])?) }
     if (args[0] == "profile" && args.len() == 6) || (args[0] == "sight" && args.len() == 8) {

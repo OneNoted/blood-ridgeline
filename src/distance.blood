@@ -1,9 +1,12 @@
 namespace ridgeline
 
+fn compatible_references(a: Reference, b: Reference) -> bool {
+    (a.model == 0 || b.model == 0 || a.model == b.model) && (a.code == 0 || b.code == 0 || a.code == b.code)
+}
+
 fn aligned(a: Frame, b: Frame) -> bool {
     if a.cols != b.cols || a.rows != b.rows || a.cell != b.cell { return false }
-    if a.crs.model != 0 && b.crs.model != 0 && a.crs.model != b.crs.model { return false }
-    if a.crs.code != 0 && b.crs.code != 0 && a.crs.code != b.crs.code { return false }
+    if !compatible_references(a.crs, b.crs) { return false }
     let tolerance = a.cell * 0.00000001
     (a.west - b.west).abs() <= tolerance && (a.south - b.south).abs() <= tolerance
 }
