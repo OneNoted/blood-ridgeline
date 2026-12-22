@@ -55,16 +55,7 @@ fn write_reach(mut output: Features, flow: Drainage, reach: Reach) fails { Probl
     let props = "{\"from\":${start + 1},\"to\":${end + 1},\"order\":${flow.strahler[start]}"
     props.push(",\"firstCount\":${flow.count[start]},\"lastCount\":${flow.count[end]},\"area\":$area")
     props.push(",\"length\":${reach.length},\"drop\":${reach.drop}}")
-    let point = start == end
-    feature_start(mut output, props, if point { "Point" } else { "LineString" })
-    if !point { output.text.push("[") }
-    for i in 0..reach.cells.len() {
-        if i > 0 { output.text.push(",") }
-        let id = reach.cells[i]
-        write_position(mut output, center(f, id), flow.filled.z[id])?
-    }
-    if !point { output.text.push("]") }
-    output.text.push("}}")
+    write_cell_path(mut output, flow.filled, reach.cells, props)?
 }
 
 pub fn streams_json(flow: Drainage, minimum: u64) -> str fails { Problem } {

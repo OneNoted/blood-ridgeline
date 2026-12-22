@@ -27,6 +27,19 @@ fn write_position(mut output: Features, point: Point, z: f64) fails { Problem } 
     output.text.push("]")
 }
 
+fn write_cell_path(mut output: Features, grid: Grid, cells: Vec<u64>, props: str) fails { Problem } {
+    let point = cells.len() == 1
+    feature_start(mut output, props, if point { "Point" } else { "LineString" })
+    if !point { output.text.push("[") }
+    for i in 0..cells.len() {
+        if i > 0 { output.text.push(",") }
+        let id = cells[i]
+        write_position(mut output, center(grid.frame, id), grid.z[id])?
+    }
+    if !point { output.text.push("]") }
+    output.text.push("}}")
+}
+
 fn finish_collection(mut output: Features) -> str {
     output.text.push("]}")
     output.text

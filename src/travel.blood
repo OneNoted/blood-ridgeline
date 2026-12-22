@@ -1,0 +1,61 @@
+namespace ridgeline
+
+pub struct Travel {
+    distance_only: bool = false
+    max_grade: f64 = -1.0
+}
+
+fn travel_args(args: Vec<str>, start: u64) -> Travel fails { Problem } {
+    let rules = Travel {}
+    let i = start
+    while i < args.len() {
+        let flag = args[i]
+        if flag == "--distance" && !rules.distance_only {
+            rules.distance_only = true
+        } else if flag == "--grade" && rules.max_grade < 0.0 && i + 1 < args.len() {
+            i += 1
+            rules.max_grade = decimal(args[i])?
+            if rules.max_grade < 0.0 { fail Problem { why: "expected a nonnegative grade limit in percent" } }
+        } else {
+            fail Problem { why: "invalid or repeated travel option" }
+        }
+        i += 1
+    }
+    rules
+}
+
+fn climb_price(dz: f64) -> f64 {
+    if dz > 0.0 { 4.0 * dz } else { -dz }
+}
+
+pub fn travel_cost(run: f64, dz: f64, rules: Travel) -> f64 {
+    if rules.max_grade >= 0.0 && (100.0 * dz.abs()) / run > rules.max_grade { return -1.0 }
+    if rules.distance_only { return run }
+    let factor = if dz > 0.0 { 8.0 } else { 3.0 }
+    run + climb_price(dz) + factor * dz * dz / run
+}
+
+fn walkable(grid: Grid, id: u64) -> bool {
+    id < grid.z.len() && grid.z[id] != VOID
+}
+
+fn passage(grid: Grid, id: u64, direction: u64) -> bool {
+    if direction % 2 == 0 { return true }
+    let before = adjacent(grid.frame, id, direction - 1)
+    let after = adjacent(grid.frame, id, (direction + 1) % 8)
+    walkable(grid, before) && walkable(grid, after)
+}
+
+fn remaining(grid: Grid, id: u64, goal: u64, rules: Travel) -> f64 {
+    let cols = grid.frame.cols
+    let x = ((id % cols).to_f64() - (goal % cols).to_f64()).abs()
+    let y = ((id / cols).to_f64() - (goal / cols).to_f64()).abs()
+    let octile = (x.max(y) + (ROOT_TWO - 1.0) * x.min(y)) * grid.frame.cell
+    if rules.distance_only { return octile }
+    octile + climb_price(grid.z[goal] - grid.z[id])
+}
+
+fn step_run(frame: Frame, a: u64, b: u64) -> f64 {
+    if a % frame.cols == b % frame.cols || a / frame.cols == b / frame.cols { return frame.cell }
+    frame.cell * ROOT_TWO
+}

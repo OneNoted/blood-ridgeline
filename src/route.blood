@@ -1,0 +1,97 @@
+namespace ridgeline
+
+struct Search {
+    cost: Vec<f64> = []
+    parent: Vec<u64> = []
+    expanded: u64 = 0
+}
+
+pub struct Journey {
+    cells: Vec<u64> = []
+    cost: f64 = 0.0
+    length: f64 = 0.0
+    ground: f64 = 0.0
+    ascent: f64 = 0.0
+    descent: f64 = 0.0
+    max_grade: f64 = 0.0
+    expanded: u64 = 0
+}
+
+fn explore(grid: Grid, start: u64, goal: u64, rules: Travel) -> Search fails { Problem } {
+    require_planar(grid.frame)?
+    if !walkable(grid, start) || !walkable(grid, goal) {
+        fail Problem { why: "route endpoints must be measured cells" }
+    }
+    let size = grid.z.len()
+    let result = Search {}
+    let settled: Vec<bool> = []
+    settled.resize(size, false)
+    result.cost.resize(size, -1.0)
+    result.parent.resize(size, NO_CELL)
+    let open = frontier(size)
+    result.parent[start] = start
+    result.cost[start] = 0.0
+    offer(mut open, start, 0.0)
+    while open.ids.len() > 0 {
+        let id = take_first(mut open)
+        result.expanded += 1
+        settled[id] = true
+        if id == goal { break }
+        for d in 0..8 {
+            let neighbor = adjacent(grid.frame, id, d)
+            if !walkable(grid, neighbor) || settled[neighbor] || !passage(grid, id, d) { continue }
+            let run = grid.frame.cell * link_length(d)
+            let cost = travel_cost(run, grid.z[neighbor] - grid.z[id], rules)
+            if cost < 0.0 { continue }
+            let next = result.cost[id] + cost
+            if result.cost[neighbor] >= 0.0 && result.cost[neighbor] <= next { continue }
+            result.parent[neighbor] = id
+            result.cost[neighbor] = next
+            offer(mut open, neighbor, next + remaining(grid, neighbor, goal, rules))
+        }
+    }
+    result
+}
+
+fn step_totals(mut route: Journey, grid: Grid, a: u64, b: u64) {
+    let run = step_run(grid.frame, a, b)
+    let dz = grid.z[b] - grid.z[a]
+    route.length += run
+    route.ground += run.hypot(dz)
+    if dz > 0.0 { route.ascent += dz }
+    else { route.descent -= dz }
+    route.max_grade = route.max_grade.max(100.0 * dz.abs() / run)
+}
+
+pub fn best_route(grid: Grid, start: u64, goal: u64, rules: Travel) -> Journey fails { Problem } {
+    let search = explore(grid, start, goal, rules)?
+    if search.parent[goal] == NO_CELL { fail Problem { why: "no route under these constraints" } }
+    let route = Journey { cost: search.cost[goal], expanded: search.expanded }
+    let current = goal
+    for i in 0..grid.z.len() {
+        route.cells.push(current)
+        if current == start { break }
+        let prior = search.parent[current]
+        step_totals(mut route, grid, prior, current)
+        current = prior
+    }
+    route.cells.reverse()
+    route
+}
+
+pub fn route_json(grid: Grid, route: Journey, rules: Travel) -> str fails { Problem } {
+    let model = if rules.distance_only { "distance" } else { "terrain" }
+    let props = "{\"model\":\"$model\",\"cost\":${route.cost},\"cells\":${route.cells.len()}"
+    props.push(",\"length\":${route.length},\"ground\":${route.ground},\"ascent\":${route.ascent}")
+    props.push(",\"descent\":${route.descent},\"maxGrade\":${route.max_grade},\"expanded\":${route.expanded}}")
+    let output = collection(grid.frame)
+    write_cell_path(mut output, grid, route.cells, props)?
+    finish_collection(mut output)
+}
+
+fn route_command(grid: Grid, args: Vec<str>) -> str fails { Problem } {
+    let start = cell_index(grid.frame, unsigned(args[2])?, unsigned(args[3])?)?
+    let goal = cell_index(grid.frame, unsigned(args[4])?, unsigned(args[5])?)?
+    let rules = travel_args(args, 6)?
+    route_json(grid, best_route(grid, start, goal, rules)?, rules)?
+}

@@ -93,6 +93,16 @@ mise run run -- streams examples/kettles.asc 10 > streams.json
 
 `trace` follows any measured cell to its outlet. Starting at the outlet returns a Point. `streams` includes links with at least the requested contributors at their upstream end. It splits LineStrings at junctions and changes of Strahler order. [Drainage conventions](docs/drainage.md) covers tie breaking and feature properties.
 
+## Compare routes
+
+```sh
+mise run run -- route examples/spur.asc 0 3 8 3 > route.json
+mise run run -- route examples/spur.asc 0 3 8 3 --distance > shortest.json
+mise run run -- route examples/spur.asc 0 3 8 3 --grade 25 > limited.json
+```
+
+Specify start and end cells as column, row pairs. The shortest horizontal route crosses the spur and climbs 51 units. The terrain model takes the northern pass and climbs 15. It charges horizontal distance plus four units per unit climbed, one per unit descended, and a quadratic grade penalty. `--grade` sets the maximum absolute rise as a percentage of horizontal distance. A diagonal move needs both side cells to be measured. Results describe the raster model only.
+
 ## Trace contour lines
 
 ```sh

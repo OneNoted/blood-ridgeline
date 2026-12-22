@@ -21,6 +21,7 @@ const HELP: str = """
     ridgeline segments GRID HEIGHT ...
     ridgeline contours GRID HEIGHT ...
     ridgeline interval GRID STEP
+    ridgeline route GRID C1 R1 C2 R2 [--distance] [--grade PERCENT]
     ridgeline sample GRID X Y [linear|nearest]
     ridgeline ascii GRID
     ridgeline crop GRID COLUMN ROW WIDTH HEIGHT
@@ -62,6 +63,7 @@ fn dispatch(args: Vec<str>) -> str needs { std.sys.Fs } fails { Problem, std.sys
         return ascii_text(place_tiff(image, decimal(args[2])?, decimal(args[3])?, decimal(args[4])?)?)
     }
     if args[0] == "info" && args.len() == 2 { return info_json(read_grid(args[1])?) }
+    if args[0] == "route" && args.len() >= 6 { return route_command(read_grid(args[1])?, args)? }
     if args[0] == "drain" && args.len() == 2 {
         let grid = read_grid(args[1])?
         return drainage_json(grid, drainage(grid)?)
