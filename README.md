@@ -93,6 +93,14 @@ mise run run -- streams examples/kettles.asc 10 > streams.json
 
 `trace` follows any measured cell to its outlet. Starting at the outlet returns a Point. `streams` includes links with at least the requested contributors at their upstream end. It splits LineStrings at junctions and changes of Strahler order. [Drainage conventions](docs/drainage.md) covers tie breaking and feature properties.
 
+## Find contour crossings
+
+```sh
+mise run run -- segments examples/knoll.asc 2.5 5.5 8.5 > crossings.json
+```
+
+`segments` writes one two-point line per local crossing. Lines connect interpolated positions between sample centers. Squares with missing corners are skipped. At a saddle the bilinear surface determines connectivity, with the northwest and southeast corners connected on a tie. A sample exactly at the level is on the high side. Shared flat ridge segments appear only once.
+
 ## Render relief
 
 ```sh

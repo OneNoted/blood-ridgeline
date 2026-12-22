@@ -81,15 +81,19 @@ pub fn hypsometry(grid: Grid, levels: Vec<f64>) -> Vec<Level> fails { Problem } 
     results
 }
 
-fn band_code(levels: Vec<f64>, z: f64) -> f64 {
-    if z == VOID { return VOID }
+fn first_above(levels: Vec<f64>, z: f64) -> u64 {
     let lo: u64 = 0
     let hi = levels.len()
     while lo < hi {
         let mid = (lo + hi) / 2
         if levels[mid] <= z { lo = mid + 1 } else { hi = mid }
     }
-    lo.to_f64()
+    lo
+}
+
+fn band_code(levels: Vec<f64>, z: f64) -> f64 {
+    if z == VOID { return VOID }
+    first_above(levels, z).to_f64()
 }
 
 pub fn bands(grid: Grid, levels: Vec<f64>) -> Grid fails { Problem } {

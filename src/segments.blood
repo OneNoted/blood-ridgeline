@@ -1,0 +1,128 @@
+namespace ridgeline
+
+const VERTICES: u64 = 3 * CELL_LIMIT
+const SEGMENT_LIMIT: u64 = 262144
+
+fn pair(a: u64, b: u64) -> u64 { a.min(b) * VERTICES + a.max(b) }
+
+fn crossing(grid: Grid, z: f64, start: u64, vertical: bool) -> u64 {
+    let end = start + (if vertical { grid.frame.cols } else { 1 })
+    let a = grid.z[start]
+    let b = grid.z[end]
+    if (a >= z) == (b >= z) { return VERTICES }
+    if a == z { return start * 3 }
+    if b == z { return end * 3 }
+    start * 3 + (if vertical { 2 } else { 1 })
+}
+
+fn vertex_point(grid: Grid, level: f64, vertex: u64) -> Point {
+    let first = vertex / 3
+    let at = center(grid.frame, first)
+    if vertex % 3 == 0 { return at }
+    let eastward = vertex % 3 == 1
+    let second = first + (if eastward { 1 } else { grid.frame.cols })
+    let fraction = (level - grid.z[first]) / (grid.z[second] - grid.z[first])
+    if eastward { at.x += grid.frame.cell * fraction }
+    else { at.y -= grid.frame.cell * fraction }
+    at
+}
+
+fn diagonal(a: f64, b: f64, c: f64, d: f64) -> bool {
+    let first = a * c
+    let second = b * d
+    if first != second || first.abs() >= 1e-300 { return first >= second }
+    let factor = 2.0.pow(600.0)
+    (a * factor) * (c * factor) >= (b * factor) * (d * factor)
+}
+
+fn connect(mut edges: Vec<u64>, a: u64, b: u64) {
+    if a != b { edges.push(pair(a, b)) }
+}
+
+fn cut_square(mut edges: Vec<u64>, grid: Grid, i: u64, level: f64) {
+    let cols = grid.frame.cols
+    let north = crossing(grid, level, i, false)
+    let east = crossing(grid, level, i + 1, true)
+    let south = crossing(grid, level, i + cols, false)
+    let west = crossing(grid, level, i, true)
+    if north != VERTICES && east != VERTICES && south != VERTICES && west != VERTICES {
+        let join = diagonal(grid.z[i] - level, grid.z[i + 1] - level, grid.z[i + cols + 1] - level, grid.z[i + cols] - level)
+        if join {
+            connect(mut edges, north, east)
+            connect(mut edges, west, south)
+        } else {
+            connect(mut edges, north, west)
+            connect(mut edges, east, south)
+        }
+    } else {
+        let first = VERTICES
+        for vertex in [north, east, south, west] {
+            if vertex == VERTICES { continue }
+            if first == VERTICES { first = vertex }
+            else { connect(mut edges, first, vertex) }
+        }
+    }
+}
+
+fn unique_edges(mut edges: Vec<u64>) {
+    if edges.len() < 2 { return }
+    edges.sort()
+    let count: u64 = 1
+    for i in 1..edges.len() {
+        if edges[i] != edges[count - 1] {
+            if i != count { edges[count] = edges[i] }
+            count += 1
+        }
+    }
+    edges.truncate(count)
+}
+
+fn contour_edges(grid: Grid, levels: Vec<f64>) -> Vec<Vec<u64>> fails { Problem } {
+    validate_levels(levels)?
+    let buckets: Vec<Vec<u64>> = []
+    for z in levels { buckets.push([]) }
+    let f = grid.frame
+    let count: u64 = 0
+    for row in 0..(f.rows - 1) {
+        for col in 0..(f.cols - 1) {
+            let i = row * f.cols + col
+            let a = grid.z[i]
+            let b = grid.z[i + 1]
+            let c = grid.z[i + f.cols + 1]
+            let d = grid.z[i + f.cols]
+            if a == VOID || b == VOID || c == VOID || d == VOID { continue }
+            let low = a.min(b).min(c).min(d)
+            let high = a.max(b).max(c).max(d)
+            let level = first_above(levels, low)
+            while level < levels.len() && levels[level] <= high {
+                let prior = buckets[level].len()
+                cut_square(mut buckets[level], grid, i, levels[level])
+                count += buckets[level].len() - prior
+                if count > SEGMENT_LIMIT { fail Problem { why: "too many contour segments, request fewer levels" } }
+                level += 1
+            }
+        }
+    }
+    for i in 0..buckets.len() { unique_edges(mut buckets[i]) }
+    buckets
+}
+
+pub fn segments_json(grid: Grid, levels: Vec<f64>) -> str fails { Problem } {
+    let buckets = contour_edges(grid, levels)?
+    let output = collection(grid.frame)
+    for i in 0..levels.len() {
+        let height = levels[i]
+        for edge in buckets[i] {
+            let a = vertex_point(grid, height, edge / VERTICES)
+            let b = vertex_point(grid, height, edge % VERTICES)
+            if a == b { continue }
+            feature_start(mut output, "{\"level\":$height}", "LineString")
+            output.text.push("[")
+            write_position(mut output, a, height)?
+            output.text.push(",")
+            write_position(mut output, b, height)?
+            output.text.push("]}}")
+        }
+    }
+    finish_collection(mut output)
+}
