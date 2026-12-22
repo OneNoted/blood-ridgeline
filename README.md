@@ -202,6 +202,17 @@ Redirect `hgt FILE.hgt` to a GeoTIFF for a 401 × 401 overview at nine arc secon
 
 Output coordinates are geographic (EPSG 4326). Exported pixel centers fall on the original posts, so nominal pixel edges extend half a spacing beyond the selected samples. Elevations retain their input vertical datum.
 
+### Project geographic data
+
+```sh
+mise run run -- tiff examples/posts.asc geographic 4326 > posts.tif
+mise run run -- local posts.tif
+mise run run -- metric posts.tif 100 > metric.asc
+mise run run -- geographic posts.tif 100 200
+```
+
+The [projection guide](docs/projection.md) shows how a geographic GeoTIFF becomes a local east-north grid with square cells in meters. The projection uses a tangent plane at the midpoint of the outer posts. Its origin changes with the source extent. Preserve the source TIFF and use `local` or `geographic` for point conversions.
+
 ## Exchange GeoTIFFs
 
 ```sh

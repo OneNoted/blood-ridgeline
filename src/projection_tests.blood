@@ -1,0 +1,70 @@
+namespace ridgeline
+
+fn geographic_frame(lon: f64, lat: f64, step: f64) -> Frame {
+    Frame {
+        west: lon - 1.5 * step, south: lat - 1.5 * step,
+        cols: 3, rows: 3, cell: step, crs: Reference { model: 2, code: 4326 },
+    }
+}
+
+test "the tangent origin is zero and axes point east and north" {
+    let tangent = tangent_plane(geographic_frame(0.0, 0.0, 1.0))?
+    let zero = local_xy(tangent, Point { x: 0.0, y: 0.0 })
+    assert zero.x == 0.0 && zero.y == 0.0
+    let west = local_xy(tangent, Point { x: -1.0, y: 0.0 })
+    assert near(west.x, -6378137.0 * (1.0 / DEG).sin()) && near(west.y, 0.0)
+    let top = local_xy(tangent, Point { x: 0.0, y: 1.0 })
+    assert near(top.x, 0.0) && near(top.y, 110568.77482456663)
+}
+
+test "the inverse intersects the near side of the ellipsoid at all corners" {
+    for lat in [-84.5, -12.0, 0.0, 54.0, 87.0] {
+        let f = geographic_frame(176.5, lat, 2.0)
+        let tangent = tangent_plane(f)?
+        for i in 0..9 {
+            let from = center(f, i)
+            let to = longitude_latitude(tangent, local_xy(tangent, from))
+            assert (from.x - to.x).abs() < 0.00000000001
+            assert (from.y - to.y).abs() < 0.00000000001
+        }
+    }
+}
+
+test "regridding preserves origin samples, masks and the exact boundary of support" {
+    let grid = Grid { frame: geographic_frame(12.0, 43.0, 0.001), z: [VOID, VOID, VOID, VOID, 88.0, VOID, VOID, VOID, VOID] }
+    let metric = local_grid(grid, 40.0, true)?
+    let nearest = local_grid(grid, 40.0, false)?
+    assert metric.frame.cols == 7 && metric.frame.rows == 7 && metric.frame.crs.model == 0
+    assert metric.z[24] == 88.0 && summarize(metric).count == 1
+    assert nearest.z[24] == 88.0 && summarize(nearest).count > 1
+    assert nearest.z[0] == VOID && nearest.z[48] == VOID
+    assert center(metric.frame, 24) == Point { x: 0.0, y: 0.0 }
+}
+
+test "projection refuses unintended CRSs, wide domains and invalid latitudes" {
+    let wrong = geographic_frame(0.0, 0.0, 0.1)
+    wrong.crs.code = 4269
+    for f in [wrong, plane_grid()?.frame, geographic_frame(0.0, 0.0, 3.1),
+              geographic_frame(180.0, 50.0, 0.1), geographic_frame(0.0, -89.5, 0.5)] {
+        let bad = try { let _ = tangent_plane(f)?; false } catch { Problem { .. } => true }
+        assert bad
+    }
+}
+
+test "even sample counts break an exact center tie to the southeast" {
+    let step = 1.0 / 3600.0
+    let frame = Frame { west: 12.0 - step, south: 51.25 - step, cols: 2, rows: 2, cell: step, crs: Reference { model: 2, code: 4326 } }
+    let grid = Grid { frame, z: [1.0, 2.0, 3.0, 4.0] }
+    let linear = local_grid(grid, 5000.0, true)?
+    let nearest = local_grid(grid, 5000.0, false)?
+    assert linear.z[4] == 2.5
+    assert nearest.z[4] == 4.0
+}
+
+test "metric spacing is validated before allocating an output raster" {
+    let f = geographic_frame(9.0, 59.0, 1.0)
+    for step in [0.0, -2.0, 0.00001, 0.1, 150.0, 1000001.0] {
+        let bad = try { let _ = metric_frame(f, tangent_plane(f)?, step)?; false } catch { Problem { .. } => true }
+        assert bad
+    }
+}
