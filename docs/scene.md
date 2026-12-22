@@ -12,6 +12,21 @@ mise run run -- scene examples/spur.asc 0 0 8 6 --friction examples/cover.asc > 
 
 Supply a planar grid. Four optional numbers select an origin and destination by column and row. With endpoints you can apply the [usual travel options](routing.md). The route is computed in Blood before writing the HTML. A disconnected pair fails the command. Change the endpoints at export time or plan a different route in the atlas.
 
+## Follow an expedition
+
+Open `build/expedition.html` from `mise run demo` or generate a separate trip.
+
+```sh
+mise run run -- scene --expedition > expedition.html
+mise run run -- scene examples/spur.asc tour loop 0 0 5 1 4 3 8 6 --friction examples/cover.asc > circuit.html
+```
+
+The expedition begins at Westhaven, visits every named site on the main island and finishes at Beacon Quay. Oak Holm and Rook Skerry lie across water. The precomputed [open tour](routing.md#several-checkpoints) includes the island cover multipliers.
+
+Select a row in **Itinerary** to highlight the stop on the terrain and profile. Each row gives the cumulative horizontal length since departure. The detail below the list gives the length, ascent and cost from the previous visit. Moving over the profile temporarily changes the marker. Leaving the chart brings it back to the selected stop. Choose that row again to clear the selection.
+
+**Route JSON** saves the complete line with each visit linked to a path vertex. Like the other vector exports, its coordinates stay in the original map units. The terrain model and image are separate downloads.
+
 ## Move around
 
 - Drag to orbit. Hold Shift while dragging to pan. On a touch screen use two fingers to pan and pinch. A wheel zooms about the pointer.

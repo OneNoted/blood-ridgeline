@@ -3,6 +3,8 @@ const survey = JSON.parse(element("survey").textContent)
 const model = readTerrain(survey.glb)
 const route = survey.route?.features[0]
 const trace = profileSamples(route)
+const visits = route?.properties.visits || []
+let stopIndex = -1
 const island = survey.sites.length > 0
 const unit = island ? "m" : "u"
 const canvas = element("relief")
@@ -34,6 +36,56 @@ if (route) {
   element("endpoints").textContent = island ? "Westhaven to Beacon Quay" : "Start to destination"
   element("run").textContent = distance(route.properties.length)
   element("climb").textContent = distance(route.properties.ascent) + " ascent"
+}
+
+function visitName(v) {
+  const match = survey.sites.find(s => s.cell.col === v.col && s.cell.row === v.row)
+  return match?.name || "Cell " + v.col + ", " + v.row
+}
+
+function showVisit(i) {
+  stopIndex = stopIndex === i ? -1 : i
+  if (stopIndex >= 0 && !camera.trail) {
+    camera.trail = true
+    updatePanel()
+  }
+  selectTrace(stopIndex < 0 ? -1 : visits[stopIndex].vertex)
+}
+
+function updateVisits() {
+  if (!visits.length) return
+  const i = visits.findIndex(v => v.vertex === selected)
+  Array.from(element("stops").children).forEach((item, index) => {
+    item.setAttribute("aria-pressed", String(i === index))
+  })
+  let label = "Total cost " + format(route.properties.cost, 1) + " · Select a stop to inspect the trip."
+  if (i === 0) label = "Start at " + visitName(visits[0]) + " · " + distance(trace[0].point[2]) + " elevation"
+  if (i > 0) {
+    const v = visits[i], from = visits[i - 1]
+    label = "From " + visitName(from) + " · " + distance(v.length - from.length) +
+      " · " + distance(v.ascent - from.ascent) + " ascent · Cost " + format(v.cost - from.cost, 1)
+  }
+  element("leg").textContent = label
+}
+
+if (visits.length) {
+  element("itinerary").hidden = false
+  element("path-card").parentElement.classList.add("tour")
+  element("path-heading").textContent = island ? "Expedition" : "Tour"
+  const title = { open: "Open tour", fixed: "Fixed order", loop: "Round trip" }
+  element("endpoints").textContent = title[route.properties.tour] + " · " + (visits.length - 1) + (visits.length === 2 ? " leg" : " legs")
+  for (const [i, v] of visits.entries()) {
+    const button = document.createElement("button")
+    const label = visitName(v)
+    button.setAttribute("aria-label", "Visit " + (i + 1) + ", " + label + ", " + distance(v.length) + " from start")
+    for (const text of [i + 1, label, distance(v.length)]) {
+      const field = document.createElement("span")
+      field.textContent = text
+      button.appendChild(field)
+    }
+    button.onclick = () => showVisit(i)
+    element("stops").appendChild(button)
+  }
 }
 
 function updatePanel() {
@@ -86,9 +138,9 @@ function annotate() {
     ctx.lineWidth = 2.8
     ctx.strokeStyle = "#b83417"
     ctx.stroke()
+    for (const v of visits) dot(trace[v.vertex].point, "#b83417", 4)
     dot(trace[0].point, "#b83417", 4)
     dot(trace.at(-1).point, "#b83417", 4)
-    if (selected >= 0) dot(trace[selected].point, "#d4401b", 6)
   }
   if (camera.sites) {
     const labels = []
@@ -123,6 +175,7 @@ function annotate() {
     }
   }
   if (pinned) dot(pinned, "#1c4868", 5)
+  if (camera.trail && selected >= 0) dot(trace[selected].point, "#d4401b", 7)
   ctx.restore()
 }
 
@@ -150,6 +203,17 @@ function drawProfile() {
   chart.lineTo(3, h)
   chart.fillStyle = "#b43d2124"
   chart.fill()
+  for (const v of visits) {
+    const [x, y] = point(trace[v.vertex])
+    chart.beginPath()
+    chart.arc(x, y, 3.2, 0, 2 * Math.PI)
+    chart.fillStyle = "#b43d21"
+    chart.fill()
+    chart.strokeStyle = "#fffdf1"
+    chart.lineWidth = 1.2
+    chart.stroke()
+  }
+  updateVisits()
   if (selected >= 0 || trace.length === 1) {
     const sample = trace[Math.max(0, selected)]
     const [x, y] = point(sample)
@@ -243,6 +307,7 @@ element("further").onclick = () => { zoom(1 / 1.3); draw() }
 element("reset").onclick = () => {
   Object.assign(camera, defaults)
   selected = -1
+  stopIndex = -1
   pinned = null
   readout(null)
   drawProfile()
@@ -320,9 +385,9 @@ profile.onpointermove = profile.onpointerdown = e => {
   while (i + 1 < trace.length && trace[i + 1].run + trace[i].run < 2 * run) i++
   selectTrace(i)
 }
-profile.onpointerleave = () => selectTrace(-1)
+profile.onpointerleave = () => selectTrace(visits[stopIndex]?.vertex ?? -1)
 profile.onkeydown = e => {
-  if (e.key === "Escape") { selectTrace(-1); return }
+  if (e.key === "Escape") { stopIndex = -1; selectTrace(-1); return }
   if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return
   e.preventDefault()
   selectTrace(clamp(selected + (e.key === "ArrowLeft" ? -1 : 1), 0, trace.length - 1))
@@ -335,6 +400,7 @@ function save(blob, filename) {
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 8000)
 }
+element("save-route").onclick = () => save(new Blob([JSON.stringify(survey.route)], { type: "application/json" }), "tour.json")
 element("save-model").onclick = () => save(new Blob([model.bytes], { type: "model/gltf-binary" }), "terrain.glb")
 element("save-image").onclick = () => { draw(); canvas.toBlob(blob => { if (blob) save(blob, "relief.png") }) }
 window.addEventListener("resize", () => { schedule(); drawProfile() })

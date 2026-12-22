@@ -1,0 +1,20 @@
+namespace ridgeline
+
+test "a Gannet expedition begins and finishes at the two landings and leaves out islets" {
+    let frame = Frame { west: 10000.0, south: 20000.0, cols: 160, rows: 120, cell: 30.0 }
+    let stops = expedition_stops(frame, gannet_marks())?
+    assert stops.len() == 7
+    assert stops[0] == 59 * 160 + 20
+    assert stops[1] == 38 * 160 + 51
+    assert stops[5] == 93 * 160 + 103
+    assert stops[6] == 65 * 160 + 123
+}
+
+test "a custom tour scene keeps the visit addresses at the original path vertices" {
+    let grid = terrain_block(2, [1.0, 2.0, 3.0, 4.0])
+    let rules = Travel { distance_only: true }
+    let trip = tour(grid, [1, 3, 0], rules, "loop")?
+    let data = scene_payload(grid, "[]", tour_json(grid, trip, rules)?)?
+    assert data.contains("\"tour\":\"loop\"") && data.contains("\"visits\":[{\"stop\":0,\"vertex\":0")
+    assert !data.contains("<")
+}

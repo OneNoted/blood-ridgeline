@@ -18,7 +18,30 @@ fn scene_payload(grid: Grid, sites: str, route: str) -> str fails { Problem } {
     data
 }
 
+fn expedition_stops(frame: Frame, marks: Vec<Landmark>) -> Vec<u64> fails { Problem } {
+    let stops: Vec<u64> = []
+    let finish = NO_CELL
+    for site in marks {
+        if site.kind == "islet" { continue }
+        let cell = cell_index(frame, site.col, site.row)?
+        if site.kind == "landing" && stops.len() > 0 { finish = cell }
+        else { stops.push(cell) }
+    }
+    if finish == NO_CELL { fail Problem { why: "missing island destination" } }
+    stops.push(finish)
+    stops
+}
+
+fn expedition_scene(survey: Survey) -> str fails { Problem } {
+    let stops = expedition_stops(survey.terrain.frame, survey.marks)?
+    let rules = Travel { friction: survey.friction }
+    let plan = tour(survey.terrain, stops, rules, "open")?
+    let route = tour_json(survey.terrain, plan, rules)?
+    scene_payload(survey.base, mark_json(survey), route)?
+}
+
 fn scene_command(args: Vec<str>) -> str needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
+    if args.len() == 2 && args[1] == "--expedition" { return expedition_scene(gannet_survey()?)? }
     if args.len() == 1 {
         let survey = gannet_survey()?
         let journey = gannet_crossing(survey)?
@@ -27,6 +50,8 @@ fn scene_command(args: Vec<str>) -> str needs { std.sys.Fs } fails { Problem, st
     }
     if args.len() != 2 && args.len() < 6 { fail Problem { why: "expected a grid and optionally two endpoint cells" } }
     let grid = read_grid(args[1])?
-    let path = if args.len() == 2 { "null" } else { route_command(grid, args)? }
+    let path = if args.len() == 2 { "null" }
+        else if args[2] == "tour" { tour_command(grid, args, 3)? }
+        else { route_command(grid, args)? }
     scene_payload(grid, "[]", path)?
 }

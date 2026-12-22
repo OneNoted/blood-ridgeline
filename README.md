@@ -33,6 +33,10 @@ mise run run -- scene examples/notch.asc 0 0 4 3 > pass.html
 mise run run -- glb examples/notch.asc > pass.glb
 ```
 
+### Follow the seven-stop expedition
+
+Open `build/expedition.html` for a 6.78 km traverse of the main island. Select a checkpoint to mark the same position in the terrain and elevation profile, inspect the incoming leg or download the full route. The [scene guide](docs/scene.md#follow-an-expedition) shows how to export a custom tour.
+
 ## Survey Gannet Reach
 
 Gannet Reach is a fictional island built from warped landforms and local height variations. All three layers cover the same 4,800 by 3,600 meters. No external map data is used.

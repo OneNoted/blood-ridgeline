@@ -6,6 +6,8 @@ const HELP: str = """
     ridgeline survey [GRID INTERVAL [FRICTION]]
     ridgeline view [GRID INTERVAL [FRICTION]]
     ridgeline scene [GRID [C1 R1 C2 R2 [travel options]]]
+    ridgeline scene --expedition
+    ridgeline scene GRID tour fixed|open|loop C1 R1 C2 R2 ... [travel options]
     ridgeline sheet [GRID INTERVAL [MIN_CELLS]]
     ridgeline hgt-info FILE.hgt
     ridgeline hgt FILE.hgt [COLUMN ROW WIDTH HEIGHT [STRIDE]]

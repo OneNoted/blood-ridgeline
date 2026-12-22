@@ -64,6 +64,11 @@
       <p id="endpoints"></p>
       <canvas id="path" tabindex="0" aria-label="Elevation profile. Select a point or use left and right arrows."></canvas>
       <div class="ends" id="path-data"><span id="run"></span><span id="climb"></span></div>
+      <section id="itinerary" aria-label="Checkpoint visits" hidden>
+        <div class="ends"><h3>Itinerary</h3><button id="save-route"><svg aria-hidden="true"><use href="#i-download"/></svg>Route JSON</button></div>
+        <div id="stops"></div>
+        <p id="leg" aria-live="polite"></p>
+      </section>
     </section>
     <div id="surface"><svg aria-hidden="true"><use href="#i-cube"/></svg><span id="counts"></span></div>
   </aside>
