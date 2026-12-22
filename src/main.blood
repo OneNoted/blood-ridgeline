@@ -3,6 +3,7 @@ namespace ridgeline
 const HELP: str = """
     ridgeline island [land|bed|cover|info] [CELL]
     ridgeline sites
+    ridgeline survey [GRID INTERVAL [FRICTION]]
     ridgeline sheet [GRID INTERVAL [MIN_CELLS]]
     ridgeline tiff-info FILE.tif
     ridgeline place FILE.tif WEST SOUTH CELL
@@ -68,6 +69,7 @@ fn read_grid(path: str) -> Grid needs { std.sys.Fs } fails { Problem, std.sys.Io
 
 fn dispatch(args: Vec<str>) -> str needs { std.sys.Fs } fails { Problem, std.sys.IoError } {
     if args.len() == 0 || (args.len() == 1 && args[0] == "--help") { return HELP }
+    if args[0] == "survey" { return survey_command(args)? }
     if args[0] == "sites" && args.len() == 1 { return mark_json(gannet_survey()?) }
     if args[0] == "sheet" && args.len() == 1 { return render_sheet(gannet_survey()?, 25.0, 70)? }
     if args[0] == "sheet" && (args.len() == 3 || args.len() == 4) {

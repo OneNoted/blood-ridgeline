@@ -33,6 +33,8 @@ Open `gannet.svg` to see the crossing from Westhaven to Beacon Quay. The route g
 
 The 30-meter land grid masks the sea. `bed` retains the negative elevations offshore and `cover` assigns travel multipliers for the shore, scrub, wet ground and exposed heights. A cell size between 15 and 120 meters must divide both map dimensions exactly. Cell addresses in the examples refer to the default 30-meter survey.
 
+Use `survey` to export the land, relief image, contour lines and flow graph together. [Survey interchange](docs/survey.md) describes the JSON fields and bounds.
+
 ### Print your own map
 
 ```sh

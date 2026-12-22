@@ -55,12 +55,24 @@ fn land_tint(fraction: f64) -> Color {
     mix_color(scree, rock, (t - 0.77) / 0.23)
 }
 
-fn map_pixels(survey: Survey) -> std.bytes.Bytes fails { Problem } {
+struct MapLayers {
+    pixels: std.bytes.Bytes
+    slope: Vec<f64> = []
+    aspect: Vec<f64> = []
+}
+
+fn map_layers(survey: Survey, gradients: bool) -> MapLayers fails { Problem } {
     let grid = survey.terrain
     let f = grid.frame
     let span = automatic_range(grid)
     let sun = sunlight(315.0, 42.0)?
     let output = std.bytes.Bytes.with_capacity((4 * f.cols + 1) * f.rows)
+    let slopes: Vec<f64> = []
+    let angles: Vec<f64> = []
+    if gradients {
+        slopes.resize(grid.z.len(), VOID)
+        angles.resize(grid.z.len(), VOID)
+    }
     for i in 0..grid.z.len() {
         if i % f.cols == 0 { output.push(0u8) }
         let z = grid.z[i]
@@ -74,14 +86,18 @@ fn map_pixels(survey: Survey) -> std.bytes.Bytes fails { Problem } {
         }
         let t = if span.high == span.low { 0.5 } else { (z - span.low) / (span.high - span.low) }
         let local = neighborhood(grid, i)
+        if gradients {
+            slopes[i] = inclination(local)
+            angles[i] = aspect(local)
+        }
         let gain = if local.fit { 0.52 + 0.73 * intensity(local, sun) } else { 1.0 }
         paint(mut output, land_tint(t), gain)
         output.push(255u8)
     }
-    output
+    MapLayers { pixels: output, slope: slopes, aspect: angles }
 }
 
 fn map_png(survey: Survey) -> std.bytes.Bytes fails { Problem } {
     let f = survey.terrain.frame
-    rgba_png(f.cols, f.rows, map_pixels(survey)?)?
+    rgba_png(f.cols, f.rows, map_layers(survey, false)?.pixels)?
 }

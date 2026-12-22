@@ -1,0 +1,42 @@
+namespace ridgeline
+
+fn bare_survey(grid: Grid) -> Survey { Survey { terrain: grid, base: grid } }
+
+test "survey rasters preserve the same angles as terrain layers" {
+    let grid = plane_grid()?
+    let map = map_layers(bare_survey(grid), true)?
+    assert map.slope.len() == 6 && map.aspect.len() == 6
+    for i in 0..6 {
+        assert near(map.slope[i], 10.0.sqrt().atan() * DEG)
+        assert near(map.aspect[i], 198.43494882)
+    }
+    let plain = map_layers(bare_survey(grid), false)?
+    assert plain.slope.len() == 0 && plain.aspect.len() == 0
+    assert plain.pixels.len() == 26 && plain.pixels.len() == map.pixels.len()
+}
+
+test "survey columns distinguish holes from undefined slope and flat aspect" {
+    let grid = square("1 -9999 1 1")?
+    let text = survey_json(bare_survey(grid), 5.0)?
+    assert text.contains("\"z\":[1,null,1,1]")
+    assert text.contains("\"slope\":[0,null,0,0]")
+    assert text.contains("\"aspect\":[null,null,null,null]")
+    assert text.contains("\"to\":[0,null,2,3]") && text.contains("\"count\":[1,null,1,1]")
+    assert text.contains("\"friction\":[]") && text.contains("\"sites\":[]")
+    assert !text.contains("<") && !text.contains(">")
+}
+
+test "invalid survey inputs fail before packing any imagery" {
+    let grid = plane_grid()?
+    let empty = square("-9999 -9999 -9999 -9999")?
+    let angular = grid
+    angular.frame.crs = Reference { model: 2, code: 4326 }
+    let huge = Grid { frame: Frame { cols: 257, rows: 256, west: 0.0, south: 0.0, cell: 1.0 } }
+    huge.z.resize(257 * 256, 1.0)
+    for invalid in [empty, angular, huge] {
+        let rejected = try { let _ = survey_json(bare_survey(invalid), 1.0)?; false } catch { Problem { .. } => true }
+        assert rejected
+    }
+    let bad = try { let _ = survey_json(bare_survey(grid), 0.0)?; false } catch { Problem { .. } => true }
+    assert bad
+}
