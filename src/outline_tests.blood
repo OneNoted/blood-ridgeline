@@ -18,8 +18,8 @@ test "a rectangle retains just its four corners in counterclockwise order" {
     assert shape.sides == 10
     let mask = select_band(grid, all_heights())?
     let text = outline_json(grid, mask, NO_CELL)?
-    assert text.contains("\"area\":24") && text.contains("\"perimeter\":20")
-    assert text.contains("\"centroid\":[10,11]")
+    assert text.contains("\"area\":24.0") && text.contains("\"perimeter\":20.0")
+    assert text.contains("\"centroid\":[10.0,11.0]")
 }
 
 test "a hole touching the exterior at one vertex stays a separate simple ring" {

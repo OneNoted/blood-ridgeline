@@ -15,7 +15,7 @@ test "generic sheets include embedded pixels and paths but no fictional names" {
     let svg = grid_sheet(plane_grid()?, 2.0, 1)?
     assert svg.starts_with("<svg") && svg.ends_with("</svg>")
     assert svg.contains("data:image/png;base64,iVBOR") && svg.contains("id='contours'")
-    assert svg.contains("id='drainage'") && svg.contains("data-level='10'")
+    assert svg.contains("id='drainage'") && svg.contains("data-level='10.0'")
     assert !svg.contains("Gannet") && !svg.contains("<script")
 }
 

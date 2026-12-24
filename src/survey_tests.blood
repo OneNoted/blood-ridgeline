@@ -18,8 +18,8 @@ test "survey rasters preserve the same angles as terrain layers" {
 test "survey columns distinguish holes from undefined slope and flat aspect" {
     let grid = square("1 -9999 1 1")?
     let text = survey_json(bare_survey(grid), 5.0)?
-    assert text.contains("\"z\":[1,null,1,1]")
-    assert text.contains("\"slope\":[0,null,0,0]")
+    assert text.contains("\"z\":[1.0,null,1.0,1.0]")
+    assert text.contains("\"slope\":[0.0,null,0.0,0.0]")
     assert text.contains("\"aspect\":[null,null,null,null]")
     assert text.contains("\"to\":[0,null,2,3]") && text.contains("\"count\":[1,null,1,1]")
     assert text.contains("\"friction\":[]") && text.contains("\"sites\":[]")
