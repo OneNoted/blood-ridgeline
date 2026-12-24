@@ -95,10 +95,15 @@ test "projecting keeps the center post, the mask and the edge of support" {
 
 test "other references, wide grids and poles are refused" {
     let datum = around(0.0, 0.0, 0.1)
-    datum.crs = .Geographic(.Some(4269))
+    datum.crs = .Geographic(.Some(4267))
     assert (try TangentPlane.over(datum)) is .Err(.NotGeographic) && (try TangentPlane.over(kit.plane().frame)) is .Err(.NotGeographic)
     assert (try TangentPlane.over(around(0.0, 0.0, 3.1))) is .Err(.Wide)
     assert (try TangentPlane.over(around(180.0, 50.0, 0.1))) is .Err(.OffGlobe) && (try TangentPlane.over(around(0.0, -89.5, 0.5))) is .Err(.OffGlobe)
+}
+
+test "references that share an ellipsoid share the plane" {
+    let f = around(-122.0, 47.0, 1.0)
+    for code in SAME_ELLIPSOID { assert TangentPlane.over(terrain.Frame { crs: .Geographic(.Some(code)), ..f })? == TangentPlane.over(f)? }
 }
 
 test "an exact tie between four posts goes southeast" {

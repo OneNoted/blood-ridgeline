@@ -104,7 +104,7 @@ impl std.Show for Refusal {
             .Tiff(fault) => "$fault",
             .Hgt(fault) => "$fault",
             .Csv { line, fault } => "line $line: $fault",
-            .NotGeographic => "expected a geographic EPSG 4326 grid",
+            .NotGeographic => "expected a grid in degrees on WGS 84, NAD83, ETRS89, SWEREF99 or GDA2020",
             .OffGlobe => "grid posts must lie between meridians -180 and 180 and exclude the poles",
             .Wide => "the local projection covers at most six degrees per axis",
             .FarPosition => "expected longitude and latitude within six degrees of the origin",

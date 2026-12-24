@@ -4,6 +4,12 @@ const MAJOR_AXIS: f64 = 6378137.0
 const FLATTENING: f64 = 1.0 / 298.257223563
 const WIDEST: f64 = 6.0
 const SLACK: f64 = 1e-12
+const NAD83: u16 = 4269
+const NAD83_2011: u16 = 6318
+const ETRS89: u16 = 4258
+const SWEREF99: u16 = 4619
+const GDA2020: u16 = 7844
+const SAME_ELLIPSOID: [u16; 6] = [terrain.WGS84, NAD83, NAD83_2011, ETRS89, SWEREF99, GDA2020]
 
 @derive(Copy, Eq, std.Json)
 pub struct Position { pub longitude: f64, pub latitude: f64 }
@@ -19,7 +25,7 @@ priv fn position(frame: terrain.Frame, cell: u64) -> Position {
 priv fn prime_radius(k: f64, sine: f64) -> f64 { MAJOR_AXIS / (1.0 - (1.0 - k) * sine * sine).sqrt() }
 
 pub fn TangentPlane.over(frame: terrain.Frame) -> TangentPlane fails { terrain.Refusal } {
-    if frame.crs != .Geographic(.Some(terrain.WGS84)) { fail .NotGeographic }
+    if !SAME_ELLIPSOID.any({ code => frame.crs == .Geographic(.Some(code)) }) { fail .NotGeographic }
     let low = position(frame, frame.cols * (frame.rows - 1))
     let high = position(frame, frame.cols - 1)
     if low.longitude < -180.0 - SLACK || high.longitude > 180.0 + SLACK || low.latitude <= -90.0 || high.latitude >= 90.0 { fail .OffGlobe }

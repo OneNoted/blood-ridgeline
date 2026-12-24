@@ -13,20 +13,20 @@ pub enum GeoCommand {
     }
     @cli.Command(help: "Project a geographic GeoTIFF onto square cells in meters")
     Metric {
-        @cli.Command(positional: true, help: "Geographic GeoTIFF, EPSG 4326") grid: str
+        @cli.Command(positional: true, help: "GeoTIFF in degrees") grid: str
         @cli.Command(positional: true, help: "Cell size in meters") meters: f64
         @cli.Command(help: "How to read between posts", default: "linear") by: terrain.Sampling
     }
     @cli.Command(help: "Show where the local projection touches the globe")
-    Origin { @cli.Command(positional: true, help: "Geographic GeoTIFF, EPSG 4326") grid: str }
+    Origin { @cli.Command(positional: true, help: "GeoTIFF in degrees") grid: str }
     @cli.Command(help: "Convert longitude and latitude to local meters")
     Local {
-        @cli.Command(positional: true, help: "Geographic GeoTIFF, EPSG 4326") grid: str
+        @cli.Command(positional: true, help: "GeoTIFF in degrees") grid: str
         @cli.Command(positional: true, allow_non_letter_hyphens: true, help: "Position as LONGITUDE,LATITUDE") at: Pair
     }
     @cli.Command(help: "Convert local meters to longitude and latitude")
     Position {
-        @cli.Command(positional: true, help: "Geographic GeoTIFF, EPSG 4326") grid: str
+        @cli.Command(positional: true, help: "GeoTIFF in degrees") grid: str
         @cli.Command(positional: true, allow_non_letter_hyphens: true, help: "Position as EAST,NORTH") at: Pair
     }
 }

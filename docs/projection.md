@@ -42,7 +42,7 @@ A projected grid has an empty rim. The water commands let water in through measu
 
 ### Geometry
 
-The local origin is the center of the outermost source posts. Model the WGS 84 ellipsoid with semimajor axis 6,378,137 m and inverse flattening 298.257223563. For a longitude difference λ from the central meridian, latitude φ, axis ratio squared `k` and prime vertical radius `R`, the Cartesian coordinates in the rotated frame are
+The local origin is the center of the outermost source posts. Model the WGS 84 ellipsoid with semimajor axis 6,378,137 m and inverse flattening 298.257223563. NAD83, ETRS89, SWEREF99 and GDA2020 use an ellipsoid that differs by a tenth of a millimeter, so GeoTIFFs in degrees on these references are accepted too. For a longitude difference λ from the central meridian, latitude φ, axis ratio squared `k` and prime vertical radius `R`, the Cartesian coordinates in the rotated frame are
 
 ```text
 R = a / sqrt(1 - (1 - k) sin² φ)
