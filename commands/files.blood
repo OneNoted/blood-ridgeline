@@ -1,0 +1,73 @@
+namespace commands
+
+@derive(Copy, Eq)
+pub enum Problem {
+    Missing
+    Denied
+    Folder
+    Unreadable
+    TooLarge
+    NotText { at: u64 }
+}
+
+pub struct BadFile {
+    pub name: str
+    pub problem: Problem
+}
+
+pub struct BadContent {
+    pub name: str
+    pub refusal: terrain.Refusal
+}
+
+impl std.Show for Problem {
+    fn show(problem: Problem, mut out: str) {
+        out.push(match problem {
+            .Missing => "no such file",
+            .Denied => "permission denied",
+            .Folder => "this is a folder",
+            .Unreadable => "the file cannot be read",
+            .TooLarge => "the file is larger than ${terrain.MAX_BYTES / 1_048_576} MiB",
+            .NotText { at } => "invalid UTF-8 at byte $at",
+        })
+    }
+}
+
+pub service Files { fn read(name: str) -> std.bytes.Bytes fails { BadFile }; }
+
+pub layer Files.Shelf(shelf: Map<str, std.bytes.Bytes>): Files {
+    fn read(name: str) -> std.bytes.Bytes fails { BadFile } {
+        shelf.get_cloned(name) ?? fail BadFile { name: name.clone(), problem: .Missing }
+    }
+}
+
+priv fn read_text(name: str) -> str needs { Files } fails { BadFile } {
+    let bytes = Files.read(name)?
+    try { bytes.into_str()? } catch { std.Malformed { at } => fail BadFile { name: name.clone(), problem: .NotText { at } } }
+}
+
+priv fn parse_grid(move bytes: std.bytes.Bytes, name: str) -> terrain.Grid fails { BadFile, BadContent } {
+    if tiff.is_tiff(bytes) {
+        return try { tiff.Image.parse(move bytes)?.grid()? } catch { refusal => fail BadContent { name: name.clone(), refusal } }
+    }
+    let text = try { bytes.into_str()? } catch { std.Malformed { at } => fail BadFile { name: name.clone(), problem: .NotText { at } } }
+    try { terrain.Grid.from_ascii(text)? } catch { refusal => fail BadContent { name: name.clone(), refusal } }
+}
+
+pub fn read_grid(name: str) -> terrain.Grid needs { Files } fails { BadFile, BadContent } { parse_grid(Files.read(name)?, name)? }
+
+pub fn read_image(name: str) -> tiff.Image needs { Files } fails { BadFile, BadContent } {
+    let bytes = Files.read(name)?
+    try { tiff.Image.parse(move bytes)? } catch { refusal => fail BadContent { name: name.clone(), refusal } }
+}
+
+pub fn read_points(name: str) -> points.Survey needs { Files } fails { BadFile, BadContent } {
+    let text = read_text(name)?
+    try { points.Survey.parse(text)? } catch { refusal => fail BadContent { name: name.clone(), refusal } }
+}
+
+pub fn read_tiles(names: Vec<str>) -> tiles.Tiles needs { Files } fails { BadFile, BadContent, terrain.Refusal } {
+    let grids: Vec<terrain.Grid> = []
+    for name in names { grids.push(read_grid(name)?) }
+    tiles.Tiles.arrange(move grids)?
+}

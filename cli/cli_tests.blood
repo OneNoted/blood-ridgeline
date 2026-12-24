@@ -1,0 +1,59 @@
+namespace ridgeline
+
+const HILL: str = "ncols 3\nnrows 3\nxllcorner 0\nyllcorner 0\ncellsize 1\n0 0 0\n0 5 0\n0 0 0\n"
+
+struct Outcome {
+    status: u8
+    out: str
+    err: str
+}
+
+fn attempt(line: str) -> Outcome needs { std.sys.Fs, std.sys.Stdio, std.sys.Stdio.CaptureControl } fails { std.Malformed } {
+    std.sys.Stdio.Capture.clear_stdout()
+    std.sys.Stdio.Capture.clear_stderr()
+    let status = run(line.split_whitespace())
+    Outcome { status, out: std.sys.Stdio.Capture.stdout_text()?, err: std.sys.Stdio.Capture.stderr_text()? }
+}
+
+test "results go to standard output and problems to standard error" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        std.sys.write_text("hill.asc", HILL)?
+        std.sys.write_text("cut.asc", "ncols 3")?
+        let good = attempt("grid cell hill.asc 1,1")?
+        assert good.status == 0 && good.out == "{\"col\":1,\"row\":1,\"x\":1.5,\"y\":1.5,\"z\":5.0}\n" && good.err == ""
+        let missing = attempt("grid info nowhere.asc")?
+        assert missing.status == 2 && missing.out == "" && missing.err == "ridgeline: nowhere.asc: no such file\n"
+        let cut = attempt("grid info cut.asc")?
+        assert cut.status == 2 && cut.err == "ridgeline: cut.asc: line 1: incomplete ASCII grid header\n"
+        let outside = attempt("grid cell hill.asc 3,1")?
+        assert outside.status == 2 && outside.err == "ridgeline: cell 3,1 is outside the 3 by 3 grid\n"
+        assert attempt("nothing")?.status == 2 && attempt("--help")?.status == 0
+    }
+}
+
+test "a dash reads standard input" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        std.sys.Stdio.Capture.feed_text(HILL)
+        assert attempt("grid cell - 1,1")?.out.contains("\"z\":5.0")
+    }
+}
+
+test "-o writes a file and keeps standard output quiet" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        std.sys.write_text("hill.asc", HILL)?
+        for _ in 0..2 {
+            let saved = attempt("-o crop.asc grid crop hill.asc 1,1 1 1")?
+            assert saved.status == 0 && saved.out == "" && std.sys.Fs.read_text("crop.asc")?.ends_with("\n5\n")
+        }
+    }
+}
+
+test "binary data never reaches a terminal" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        std.sys.write_text("hill.asc", HILL)?
+        std.sys.Stdio.Capture.set_tty(true)
+        let shown = attempt("draw relief hill.asc")?
+        assert shown.status == 2 && shown.out == "" && shown.err == "ridgeline: Png is binary, write it to a file with -o\n"
+        assert attempt("grid info hill.asc")?.status == 0
+    }
+}

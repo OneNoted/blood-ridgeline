@@ -1,0 +1,47 @@
+namespace commands
+
+@derive(Copy, cli.Command)
+pub struct Sky {
+    @cli.Command(help: "Degrees north of the equator", value_name: "DEGREES", allow_non_letter_hyphens: true) latitude: terrain.Latitude
+    @cli.Command(help: "Degrees the sun stands north of the equator", value_name: "DEGREES", default: "0", allow_non_letter_hyphens: true) declination: terrain.Declination
+    @cli.Command(help: "Minutes between samples", default: "10") minutes: u64
+}
+
+@derive(cli.Command)
+pub enum SunCommand {
+    @cli.Command(help: "Count the hours of direct sun in a day")
+    Day { source: Source, eye: Eye, sky: Sky }
+    @cli.Command(help: "List every sample of the day")
+    Path { source: Source, eye: Eye, sky: Sky }
+    @cli.Command(help: "Draw the sky, the skyline and the path of the sun as SVG")
+    Chart { source: Source, eye: Eye, sky: Sky }
+    @cli.Command(help: "Mark the cells in direct light")
+    Shadow {
+        source: Source
+        @cli.Command(positional: true, help: "Degrees clockwise from north") azimuth: terrain.Bearing
+        @cli.Command(positional: true, help: "Degrees above the horizon") altitude: terrain.Altitude
+        @cli.Command(help: "Ignore ground farther away", value_name: "DISTANCE", default: "3000000000") radius: terrain.Range
+    }
+}
+
+priv fn Sky.study(sky: Sky, range: terrain.Range) -> terrain.SunStudy {
+    terrain.SunStudy { latitude: sky.latitude, declination: sky.declination, minutes: sky.minutes, range }
+}
+
+priv fn sun_report(source: Source, eye: Eye, sky: Sky, detail: bool) -> Document needs { Files } fails { BadFile, BadContent, terrain.Refusal } {
+    let grid = source.read()?
+    json(grid.sun_day(eye.lookout(grid)?, sky.study(eye.radius))?.report(detail))
+}
+
+pub fn SunCommand.run(command: SunCommand) -> Document needs { Files } fails { BadFile, BadContent, terrain.Refusal } {
+    match command {
+        .Day { source, eye, sky } => sun_report(source, eye, sky, false)?,
+        .Path { source, eye, sky } => sun_report(source, eye, sky, true)?,
+        .Chart { source, eye, sky } => {
+            let grid = source.read()?
+            let from = eye.lookout(grid)?
+            text(.Svg, draw.sky(grid, from, grid.sun_day(from, sky.study(eye.radius))?)?)
+        },
+        .Shadow { source, azimuth, altitude, radius } => raster(source.read()?.shadow(azimuth, altitude, radius)?),
+    }
+}

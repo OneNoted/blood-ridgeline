@@ -1,0 +1,49 @@
+namespace commands
+
+@derive(Copy, Eq)
+pub struct CellName {
+    pub col: u64
+    pub row: u64
+}
+
+@derive(Copy, Eq)
+pub struct Pair {
+    pub x: f64
+    pub y: f64
+}
+
+priv fn halves(texts: Vec<str>, expected: str) -> (str, str) fails { cli.ValueError } {
+    let text = if texts.is_empty() { "" } else { texts[texts.len() - 1].clone() }
+    let pair = text.split_once(",") ?? fail cli.ValueError { text, expected: expected.clone() }
+    (pair.before, pair.after)
+}
+
+impl cli.Value for CellName {
+    fn kind() -> cli.Kind { .One }
+    fn read(move texts: Vec<str>) -> Self fails { cli.ValueError } {
+        let expected = "a column and a row such as 3,0"
+        let (col, row) = halves(texts, expected)?
+        CellName {
+            col: std.num.parse_u64(col) ?? fail cli.ValueError { text: "$col,$row", expected },
+            row: std.num.parse_u64(row) ?? fail cli.ValueError { text: "$col,$row", expected },
+        }
+    }
+    fn choices() -> Vec<str> { [] }
+}
+
+impl cli.Value for Pair {
+    fn kind() -> cli.Kind { .One }
+    fn read(move texts: Vec<str>) -> Self fails { cli.ValueError } {
+        let expected = "two numbers such as 440,150"
+        let (x, y) = halves(texts, expected)?
+        Pair {
+            x: terrain.finite(x) ?? fail cli.ValueError { text: "$x,$y", expected },
+            y: terrain.finite(y) ?? fail cli.ValueError { text: "$x,$y", expected },
+        }
+    }
+    fn choices() -> Vec<str> { [] }
+}
+
+pub fn CellName.on(cell: CellName, f: terrain.Frame) -> u64 fails { terrain.Refusal } { f.at(cell.col, cell.row)? }
+
+pub fn Pair.point(pair: Pair) -> terrain.Point { terrain.Point { x: pair.x, y: pair.y } }

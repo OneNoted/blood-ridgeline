@@ -1,0 +1,59 @@
+namespace commands
+
+@derive(cli.Command)
+pub enum FlowCommand {
+    @cli.Command(help: "Summarize outlets and the largest basin")
+    Report { source: Source }
+    @cli.Command(help: "Map one measure of the drainage")
+    Layer {
+        source: Source
+        @cli.Command(positional: true, help: "What to map") layer: terrain.FlowLayer
+    }
+    @cli.Command(help: "Mark every cell that drains through one cell")
+    Watershed {
+        source: Source
+        @cli.Command(positional: true, help: "Cell as COLUMN,ROW") at: CellName
+    }
+    @cli.Command(help: "Outline a watershed as GeoJSON polygons")
+    Catchment {
+        source: Source
+        @cli.Command(positional: true, help: "Cell as COLUMN,ROW") at: CellName
+    }
+    @cli.Command(help: "Follow the water from one cell to its outlet")
+    Trace {
+        source: Source
+        @cli.Command(positional: true, help: "Cell as COLUMN,ROW") at: CellName
+    }
+    @cli.Command(help: "Draw channels as GeoJSON lines")
+    Streams {
+        source: Source
+        @cli.Command(positional: true, help: "Fewest contributing cells") least: u64
+    }
+}
+
+pub fn FlowCommand.run(command: FlowCommand) -> Document needs { Files } fails { BadFile, BadContent, terrain.Refusal } {
+    match command {
+        .Report(source) => {
+            let grid = source.read()?
+            json(grid.flow()?.report(grid))
+        },
+        .Layer { source, layer } => raster(source.read()?.flow()?.layer(layer)),
+        .Watershed { source, at } => {
+            let flow = source.read()?.flow()?
+            raster(flow.watershed(at.on(flow.filled.frame)?)?)
+        },
+        .Catchment { source, at } => {
+            let grid = source.read()?
+            let target = at.on(grid.frame)?
+            json(grid.outlines(grid.flow()?.upstream(target)?, .Some(target)))
+        },
+        .Trace { source, at } => {
+            let flow = source.read()?.flow()?
+            json(flow.collect([flow.trace(at.on(flow.filled.frame)?)?]))
+        },
+        .Streams { source, least } => {
+            let flow = source.read()?.flow()?
+            json(flow.collect(flow.streams(least)?))
+        },
+    }
+}

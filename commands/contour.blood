@@ -1,0 +1,34 @@
+namespace commands
+
+@derive(cli.Command)
+pub enum ContourCommand {
+    @cli.Command(help: "Trace connected lines at given heights")
+    At {
+        source: Source
+        @cli.Command(positional: true, allow_non_letter_hyphens: true, help: "Increasing heights") heights: Vec<f64>
+    }
+    @cli.Command(help: "Trace connected lines at a regular interval")
+    Every {
+        source: Source
+        @cli.Command(positional: true, help: "Height between two lines") interval: f64
+    }
+    @cli.Command(help: "List the single crossings of every square")
+    Segments {
+        source: Source
+        @cli.Command(positional: true, allow_non_letter_hyphens: true, help: "Increasing heights") heights: Vec<f64>
+    }
+}
+
+pub fn ContourCommand.run(command: ContourCommand) -> Document needs { Files } fails { BadFile, BadContent, terrain.Refusal } {
+    match command {
+        .At { source, heights } => {
+            let grid = source.read()?
+            json(grid.contour_report(grid.isolines(terrain.Levels.of(heights)?)?))
+        },
+        .Every { source, interval } => {
+            let grid = source.read()?
+            json(grid.contour_report(if grid.regular_levels(interval)? is .Some(levels) { grid.isolines(levels)? } else { [] }))
+        },
+        .Segments { source, heights } => json(source.read()?.segment_report(terrain.Levels.of(heights)?)?),
+    }
+}

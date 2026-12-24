@@ -1,0 +1,95 @@
+namespace commands
+
+@derive(Copy, Eq, cli.Value)
+pub enum FillView { Report, Height, Depth }
+
+@derive(Copy, cli.Command)
+pub struct Inlet {
+    @cli.Command(help: "Let water in at one cell instead of the whole edge", value_name: "COLUMN,ROW")
+    from: Option<CellName>
+}
+
+@derive(cli.Command)
+pub enum WaterCommand {
+    @cli.Command(help: "Map the first stage at which water arrives")
+    Spill { source: Source, inlet: Inlet }
+    @cli.Command(help: "Map the depth of connected water")
+    Pool {
+        source: Source
+        @cli.Command(positional: true, allow_non_letter_hyphens: true, help: "Water level") stage: terrain.Height
+        inlet: Inlet
+    }
+    @cli.Command(help: "Keep the ground that stays dry")
+    Dry {
+        source: Source
+        @cli.Command(positional: true, allow_non_letter_hyphens: true, help: "Water level") stage: terrain.Height
+        inlet: Inlet
+    }
+    @cli.Command(help: "Outline connected water as GeoJSON polygons")
+    Shore {
+        source: Source
+        @cli.Command(positional: true, allow_non_letter_hyphens: true, help: "Water level") stage: terrain.Height
+        inlet: Inlet
+    }
+    @cli.Command(help: "Measure area and volume at several stages")
+    Stages {
+        source: Source
+        @cli.Command(positional: true, allow_non_letter_hyphens: true, help: "Increasing water levels") stages: Vec<f64>
+        inlet: Inlet
+    }
+    @cli.Command(help: "Find the stage that holds a volume")
+    Capacity {
+        source: Source
+        @cli.Command(positional: true, help: "Volume to store") volume: terrain.Volume
+        inlet: Inlet
+    }
+    @cli.Command(help: "Fill closed hollows to their spill height")
+    Fill {
+        source: Source
+        @cli.Command(help: "What to write", default: "report") show: FillView
+    }
+}
+
+priv fn flood(source: Source, inlet: Inlet) -> (terrain.Grid, terrain.Flood) needs { Files } fails { BadFile, BadContent, terrain.Refusal } {
+    let grid = source.read()?
+    let cell: Option<u64> = if inlet.from is .Some(at) { .Some(at.on(grid.frame)?) } else { .None }
+    let water = grid.connected_water(cell)?
+    (grid, water)
+}
+
+pub fn WaterCommand.run(command: WaterCommand) -> Document needs { Files } fails { BadFile, BadContent, terrain.Refusal } {
+    match command {
+        .Spill { source, inlet } => raster(flood(source, inlet)?.1.level),
+        .Pool { source, stage, inlet } => {
+            let (grid, water) = flood(source, inlet)?
+            raster(water.pool(grid, stage))
+        },
+        .Dry { source, stage, inlet } => {
+            let (grid, water) = flood(source, inlet)?
+            raster(water.dry(grid, stage))
+        },
+        .Shore { source, stage, inlet } => {
+            let (grid, water) = flood(source, inlet)?
+            json(grid.outlines(water.wet(stage), .None))
+        },
+        .Stages { source, stages, inlet } => {
+            let levels = terrain.Levels.of(stages)?
+            let (grid, water) = flood(source, inlet)?
+            json(water.storage(grid, levels))
+        },
+        .Capacity { source, volume, inlet } => {
+            let (grid, water) = flood(source, inlet)?
+            json(water.capacity(grid, volume)?)
+        },
+        .Fill { source, show } => {
+            let grid = source.read()?
+            grid.frame.planar()?
+            let filled = grid.filled()
+            match show {
+                .Report => json(grid.fill_report(filled)),
+                .Height => raster(filled),
+                .Depth => raster(grid.depth_below(filled)),
+            }
+        },
+    }
+}

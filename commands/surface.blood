@@ -1,0 +1,55 @@
+namespace commands
+
+@derive(cli.Command)
+pub enum SurfaceCommand {
+    @cli.Command(help: "Fit the ground around one cell")
+    At {
+        source: Source
+        @cli.Command(positional: true, help: "Cell as COLUMN,ROW") at: CellName
+    }
+    @cli.Command(help: "Map one measure of the ground")
+    Layer {
+        source: Source
+        @cli.Command(positional: true, help: "What to map") layer: terrain.SurfaceLayer
+    }
+    @cli.Command(help: "Measure areas and volumes above and below heights")
+    Levels {
+        source: Source
+        @cli.Command(positional: true, allow_non_letter_hyphens: true, help: "Increasing heights") heights: Vec<f64>
+    }
+    @cli.Command(help: "Count how many heights each cell reaches")
+    Bands {
+        source: Source
+        @cli.Command(positional: true, allow_non_letter_hyphens: true, help: "Increasing heights") heights: Vec<f64>
+    }
+    @cli.Command(help: "List summits with their prominence and connecting pass")
+    Summits {
+        source: Source
+        @cli.Command(help: "Leave out summits that rise less", value_name: "RISE", default: "0") least: terrain.Rise
+    }
+    @cli.Command(help: "Mark the summits on a grid")
+    Peaks {
+        source: Source
+        @cli.Command(help: "Leave out summits that rise less", value_name: "RISE", default: "0") least: terrain.Rise
+    }
+}
+
+pub fn SurfaceCommand.run(command: SurfaceCommand) -> Document needs { Files } fails { BadFile, BadContent, terrain.Refusal } {
+    match command {
+        .At { source, at } => {
+            let grid = source.read()?
+            json(grid.surface_report(at.on(grid.frame)?)?)
+        },
+        .Layer { source, layer } => raster(source.read()?.layer(layer)?),
+        .Levels { source, heights } => json(source.read()?.hypsometry(terrain.Levels.of(heights)?)?),
+        .Bands { source, heights } => raster(source.read()?.bands(terrain.Levels.of(heights)?)),
+        .Summits { source, least } => {
+            let grid = source.read()?
+            json([summit.report(grid) for summit in grid.summits(least)])
+        },
+        .Peaks { source, least } => {
+            let grid = source.read()?
+            raster(grid.peaks(grid.summits(least)))
+        },
+    }
+}

@@ -1,0 +1,107 @@
+namespace commands
+
+@derive(Copy, cli.Command)
+pub struct Eye {
+    @cli.Command(positional: true, help: "Observer cell as COLUMN,ROW") at: CellName
+    @cli.Command(help: "Eye height above the ground", value_name: "HEIGHT", default: "0") eye: terrain.Above
+    @cli.Command(help: "Ignore ground farther away", value_name: "DISTANCE", default: "3000000000") radius: terrain.Range
+}
+
+@derive(cli.Command)
+pub struct Lookouts {
+    @cli.Command(positional: true, help: "CSV of x,y,eye height, one observer at a cell center per line") sites: str
+    @cli.Command(help: "Target height above the ground", value_name: "HEIGHT", default: "0") target: terrain.Above
+    @cli.Command(help: "Ignore targets farther away", value_name: "DISTANCE", default: "3000000000") radius: terrain.Range
+}
+
+@derive(cli.Command)
+pub enum SightCommand {
+    @cli.Command(help: "Read the ground along a straight line")
+    Profile { source: Source, ends: Ends }
+    @cli.Command(help: "Check one line of sight")
+    Line {
+        source: Source
+        ends: Ends
+        @cli.Command(help: "Eye height above the ground", value_name: "HEIGHT", default: "0") eye: terrain.Above
+        @cli.Command(help: "Target height above the ground", value_name: "HEIGHT", default: "0") target: terrain.Above
+    }
+    @cli.Command(help: "Map everything one observer sees")
+    Viewshed {
+        source: Source
+        eye: Eye
+        @cli.Command(help: "Target height above the ground", value_name: "HEIGHT", default: "0") target: terrain.Above
+    }
+    @cli.Command(help: "Count the observers that see each cell")
+    Coverage {
+        source: Source
+        lookouts: Lookouts
+        @cli.Command(help: "Which links to count", default: "confirmed") count: terrain.Certainty
+    }
+    @cli.Command(help: "Choose the best group of lookouts")
+    Plan {
+        source: Source
+        lookouts: Lookouts
+        @cli.Command(positional: true, help: "Most sites to choose") most: u64
+        @cli.Command(help: "Count a target only when two sites see it") twice: bool
+        @cli.Command(help: "Grid of whole numbers that weigh the targets", value_name: "GRID") weights: Option<str>
+        @cli.Command(help: "Write the coverage of the best group instead of the plan") map: bool
+    }
+    @cli.Command(help: "Find the skyline in one direction")
+    Horizon {
+        source: Source
+        eye: Eye
+        @cli.Command(positional: true, help: "Degrees clockwise from north") bearing: terrain.Bearing
+    }
+    @cli.Command(help: "Trace the skyline all around")
+    Skyline {
+        source: Source
+        eye: Eye
+        @cli.Command(help: "Number of directions", default: "72") bearings: terrain.Bearings
+    }
+}
+
+pub fn Eye.lookout(eye: Eye, grid: terrain.Grid) -> terrain.Lookout fails { terrain.Refusal } { grid.lookout(eye.at.on(grid.frame)?, eye.eye)? }
+
+priv fn Lookouts.links(lookouts: Lookouts, grid: terrain.Grid) -> terrain.Coverage needs { Files } fails { BadFile, BadContent, terrain.Refusal } {
+    grid.coverage(grid.lookouts(read_points(lookouts.sites)?)?, lookouts.target, lookouts.radius)
+}
+
+pub fn SightCommand.run(command: SightCommand) -> Document needs { Files } fails { BadFile, BadContent, terrain.Refusal } {
+    match command {
+        .Profile { source, ends } => {
+            let grid = source.read()?
+            let (start, goal) = ends.on(grid.frame)?
+            json(grid.profile(start, goal)?)
+        },
+        .Line { source, ends, eye, target } => {
+            let grid = source.read()?
+            let (start, goal) = ends.on(grid.frame)?
+            json(grid.sight_report(grid.lookout(start, eye)?, goal, target)?)
+        },
+        .Viewshed { source, eye, target } => {
+            let grid = source.read()?
+            raster(grid.viewshed(eye.lookout(grid)?, target, eye.radius))
+        },
+        .Coverage { source, lookouts, count } => {
+            let grid = source.read()?
+            let links = lookouts.links(grid)?
+            raster(links.counts(grid, links.everyone(), count))
+        },
+        .Plan { source, lookouts, most, twice, weights, map } => {
+            let grid = source.read()?
+            let demand = if weights is .Some(name) { grid.demand(read_grid(name)?)? } else { grid.even_demand() }
+            let links = lookouts.links(grid)?
+            let plan = links.plan(demand, most, if twice { .Twice } else { .Once })?
+            if map { return raster(links.counts(grid, plan.choices[most - 1].chosen, .Confirmed)) }
+            json(links.plan_report(plan, grid.frame))
+        },
+        .Horizon { source, eye, bearing } => {
+            let grid = source.read()?
+            json(grid.horizon(eye.lookout(grid)?, bearing, eye.radius)?)
+        },
+        .Skyline { source, eye, bearings } => {
+            let grid = source.read()?
+            json(grid.skyline(eye.lookout(grid)?, bearings, eye.radius)?)
+        },
+    }
+}

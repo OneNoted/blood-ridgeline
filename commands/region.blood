@@ -1,0 +1,80 @@
+namespace commands
+
+@derive(Copy, Eq, cli.Value)
+pub enum GapView { Report, Mask, Labels, Distance }
+
+@derive(Copy, Eq, cli.Value)
+pub enum RepairView { Height, Estimates, Report }
+
+@derive(Copy, cli.Command)
+pub struct Heights {
+    @cli.Command(help: "Lowest height to include", value_name: "HEIGHT") from: Option<f64>
+    @cli.Command(help: "First height to leave out", value_name: "HEIGHT") below: Option<f64>
+}
+
+@derive(cli.Command)
+pub enum RegionCommand {
+    @cli.Command(help: "Label cells that touch along their sides")
+    Label { source: Source, heights: Heights }
+    @cli.Command(help: "Drop patches that are too small")
+    Sieve {
+        source: Source
+        @cli.Command(positional: true, help: "Fewest cells to keep") least: u64
+        heights: Heights
+    }
+    @cli.Command(help: "Trace patch boundaries as GeoJSON polygons")
+    Outline { source: Source, heights: Heights }
+    @cli.Command(help: "Classify missing cells")
+    Gaps {
+        source: Source
+        @cli.Command(positional: true, help: "Largest gap that counts as small") cells: u64
+        @cli.Command(help: "What to write", default: "report") show: GapView
+    }
+    @cli.Command(help: "Estimate heights in small enclosed gaps")
+    Repair {
+        source: Source
+        @cli.Command(positional: true, help: "Largest gap to repair") cells: u64
+        @cli.Command(help: "What to write", default: "height") show: RepairView
+    }
+}
+
+priv fn Heights.band(heights: Heights) -> Option<terrain.Band> fails { terrain.Refusal } {
+    if heights.from is .None && heights.below is .None { return .None }
+    .Some(terrain.Band.of(heights.from ?? -std.f64.MAX, heights.below ?? std.f64.MAX)?)
+}
+
+pub fn RegionCommand.run(command: RegionCommand) -> Document needs { Files } fails { BadFile, BadContent, terrain.Refusal } {
+    match command {
+        .Label { source, heights } => {
+            let grid = source.read()?
+            raster(terrain.Patches.of(grid.frame, grid.selected(heights.band()?)).labels(grid))
+        },
+        .Sieve { source, least, heights } => {
+            let grid = source.read()?
+            raster(terrain.Patches.of(grid.frame, grid.selected(heights.band()?)).sieve(grid, least))
+        },
+        .Outline { source, heights } => {
+            let grid = source.read()?
+            json(grid.outlines(grid.selected(heights.band()?), .None))
+        },
+        .Gaps { source, cells, show } => {
+            let grid = source.read()?
+            let gaps = grid.gaps(cells)?
+            match show {
+                .Report => json(gaps.report()),
+                .Mask => raster(gaps.mask()),
+                .Labels => raster(gaps.labels()),
+                .Distance => raster(grid.steps_to_data()),
+            }
+        },
+        .Repair { source, cells, show } => {
+            let grid = source.read()?
+            let repair = grid.repair(cells)?
+            match show {
+                .Height => raster(repair.grid),
+                .Estimates => raster(repair.estimates(grid)),
+                .Report => json(repair.report),
+            }
+        },
+    }
+}

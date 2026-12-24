@@ -1,0 +1,29 @@
+namespace commands
+
+@derive(Copy, Eq, std.Enum)
+pub enum Format { Grid, Json, Csv, Svg, Html, Obj, Tiff, Png, Pgm, Ppm, Glb, Stl }
+
+pub struct Document {
+    pub format: Format
+    pub bytes: std.bytes.Bytes
+}
+
+pub fn Format.is_text(format: Format) -> bool {
+    match format {
+        .Grid | .Json | .Csv | .Svg | .Html | .Obj => true,
+        .Tiff | .Png | .Pgm | .Ppm | .Glb | .Stl => false,
+    }
+}
+
+priv fn text(format: Format, content: str) -> Document {
+    let bytes = std.bytes.Bytes.with_capacity(content.len() + 1)
+    bytes.push_str(content)
+    bytes.push_byte('\n')
+    Document { format, bytes }
+}
+
+priv fn binary(format: Format, move bytes: std.bytes.Bytes) -> Document { Document { format, bytes: move bytes } }
+
+priv fn raster(grid: terrain.Grid) -> Document { text(.Grid, grid.to_ascii()) }
+
+priv fn json<T: std.Json>(value: T) -> Document { text(.Json, std.json.encode(value)) }

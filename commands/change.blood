@@ -1,0 +1,33 @@
+namespace commands
+
+@derive(cli.Command)
+pub struct Surveys {
+    @cli.Command(positional: true, help: "Earlier grid") before: str
+    @cli.Command(positional: true, help: "Later grid on the same frame") after: str
+    @cli.Command(help: "Largest difference to treat as no change", value_name: "HEIGHT", default: "0") deadband: terrain.Deadband
+}
+
+@derive(cli.Command)
+pub enum ChangeCommand {
+    @cli.Command(help: "Measure cut, fill and the spread of the differences")
+    Report { surveys: Surveys }
+    @cli.Command(help: "Map the differences")
+    Grid { surveys: Surveys }
+    @cli.Command(help: "Paint loss in red and gain in blue as PNG")
+    Picture {
+        surveys: Surveys
+        @cli.Command(positional: true, help: "Difference with full color") limit: f64
+    }
+}
+
+priv fn Surveys.compare(surveys: Surveys) -> terrain.Change needs { Files } fails { BadFile, BadContent, terrain.Refusal } {
+    terrain.Change.between(read_grid(surveys.before)?, read_grid(surveys.after)?, surveys.deadband)?
+}
+
+pub fn ChangeCommand.run(command: ChangeCommand) -> Document needs { Files } fails { BadFile, BadContent, terrain.Refusal } {
+    match command {
+        .Report(surveys) => json(surveys.compare()?.report()),
+        .Grid(surveys) => raster(surveys.compare()?.grid()),
+        .Picture { surveys, limit } => binary(.Png, draw.change(surveys.compare()?, limit)?.to_png()),
+    }
+}

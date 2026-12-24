@@ -1,0 +1,109 @@
+namespace commands
+
+@derive(cli.Command)
+pub struct Rules {
+    @cli.Command(section: "Travel options", help: "Ignore slopes and count horizontal distance alone") distance: bool
+    @cli.Command(section: "Travel options", help: "Steepest slope allowed, in percent", value_name: "PERCENT") grade: Option<terrain.Grade>
+    @cli.Command(section: "Travel options", help: "Cost multipliers of at least one, where zero or a gap blocks the way", value_name: "GRID") friction: Option<str>
+}
+
+@derive(Copy, cli.Command)
+pub struct Ends {
+    @cli.Command(positional: true, help: "First cell as COLUMN,ROW") start: CellName
+    @cli.Command(positional: true, help: "Last cell as COLUMN,ROW") goal: CellName
+}
+
+@derive(cli.Command)
+pub enum TravelCommand {
+    @cli.Command(help: "Find the cheapest route")
+    Route { source: Source, ends: Ends, rules: Rules }
+    @cli.Command(help: "Visit several cells in one trip")
+    Tour {
+        source: Source
+        @cli.Command(positional: true, help: "Stops as COLUMN,ROW") stops: Vec<CellName>
+        @cli.Command(help: "Keep both ends, return to the first stop, or keep the given order", default: "open") order: terrain.Order
+        rules: Rules
+    }
+    @cli.Command(help: "List the cost between every pair of cells")
+    Matrix {
+        source: Source
+        @cli.Command(positional: true, help: "Stops as COLUMN,ROW") stops: Vec<CellName>
+        rules: Rules
+    }
+    @cli.Command(help: "Map the cost from one cell to all others")
+    Cost {
+        source: Source
+        @cli.Command(positional: true, help: "Cell as COLUMN,ROW") at: CellName
+        @cli.Command(help: "Travel towards the cell instead") reverse: bool
+        rules: Rules
+    }
+    @cli.Command(help: "Mark the cells within a budget")
+    Reach {
+        source: Source
+        @cli.Command(positional: true, help: "Cell as COLUMN,ROW") at: CellName
+        @cli.Command(positional: true, help: "Most a trip may cost") budget: terrain.Budget
+        @cli.Command(help: "Travel towards the cell instead") reverse: bool
+        rules: Rules
+    }
+    @cli.Command(help: "Mark every cell a slightly longer trip could pass")
+    Corridor {
+        source: Source
+        ends: Ends
+        @cli.Command(positional: true, help: "Cost allowed on top of the best route") extra: terrain.Budget
+        rules: Rules
+    }
+    @cli.Command(help: "Find the water level that cuts the last dry route")
+    Crossing { source: Source, ends: Ends, inlet: Inlet, rules: Rules }
+}
+
+pub fn Rules.land(rules: Rules, move grid: terrain.Grid) -> terrain.Land needs { Files } fails { BadFile, BadContent, terrain.Refusal } {
+    let land = terrain.Land.new(move grid)?
+    land.flat_only = rules.distance
+    land.steepest = rules.grade
+    if rules.friction is .Some(name) { land.with_friction(read_grid(name)?)? } else { land }
+}
+
+pub fn Ends.on(ends: Ends, f: terrain.Frame) -> (u64, u64) fails { terrain.Refusal } { (ends.start.on(f)?, ends.goal.on(f)?) }
+
+pub fn cells(names: Vec<CellName>, f: terrain.Frame) -> Vec<u64> fails { terrain.Refusal } {
+    let found: Vec<u64> = []
+    for name in names { found.push(name.on(f)?) }
+    found
+}
+
+pub fn TravelCommand.run(command: TravelCommand) -> Document needs { Files } fails { BadFile, BadContent, terrain.Refusal } {
+    match command {
+        .Route { source, ends, rules } => {
+            let land = rules.land(source.read()?)?
+            let (start, goal) = ends.on(land.grid.frame)?
+            json(land.route_report(land.route(start, goal)?))
+        },
+        .Tour { source, stops, order, rules } => {
+            let land = rules.land(source.read()?)?
+            json(land.tour_report(land.tour(cells(stops, land.grid.frame)?, order)?))
+        },
+        .Matrix { source, stops, rules } => {
+            let land = rules.land(source.read()?)?
+            json(land.table(cells(stops, land.grid.frame)?)?.report(land.grid))
+        },
+        .Cost { source, at, reverse, rules } => {
+            let land = rules.land(source.read()?)?
+            raster(land.costs(at.on(land.grid.frame)?, reverse)?)
+        },
+        .Reach { source, at, budget, reverse, rules } => {
+            let land = rules.land(source.read()?)?
+            raster(land.within(at.on(land.grid.frame)?, budget, reverse)?)
+        },
+        .Corridor { source, ends, extra, rules } => {
+            let land = rules.land(source.read()?)?
+            let (start, goal) = ends.on(land.grid.frame)?
+            raster(land.corridor(start, goal, extra)?)
+        },
+        .Crossing { source, ends, inlet, rules } => {
+            let land = rules.land(source.read()?)?
+            let (start, goal) = ends.on(land.grid.frame)?
+            let water: Option<u64> = if inlet.from is .Some(at) { .Some(at.on(land.grid.frame)?) } else { .None }
+            json(land.crossing_report(land.crossing(start, goal, water)?))
+        },
+    }
+}

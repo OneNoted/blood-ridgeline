@@ -1,0 +1,76 @@
+namespace commands
+
+@derive(cli.Command)
+@cli.Command(name: "ridgeline", version: "ridgeline 0.24.0", about: "Analyse terrain: relief, water, routes, views and maps from elevation grids", after_help: """
+    GRID is an ESRI ASCII grid or an uncompressed GeoTIFF, and - reads it from standard input.
+    Cells are COLUMN,ROW: columns run east from zero, rows run south from zero.
+    Results go to standard output, or to a file with -o.
+
+    Try: ridgeline travel route examples/spur.asc 0,3 8,3
+         ridgeline atlas island -o gannet.html
+    """)
+pub struct Ridgeline {
+    @cli.Command(short: "o", help: "Write the result to a file", value_name: "FILE")
+    pub output: Option<str>
+    pub command: Command
+}
+
+@derive(cli.Command)
+pub enum Command {
+    @cli.Command(help: "Describe, sample, reshape and convert a grid")
+    Grid { command: GridCommand }
+    @cli.Command(help: "Measure slopes, levels and summits")
+    Surface { command: SurfaceCommand }
+    @cli.Command(help: "Label and outline patches, inspect and repair gaps")
+    Region { command: RegionCommand }
+    @cli.Command(help: "Trace contour lines")
+    Contour { command: ContourCommand }
+    @cli.Command(help: "Raise water: pools, shores, storage and filled hollows")
+    Water { command: WaterCommand }
+    @cli.Command(help: "Follow drainage: streams, watersheds and catchments")
+    Flow { command: FlowCommand }
+    @cli.Command(help: "Plan routes, tours and the area within reach")
+    Travel { command: TravelCommand }
+    @cli.Command(help: "Check lines of sight, viewsheds, skylines and lookouts")
+    Sight { command: SightCommand }
+    @cli.Command(help: "Chart direct sunlight and terrain shadows")
+    Sun { command: SunCommand }
+    @cli.Command(help: "Turn scattered survey points into a grid")
+    Points { command: PointsCommand }
+    @cli.Command(help: "Join survey tiles and level their seams")
+    Tiles { command: TilesCommand }
+    @cli.Command(help: "Compare two surveys of the same ground")
+    Change { command: ChangeCommand }
+    @cli.Command(help: "Read SRTM tiles and project geographic grids to meters")
+    Geo { command: GeoCommand }
+    @cli.Command(help: "Export triangles as OBJ, glTF or a printable STL")
+    Mesh { command: MeshCommand }
+    @cli.Command(help: "Render relief images and print a map sheet")
+    Draw { command: DrawCommand }
+    @cli.Command(help: "Write offline pages: an interactive map or a 3D scene")
+    Atlas { command: AtlasCommand }
+    @cli.Command(help: "Generate Gannet Reach, a made-up island to try everything on")
+    Island { command: IslandCommand }
+}
+
+pub fn Command.run(command: Command) -> Document needs { Files } fails { BadFile, BadContent, terrain.Refusal } {
+    match command {
+        .Grid(inner) => inner.run()?,
+        .Surface(inner) => inner.run()?,
+        .Region(inner) => inner.run()?,
+        .Contour(inner) => inner.run()?,
+        .Water(inner) => inner.run()?,
+        .Flow(inner) => inner.run()?,
+        .Travel(inner) => inner.run()?,
+        .Sight(inner) => inner.run()?,
+        .Sun(inner) => inner.run()?,
+        .Points(inner) => inner.run()?,
+        .Tiles(inner) => inner.run()?,
+        .Change(inner) => inner.run()?,
+        .Geo(inner) => inner.run()?,
+        .Mesh(inner) => inner.run()?,
+        .Draw(inner) => inner.run()?,
+        .Atlas(inner) => inner.run()?,
+        .Island(inner) => inner.run()?,
+    }
+}

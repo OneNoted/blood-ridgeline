@@ -1,0 +1,72 @@
+namespace commands
+
+@derive(cli.Command)
+pub struct Field {
+    source: Source
+    @cli.Command(positional: true, help: "Height between two contour lines") interval: f64
+    @cli.Command(help: "Travel multipliers for the route planner", value_name: "GRID") cover: Option<str>
+}
+
+@derive(cli.Command)
+pub enum AtlasCommand {
+    @cli.Command(help: "Write an interactive map of a grid")
+    Page { field: Field }
+    @cli.Command(help: "Write the data of that map as JSON")
+    Data { field: Field }
+    @cli.Command(help: "Write a 3D scene of a grid, with a route when given two or more cells")
+    Scene {
+        source: Source
+        @cli.Command(positional: true, help: "Stops as COLUMN,ROW") stops: Vec<CellName>
+        @cli.Command(help: "Keep both ends, return to the first stop, or keep the given order", default: "open") order: terrain.Order
+        rules: Rules
+    }
+    @cli.Command(help: "Write the interactive map of Gannet Reach")
+    Island
+    @cli.Command(help: "Write the data of the island map as JSON")
+    IslandData
+    @cli.Command(help: "Write the 3D scene of Gannet Reach with its crossing")
+    Relief
+    @cli.Command(help: "Write the 3D scene of Gannet Reach with a tour of seven stops")
+    Expedition
+}
+
+const ISLAND_INTERVAL: f64 = 25.0
+
+priv fn Field.bundle(field: Field) -> atlas.Bundle needs { Files } fails { BadFile, BadContent, terrain.Refusal } {
+    let survey = atlas.Survey { land: field.source.read()? }
+    if field.cover is .Some(name) {
+        let cover = read_grid(name)?
+        let _ = terrain.Land.new(survey.land.clone())?.with_friction(cover.clone())?
+        survey.friction = .Some(move cover)
+    }
+    survey.bundle(field.interval)?
+}
+
+priv fn scene(source: Source, stops: Vec<CellName>, order: terrain.Order, rules: Rules) -> atlas.Scene needs { Files } fails { BadFile, BadContent, terrain.Refusal } {
+    let survey = atlas.Survey { land: source.read()? }
+    if stops.is_empty() { return survey.scene(.None)? }
+    let land = rules.land(survey.land.clone())?
+    let places = cells(stops, land.grid.frame)?
+    survey.scene(.Some(if places.len() == 2 { land.route_report(land.route(places[0], places[1])?) } else { land.tour_report(land.tour(places, order)?) }))?
+}
+
+pub fn AtlasCommand.run(command: AtlasCommand) -> Document needs { Files } fails { BadFile, BadContent, terrain.Refusal } {
+    match command {
+        .Page(field) => text(.Html, field.bundle()?.page()),
+        .Data(field) => json(field.bundle()?),
+        .Scene { source, stops, order, rules } => text(.Html, scene(source, stops, order, rules)?.page()),
+        .Island => text(.Html, isle.gannet_reach()?.bundle(ISLAND_INTERVAL)?.page()),
+        .IslandData => json(isle.gannet_reach()?.bundle(ISLAND_INTERVAL)?),
+        .Relief => {
+            let survey = isle.gannet_reach()?
+            let land = survey.terrain_land()?
+            let ends = survey.landings()
+            text(.Html, survey.scene(.Some(land.route_report(land.route(ends[0], ends[1])?)))?.page())
+        },
+        .Expedition => {
+            let survey = isle.gannet_reach()?
+            let land = survey.terrain_land()?
+            text(.Html, survey.scene(.Some(land.tour_report(land.tour(survey.expedition(), .Open)?)))?.page())
+        },
+    }
+}

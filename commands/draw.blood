@@ -1,0 +1,50 @@
+namespace commands
+
+@derive(Copy, cli.Command)
+pub struct Scale {
+    @cli.Command(help: "Height of the lowest color", value_name: "HEIGHT", require: "high", allow_non_letter_hyphens: true) low: Option<terrain.Height>
+    @cli.Command(help: "Height of the highest color", value_name: "HEIGHT", require: "low", allow_non_letter_hyphens: true) high: Option<terrain.Height>
+}
+
+@derive(cli.Command)
+pub enum DrawCommand {
+    @cli.Command(help: "Paint heights with light from the northwest as PNG")
+    Relief { source: Source, scale: Scale }
+    @cli.Command(help: "Paint the same picture as PPM")
+    Ppm { source: Source, scale: Scale }
+    @cli.Command(help: "Shade slopes in gray as PGM")
+    Shade {
+        source: Source
+        @cli.Command(help: "Light direction in degrees clockwise from north", value_name: "DEGREES", default: "315") azimuth: terrain.Bearing
+        @cli.Command(help: "Light height in degrees above the horizon", value_name: "DEGREES", default: "45") altitude: terrain.Altitude
+    }
+    @cli.Command(help: "Print a map sheet with contours and a scale bar as SVG")
+    Sheet {
+        source: Source
+        @cli.Command(positional: true, help: "Height between two contour lines") interval: f64
+        @cli.Command(help: "Draw channels with at least this many contributing cells", value_name: "CELLS") channels: Option<u64>
+    }
+    @cli.Command(help: "Print the sheet of Gannet Reach")
+    Island
+}
+
+priv fn Scale.range(scale: Scale, grid: terrain.Grid) -> draw.HeightRange fails { terrain.Refusal } {
+    let (.Some(low), .Some(high)) = (scale.low, scale.high) else { return draw.HeightRange.of(grid) }
+    if low >= high { fail .Band }
+    draw.HeightRange { low, high }
+}
+
+priv fn painted(source: Source, scale: Scale) -> draw.Picture needs { Files } fails { BadFile, BadContent, terrain.Refusal } {
+    let grid = source.read()?
+    draw.relief(grid, scale.range(grid)?)?
+}
+
+pub fn DrawCommand.run(command: DrawCommand) -> Document needs { Files } fails { BadFile, BadContent, terrain.Refusal } {
+    match command {
+        .Relief { source, scale } => binary(.Png, painted(source, scale)?.to_png()),
+        .Ppm { source, scale } => binary(.Ppm, painted(source, scale)?.to_ppm()),
+        .Shade { source, azimuth, altitude } => binary(.Pgm, draw.hillshade(source.read()?, draw.Sun.at(azimuth, altitude))?),
+        .Sheet { source, interval, channels } => text(.Svg, atlas.Survey { land: source.read()? }.sheet(interval, channels)?),
+        .Island => text(.Svg, isle.gannet_reach()?.sheet(25.0, .Some(70))?),
+    }
+}

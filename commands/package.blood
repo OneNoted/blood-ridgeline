@@ -1,0 +1,6 @@
+Package {
+    name: "commands"
+    version: "0.24.0"
+    caps: []
+    deps: [Dep { name: "terrain", source: .Path { path: "../terrain" } }]
+}

@@ -1,0 +1,53 @@
+namespace commands
+
+@derive(Copy, cli.Command)
+pub struct Search {
+    @cli.Command(help: "Most neighbors to use", value_name: "COUNT", default: "8") neighbors: points.Neighbors
+    @cli.Command(help: "Farthest neighbor to use", value_name: "DISTANCE", default: "3000000000") radius: points.Reach
+}
+
+@derive(cli.Command)
+pub struct Observations {
+    @cli.Command(positional: true, help: "CSV of x,y,height") survey: str
+}
+
+@derive(cli.Command)
+pub enum PointsCommand {
+    @cli.Command(help: "Describe a CSV of measured points")
+    Info { observations: Observations }
+    @cli.Command(help: "List the measurements closest to a position")
+    Near {
+        observations: Observations
+        @cli.Command(positional: true, allow_non_letter_hyphens: true, help: "Position as X,Y") at: Pair
+        search: Search
+    }
+    @cli.Command(help: "Interpolate the points onto the frame of a grid")
+    Grid {
+        observations: Observations
+        @cli.Command(positional: true, help: "Grid that supplies the frame") template: str
+        @cli.Command(help: "What to map", default: "idw") by: points.PointLayer
+        search: Search
+    }
+    @cli.Command(help: "Score each method by leaving out one point at a time")
+    Assess { observations: Observations, search: Search }
+    @cli.Command(help: "List the leave-one-out predictions as CSV")
+    Holdouts { observations: Observations, search: Search }
+    @cli.Command(help: "Write the cells of a grid as a CSV of points")
+    Export { source: Source }
+}
+
+priv fn Search.limits(search: Search) -> points.Search { points.Search { limit: search.neighbors, radius: search.radius } }
+
+pub fn PointsCommand.run(command: PointsCommand) -> Document needs { Files } fails { BadFile, BadContent, terrain.Refusal } {
+    match command {
+        .Info(observations) => json(read_points(observations.survey)?.info()),
+        .Near { observations, at, search } => json(read_points(observations.survey)?.index().nearby(at.point(), search.limits())),
+        .Grid { observations, template, by, search } => {
+            let survey = read_points(observations.survey)?
+            raster(survey.interpolate(read_grid(template)?.frame, by, search.limits())?)
+        },
+        .Assess { observations, search } => json(points.assess(read_points(observations.survey)?.holdouts(search.limits()))),
+        .Holdouts { observations, search } => text(.Csv, points.holdouts_csv(read_points(observations.survey)?.holdouts(search.limits()))),
+        .Export(source) => text(.Csv, points.to_csv(source.read()?)?),
+    }
+}

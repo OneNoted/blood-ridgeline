@@ -1,6 +1,11 @@
 Package {
     name: "ridgeline"
-    version: "0.23.0"
-    src: "src"
+    version: "0.24.0"
+    src: "cli"
     entry: "ridgeline.main"
+    caps: [.Env, .Fs, .Stdio]
+    deps: [
+        Dep { name: "commands", source: .Path { path: "commands" } }
+        Dep { name: "terrain", source: .Path { path: "terrain" } }
+    ]
 }

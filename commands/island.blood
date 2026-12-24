@@ -1,0 +1,22 @@
+namespace commands
+
+@derive(Copy, cli.Command)
+pub enum IslandCommand {
+    @cli.Command(help: "Write one layer of the island as a grid")
+    Grid {
+        @cli.Command(positional: true, help: "Land only, land and seabed, or travel cover", default: "land") layer: isle.Layer
+        @cli.Command(help: "Cell size in meters, a divisor of 4800 and 3600", value_name: "METERS", default: "30") cell: isle.Spacing
+    }
+    @cli.Command(help: "Describe the land layer")
+    Info { @cli.Command(help: "Cell size in meters, a divisor of 4800 and 3600", value_name: "METERS", default: "30") cell: isle.Spacing }
+    @cli.Command(help: "List the named places")
+    Places
+}
+
+pub fn IslandCommand.run(command: IslandCommand) -> Document fails { terrain.Refusal } {
+    match command {
+        .Grid { layer, cell } => raster(isle.grid(cell, layer)?),
+        .Info(cell) => json(isle.grid(cell, .Land)?.info()),
+        .Places => json(isle.gannet_reach()?.sites()),
+    }
+}

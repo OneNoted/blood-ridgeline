@@ -1,0 +1,56 @@
+namespace commands
+
+@derive(cli.Command)
+pub enum GeoCommand {
+    @cli.Command(help: "Describe an SRTM tile")
+    Tile { @cli.Command(positional: true, help: "Tile such as N00E000.hgt") file: str }
+    @cli.Command(help: "Convert an SRTM tile to GeoTIFF, as an overview or a window")
+    Hgt {
+        @cli.Command(positional: true, help: "Tile such as N00E000.hgt") file: str
+        @cli.Command(help: "Northwest post as COLUMN,ROW", value_name: "COLUMN,ROW", require: "size") at: Option<CellName>
+        @cli.Command(help: "Columns and rows to read", value_name: "COLUMNS,ROWS", require: "at") size: Option<CellName>
+        @cli.Command(help: "Read every nth post", value_name: "N", require: "at") stride: Option<u64>
+    }
+    @cli.Command(help: "Project a geographic GeoTIFF onto square cells in meters")
+    Metric {
+        @cli.Command(positional: true, help: "Geographic GeoTIFF, EPSG 4326") grid: str
+        @cli.Command(positional: true, help: "Cell size in meters") meters: f64
+        @cli.Command(help: "How to read between posts", default: "linear") by: terrain.Sampling
+    }
+    @cli.Command(help: "Show where the local projection touches the globe")
+    Origin { @cli.Command(positional: true, help: "Geographic GeoTIFF, EPSG 4326") grid: str }
+    @cli.Command(help: "Convert longitude and latitude to local meters")
+    Local {
+        @cli.Command(positional: true, help: "Geographic GeoTIFF, EPSG 4326") grid: str
+        @cli.Command(positional: true, allow_non_letter_hyphens: true, help: "Position as LONGITUDE,LATITUDE") at: Pair
+    }
+    @cli.Command(help: "Convert local meters to longitude and latitude")
+    Position {
+        @cli.Command(positional: true, help: "Geographic GeoTIFF, EPSG 4326") grid: str
+        @cli.Command(positional: true, allow_non_letter_hyphens: true, help: "Position as EAST,NORTH") at: Pair
+    }
+}
+
+priv fn read_tile(file: str) -> (geo.Tile, std.bytes.Bytes) needs { Files } fails { BadFile, terrain.Refusal } {
+    let bytes = Files.read(file)?
+    (geo.Tile.named(file, bytes.len())?, bytes)
+}
+
+priv fn window(tile: geo.Tile, at: Option<CellName>, size: Option<CellName>, stride: Option<u64>) -> geo.Window {
+    let (.Some(corner), .Some(extent)) = (at, size) else { return tile.overview() }
+    geo.Window { col: corner.col, row: corner.row, cols: extent.col, rows: extent.row, stride: stride ?? 1 }
+}
+
+pub fn GeoCommand.run(command: GeoCommand) -> Document needs { Files } fails { BadFile, BadContent, terrain.Refusal } {
+    match command {
+        .Tile(file) => json(read_tile(file)?.0.info()),
+        .Hgt { file, at, size, stride } => {
+            let (tile, bytes) = read_tile(file)?
+            binary(.Tiff, tiff.write(tile.grid(bytes, window(tile, at, size, stride))?))
+        },
+        .Metric { grid, meters, by } => raster(geo.to_metric(read_grid(grid)?, meters, by)?),
+        .Origin(grid) => json(geo.TangentPlane.over(read_grid(grid)?.frame)?.origin),
+        .Local { grid, at } => json(geo.TangentPlane.over(read_grid(grid)?.frame)?.checked_east_north(geo.Position { longitude: at.x, latitude: at.y })?),
+        .Position { grid, at } => json(geo.TangentPlane.over(read_grid(grid)?.frame)?.checked_position(at.point())?),
+    }
+}

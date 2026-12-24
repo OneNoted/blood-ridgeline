@@ -1,0 +1,33 @@
+namespace ridgeline
+
+priv fn describe(kind: std.sys.IoKind) -> commands.Problem {
+    match kind {
+        .NotFound | .NotDir => .Missing,
+        .Denied => .Denied,
+        .IsDir => .Folder,
+        _ => .Unreadable,
+    }
+}
+
+priv fn read_file(path: str) -> std.bytes.Bytes needs { std.sys.Fs } fails { commands.BadFile, std.sys.IoError } {
+    let bytes = std.bytes.Bytes.new()
+    let file = std.sys.Fs.open(path, .Read)?
+    defer std.sys.Fs.close_quiet(move file)
+    while std.sys.Fs.read_some(file, mut bytes)? > 0 {
+        if bytes.len() > terrain.MAX_BYTES { fail commands.BadFile { name: path.clone(), problem: .TooLarge } }
+    }
+    bytes
+}
+
+pub layer Disk: commands.Files needs { std.sys.Fs, std.sys.Stdio } {
+    fn read(name: str) -> std.bytes.Bytes fails { commands.BadFile } {
+        try { if name == "-" { std.sys.Stdio.read_all_bytes(terrain.MAX_BYTES)? } else { read_file(name)? } } catch {
+            std.sys.IoError { kind, .. } => fail commands.BadFile { name: name.clone(), problem: describe(kind) },
+            commands.BadFile { problem, .. } => fail commands.BadFile { name: name.clone(), problem },
+        }
+    }
+}
+
+pub fn save(path: str, bytes: std.bytes.Bytes) needs { std.sys.Fs } fails { std.sys.IoError } {
+    if std.sys.Fs.exists(path)? { std.sys.Fs.write(std.sys.Fs.resolve(path)?, bytes.view_of().to_vec())? } else { std.sys.Fs.write_atomic(path, bytes)? }
+}

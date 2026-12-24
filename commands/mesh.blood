@@ -1,0 +1,45 @@
+namespace commands
+
+@derive(Copy, cli.Command)
+pub struct Slab {
+    @cli.Command(positional: true, allow_non_letter_hyphens: true, help: "Height of the flat underside") floor: mesh.Floor
+    @cli.Command(help: "Multiply heights above the floor", value_name: "SCALE", default: "1") stretch: mesh.Stretch
+}
+
+@derive(cli.Command)
+pub enum MeshCommand {
+    @cli.Command(help: "Describe the triangles between cell centers")
+    Info { source: Source }
+    @cli.Command(help: "Write a Wavefront OBJ")
+    Obj {
+        source: Source
+        @cli.Command(help: "Measure from the southwest center instead of the map origin") local: bool
+    }
+    @cli.Command(help: "Write a colored glTF model")
+    Glb {
+        source: Source
+        @cli.Command(help: "Multiply heights", value_name: "SCALE", default: "1") stretch: mesh.Stretch
+    }
+    @cli.Command(help: "Describe a closed relief with a flat underside")
+    Solid { source: Source, slab: Slab }
+    @cli.Command(help: "Write a closed relief for 3D printing")
+    Stl { source: Source, slab: Slab }
+}
+
+priv fn Slab.solid(slab: Slab, grid: terrain.Grid) -> mesh.Solid fails { terrain.Refusal } { mesh.Mesh.over(grid)?.solid(grid, slab.floor, slab.stretch)? }
+
+pub fn MeshCommand.run(command: MeshCommand) -> Document needs { Files } fails { BadFile, BadContent, terrain.Refusal } {
+    match command {
+        .Info(source) => {
+            let grid = source.read()?
+            json(mesh.Mesh.over(grid)?.report(grid))
+        },
+        .Obj { source, local } => {
+            let grid = source.read()?
+            text(.Obj, mesh.Mesh.over(grid)?.to_obj(grid, if local { .Corner } else { .Map })?)
+        },
+        .Glb { source, stretch } => binary(.Glb, mesh.to_glb(source.read()?, stretch)?),
+        .Solid { source, slab } => json(slab.solid(source.read()?)?.report()),
+        .Stl { source, slab } => binary(.Stl, slab.solid(source.read()?)?.to_stl()),
+    }
+}

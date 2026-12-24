@@ -1,0 +1,19 @@
+namespace commands
+
+@derive(cli.Command)
+pub enum TilesCommand {
+    @cli.Command(help: "Join tiles into one grid")
+    Merge {
+        @cli.Command(positional: true, help: "Two to sixteen grids on one lattice") tiles: Vec<str>
+        @cli.Command(help: "What to do where tiles overlap", default: "mean") by: tiles.Policy
+    }
+    @cli.Command(help: "Measure the steps between overlapping tiles")
+    Seams { @cli.Command(positional: true, help: "Two to sixteen grids on one lattice") tiles: Vec<str> }
+}
+
+pub fn TilesCommand.run(command: TilesCommand) -> Document needs { Files } fails { BadFile, BadContent, terrain.Refusal } {
+    match command {
+        .Merge { tiles, by } => raster(read_tiles(tiles)?.merge(by)?),
+        .Seams { tiles } => json(read_tiles(tiles)?.fit().report()),
+    }
+}
