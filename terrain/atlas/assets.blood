@@ -120,7 +120,7 @@ priv const PANEL_HTML: str = r###"<svg xmlns="http://www.w3.org/2000/svg" class=
     <section id="inspect-panel" hidden>
       <div class="title-row"><h2>Field notes</h2><button class="quiet" id="summit">Highest point<svg><use href="#i-next"/></svg></button></div>
       <p class="hint">Select any measured cell to read its terrain.</p>
-      <div id="station"></div><h4 id="altitude"></h4>
+      <div id="station"></div><p class="figure" id="altitude"></p>
       <dl class="facts" id="reading"></dl>
       <div class="actions"><button id="from">Start here</button><button id="via">End here</button></div>
       <button class="wide" id="drain">Trace drainage<svg><use href="#i-next"/></svg></button>
@@ -130,7 +130,7 @@ priv const PANEL_HTML: str = r###"<svg xmlns="http://www.w3.org/2000/svg" class=
     <section id="water-panel" hidden>
       <div class="title-row"><h2>Catchment</h2><button class="quiet" id="largest">Largest<svg><use href="#i-next"/></svg></button></div>
       <p class="hint">Select a cell to map everything draining into it.</p>
-      <div id="pour"></div><h4 id="area-size"></h4>
+      <div id="pour"></div><p class="figure" id="area-size"></p>
       <div class="key"><i></i>Upstream area<i></i>To outlet</div>
       <dl class="facts" id="basin-data"></dl>
       <button class="wide" id="outlet">Move to outlet<svg><use href="#i-next"/></svg></button>
@@ -172,7 +172,7 @@ priv const FIELD_CSS: str = r###":root {
   font-variant-numeric: tabular-nums;
 }
 * { box-sizing: border-box }
-body, p, h1, h2, h3, h4, dl, dd { margin: 0 }
+body, p, h1, h2, h3, dl, dd { margin: 0 }
 body { display: flex; flex-direction: column; height: 100vh; height: 100dvh }
 [hidden], .icons { display: none !important }
 button, select, input { font: inherit; color: inherit; cursor: pointer; accent-color: var(--ink) }
@@ -217,7 +217,7 @@ header {
 .identity, nav, .pair, .title-row, .key, .check, .actions, .endpoint, #endpoints, footer { display: flex; align-items: center }
 .identity { gap: 12px }
 .seal { width: 44px; height: 44px; stroke: var(--ink); stroke-width: 1.65; stroke-linecap: round; fill: none }
-h1, h2, h4 { font: 400 28px/1.08 var(--serif); letter-spacing: -.035em }
+h1, h2, .figure { font: 400 28px/1.08 var(--serif); letter-spacing: -.035em }
 h1 { font-size: 25px }
 #subtitle { color: var(--quiet); font-size: 11px; margin-top: 2px; letter-spacing: .03em }
 nav { gap: 4px }
@@ -345,7 +345,7 @@ select:hover, .actions button:hover, #swap:hover { border-color: var(--quiet) }
 .stats span { font-size: 12px; color: var(--quiet); display: flex; align-items: center; gap: 5px }
 .stats svg { width: 14px; height: 14px }
 .stats strong { display: block; font-size: 23px; font-weight: 500; margin-top: 3px; white-space: nowrap; letter-spacing: -.04em }
-.stats small, h4 small { font-size: 14px; margin-left: 3px; letter-spacing: 0 }
+.stats small, .figure small { font-size: 14px; margin-left: 3px; letter-spacing: 0 }
 #profile { height: 149px; cursor: crosshair; margin: 8px 0 11px }
 #profile-info { font: 11px var(--mono); color: var(--red) }
 .facts > div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 9px 0; font-size: 13px; border-top: 1px solid var(--line) }
@@ -354,7 +354,7 @@ dd { font-weight: 600; text-align: right }
 #no-path, .note { margin: 22px 0; font-size: 13px; line-height: 1.6; color: var(--quiet) }
 #no-path { border-left: 3px solid var(--red); padding-left: 12px }
 #station, #pour { margin-top: 22px; padding-top: 20px; border-top: 1px solid var(--line); font-weight: 600 }
-h4 { font-size: 40px; margin: 8px 0 24px }
+.figure { font-size: 40px; margin: 8px 0 24px }
 .actions { margin: 22px 0 9px; gap: 10px }
 .actions button, .wide { flex: 1; padding: 10px; border: 1px solid var(--line); font-size: 13px }
 .wide { width: 100%; margin-bottom: 24px; color: var(--paper); background: var(--ink) }
