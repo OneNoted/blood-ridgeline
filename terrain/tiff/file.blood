@@ -1,5 +1,6 @@
 namespace tiff
 
+const SUBFILE: u64 = 254
 const WIDTH: u64 = 256
 const HEIGHT: u64 = 257
 const BITS: u64 = 258
@@ -11,9 +12,11 @@ const ORIENTATION: u64 = 274
 const BANDS: u64 = 277
 const STRIP_ROWS: u64 = 278
 const STRIP_LENGTHS: u64 = 279
-const PLANES: u64 = 284
 const PREDICTOR: u64 = 317
+const TILE_COLS: u64 = 322
+const TILE_ROWS: u64 = 323
 const TILE_OFFSETS: u64 = 324
+const TILE_LENGTHS: u64 = 325
 const SAMPLE_FORMAT: u64 = 339
 const PIXEL_SCALE: u64 = 33550
 const TIEPOINT: u64 = 33922
@@ -29,6 +32,8 @@ const LONG: u64 = 4
 const DOUBLE: u64 = 12
 
 const ENTRY: u64 = 12
+const MOST_IMAGES: u64 = 64
+const REDUCED_OR_MASK: u64 = 5
 
 @derive(Copy, Eq)
 pub enum Fault {
@@ -42,10 +47,13 @@ pub enum Fault {
     NotWhole(u64)
     NotSingle(u64)
     Overlap
-    Compressed
+    Compression(u64)
+    Predictor(u64)
+    Damaged
+    Bands(u64)
     Layout
     Samples { format: u64, bits: u64 }
-    Strips
+    Blocks
     NoData
     Keys
     Key(u64)
@@ -63,17 +71,20 @@ impl std.Show for Fault {
             .Header => "expected a classic TIFF header",
             .Version => "only classic TIFF is supported",
             .Directory => "expected a complete TIFF directory with 1..256 tags",
-            .ManyImages => "multiple TIFF images are unsupported",
+            .ManyImages => "expected one image, this TIFF has several",
             .BadField(tag) => "TIFF tag $tag is empty, repeated or extends past the file",
             .FieldType(kind) => "unsupported TIFF field type $kind",
             .Missing(tag) => "missing TIFF tag $tag",
             .NotWhole(tag) => "TIFF tag $tag must contain SHORT or LONG values",
             .NotSingle(tag) => "expected one value for TIFF tag $tag",
-            .Overlap => "overlapping TIFF fields or strips",
-            .Compressed => "expected uncompressed TIFF without prediction",
-            .Layout => "expected top-left, single-band BlackIsZero TIFF strips",
+            .Overlap => "overlapping TIFF fields or blocks",
+            .Compression(code) => "TIFF compression $code is unsupported, use LZW, Deflate, Zstandard or none",
+            .Predictor(code) => "TIFF predictor $code does not suit these samples",
+            .Damaged => "a compressed block of the TIFF is damaged",
+            .Bands(count) => "expected one band of heights, this TIFF has $count",
+            .Layout => "expected a BlackIsZero TIFF that starts at its top left corner",
             .Samples { format, bits } => "unsupported TIFF sample format $format with $bits bits",
-            .Strips => "TIFF strips do not cover the image",
+            .Blocks => "TIFF strips or tiles do not cover the image",
             .NoData => "expected a short NUL-terminated GDAL_NODATA number",
             .Keys => "expected an ordered GeoTIFF 1.0 or 1.1 key directory",
             .Key(key) => "invalid GeoKey $key",
@@ -108,22 +119,43 @@ priv fn field_width(kind: u64) -> u64 fails { terrain.Refusal } {
 
 pub fn Field.size(field: Field) -> u64 fails { terrain.Refusal } { field.count * field_width(field.kind)? }
 
-pub fn File.u16(f: File, at: u64) -> u64 {
-    let bytes = f.bytes.view_range(at, at + 2)
-    (if f.order is .Big { std.bytes.load_u16_be(bytes, 0) } else { std.bytes.load_u16_le(bytes, 0) }).to_u64()
+pub fn Order.u16(order: Order, bytes: [u8], at: u64) -> u64 {
+    (if order is .Big { std.bytes.load_u16_be(bytes, at) } else { std.bytes.load_u16_le(bytes, at) }).to_u64()
 }
 
-pub fn File.u32(f: File, at: u64) -> u64 {
-    let bytes = f.bytes.view_range(at, at + 4)
-    (if f.order is .Big { std.bytes.load_u32_be(bytes, 0) } else { std.bytes.load_u32_le(bytes, 0) }).to_u64()
+pub fn Order.u32(order: Order, bytes: [u8], at: u64) -> u64 {
+    (if order is .Big { std.bytes.load_u32_be(bytes, at) } else { std.bytes.load_u32_le(bytes, at) }).to_u64()
 }
 
-pub fn File.f64(f: File, at: u64) -> f64 {
-    let bytes = f.bytes.view_range(at, at + 8)
-    std.f64.from_bits(if f.order is .Big { std.bytes.load_u64_be(bytes, 0) } else { std.bytes.load_u64_le(bytes, 0) })
+pub fn Order.f64(order: Order, bytes: [u8], at: u64) -> f64 {
+    std.f64.from_bits(if order is .Big { std.bytes.load_u64_be(bytes, at) } else { std.bytes.load_u64_le(bytes, at) })
 }
+
+pub fn File.u16(f: File, at: u64) -> u64 { f.order.u16(f.bytes, at) }
+
+pub fn File.u32(f: File, at: u64) -> u64 { f.order.u32(f.bytes, at) }
 
 pub fn is_tiff(bytes: [u8]) -> bool { bytes.starts_with(b"II") || bytes.starts_with(b"MM") }
+
+priv fn directory_end(file: File, at: u64) -> u64 fails { terrain.Refusal } {
+    if at < 8 || at + 2 > file.bytes.len() { fail .Tiff(.Directory) }
+    let count = file.u16(at)
+    let end = at + 2 + count * ENTRY
+    if count == 0 || count > 256 || end + 4 > file.bytes.len() { fail .Tiff(.Directory) }
+    end
+}
+
+priv fn check_overviews(file: File, first: u64) fails { terrain.Refusal } {
+    let at = first
+    for _ in 0..MOST_IMAGES {
+        if at == 0 { return }
+        let end = directory_end(file, at)?
+        let entries = [at + 2 + i * ENTRY for i in 0..(end - at) / ENTRY]
+        if !entries.any({ entry => file.u16(entry) == SUBFILE && file.u32(entry + 8) & REDUCED_OR_MASK != 0 }) { break }
+        at = file.u32(end)
+    }
+    fail .Tiff(.ManyImages)
+}
 
 pub fn File.parse(move bytes: std.bytes.Bytes) -> File fails { terrain.Refusal } {
     let size = bytes.len()
@@ -133,12 +165,9 @@ pub fn File.parse(move bytes: std.bytes.Bytes) -> File fails { terrain.Refusal }
     let file = File { bytes: move bytes, order, directory: 0 }
     if file.u16(2) != 42 { fail .Tiff(.Version) }
     file.directory = file.u32(4)
-    if file.directory < 8 || file.directory + 2 > size { fail .Tiff(.Directory) }
-    let count = file.u16(file.directory)
-    let end = file.directory + 2 + count * ENTRY
-    if count == 0 || count > 256 || end + 4 > size { fail .Tiff(.Directory) }
-    if file.u32(end) != 0 { fail .Tiff(.ManyImages) }
-    for i in 0..count {
+    let end = directory_end(file, file.directory)?
+    check_overviews(file, file.u32(end))?
+    for i in 0..file.u16(file.directory) {
         let start = file.directory + 2 + i * ENTRY
         let field = Field { tag: file.u16(start), kind: file.u16(start + 2), count: file.u32(start + 4), at: start + 8 }
         if field.tag == 0 || field.count == 0 || file.field(field.tag) is .Some(_) { fail .Tiff(.BadField(field.tag)) }
@@ -175,7 +204,7 @@ pub fn File.single(f: File, tag: u64, fallback: u64) -> u64 fails { terrain.Refu
 pub fn File.doubles(f: File, tag: u64, count: u64) -> Vec<f64> fails { terrain.Refusal } {
     let field = f.required(tag)?
     if field.kind != DOUBLE || field.count != count { fail .Tiff(.Doubles(tag)) }
-    let values = [f.f64(field.at + i * 8) for i in 0..count]
+    let values = [f.order.f64(f.bytes, field.at + i * 8) for i in 0..count]
     if !values.all({ value => value.is_finite() }) { fail .Tiff(.Doubles(tag)) }
     values
 }

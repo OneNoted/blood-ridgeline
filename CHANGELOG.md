@@ -8,7 +8,8 @@
 - A cell is one argument, `COLUMN,ROW`. `-o FILE` writes to a file and `-` reads a grid from standard input.
 - A library for browsers that runs every command on files in memory. [How to use it](docs/browser.md).
 - Grids may have 4,096 cells per side and files 256 MiB. Before, a grid could hold 262,144 cells in all. The limits on the work of a command are gone.
-- `geo hgt` reads whole SRTM tiles.
+- GeoTIFFs may be tiled and compressed with LZW, Deflate, Zstandard or PackBits, which most published elevation data is. NaN is a gap.
+- `geo hgt` reads whole SRTM tiles, and `geo metric` also takes degrees on NAD83, ETRS89, SWEREF99 and GDA2020.
 - JSON prints whole numbers with a decimal point, `30.0` instead of `30`. A grid without a reference system has `{"model":"local"}` without an empty `epsg`.
 - PNG files are compressed.
 - Slopes, horizons, sun positions and projections can differ from 0.23.0 after about the tenth digit, because sine and its relatives come from Blood's library now.

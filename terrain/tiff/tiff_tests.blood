@@ -44,8 +44,8 @@ fn survey(point: bool) -> Image fails { terrain.Refusal } {
 test "strips keep their logical order in either byte order, even stored backwards" {
     for big in [true, false] {
         let image = Image.parse(strips(big))?
-        assert image.cols == 2 && image.rows == 2 && image.samples == .I16 && image.strips == [146, 142] && image.strip_rows == 1
-        assert image.layout().strips == 2 && image.layout().order == (if big { .Big } else { .Little })
+        assert image.cols == 2 && image.rows == 2 && image.samples == .I16 && starts(image) == [146, 142] && image.shape.rows == 1
+        assert image.layout().strips == .Some(2) && image.layout().order == (if big { .Big } else { .Little })
         let g = image.placed(terrain.Point { x: 10.0, y: -20.0 }, 7.5)?
         assert g.z == kit.heights("-3 5 7 9") && g.frame.north() == -5.0 && g.frame.east() == 25.0
         assert (try image.grid()) is .Err(.Tiff(.Missing(PIXEL_SCALE)))
@@ -64,7 +64,7 @@ test "a cut file is refused" {
 test "one damaged byte is refused, not misread" {
     let damage: [(u64, u8); 22] = [
         (0, 255), (2, 255), (4, 255), (8, 255), (12, 255), (14, 255), (130, 255), (77, 255), (22, 0),
-        (134, 142), (134, 145), (138, 134), (134, 10), (134, 0), (114, 3), (116, 5), (54, 5), (42, 12), (66, 2), (90, 2), (102, 0), (126, 3),
+        (134, 142), (134, 145), (138, 134), (134, 10), (134, 0), (114, 3), (116, 5), (54, 7), (42, 12), (66, 2), (90, 2), (102, 0), (126, 3),
     ]
     for (at, value) in damage {
         let bytes = strips(false)
@@ -85,7 +85,238 @@ test "any single damaged byte ends in a refusal or a grid of the same size, neve
     }
 }
 
+fn starts(image: Image) -> Vec<u64> { [block.start for block in image.blocks] }
+
 fn read(move bytes: std.bytes.Bytes) -> terrain.Grid fails { terrain.Refusal } { Image.parse(move bytes)?.grid()? }
+
+struct BitStream { bytes: std.bytes.Bytes = std.bytes.Bytes.new(), held: u64 = 0, count: u64 = 0 }
+
+fn BitStream.push(mut out: BitStream, code: u64, width: u64) {
+    out.held = out.held << width | code
+    out.count += width
+    while out.count >= 8 {
+        out.count -= 8
+        out.bytes.push_byte((out.held >> out.count & 255).to_u8())
+    }
+    out.held &= (1u64 << out.count) - 1
+}
+
+fn BitStream.finish(move out: BitStream) -> std.bytes.Bytes {
+    if out.count > 0 { out.push(0, 8 - out.count) }
+    out.bytes
+}
+
+fn pack_lzw(bytes: [u8]) -> std.bytes.Bytes {
+    let out = BitStream {}
+    let known: Map<u64, u64> = Map.new()
+    let next = FIRST_PHRASE
+    let width = NARROWEST
+    let prefix = bytes[0].to_u64()
+    out.push(CLEAR, width)
+    for i in 1..bytes.len() {
+        let longer = prefix * 256 + bytes[i].to_u64()
+        if known.lookup(longer) is .Some(code) {
+            prefix = code
+            continue
+        }
+        out.push(prefix, width)
+        prefix = bytes[i].to_u64()
+        known.insert(longer, next)
+        next += 1
+        if next == 4095 {
+            out.push(CLEAR, width)
+            known = Map.new()
+            next = FIRST_PHRASE
+            width = NARROWEST
+        } else if next == 1 << width { width += 1 }
+    }
+    out.push(prefix, width)
+    out.finish()
+}
+
+test "the LZW example of the TIFF specification unpacks" {
+    let out = BitStream {}
+    for code in [CLEAR, 7, 258, 8, 8, 258, 6, 6, END] { out.push(code, 9) }
+    assert unpack_lzw(out.finish(), 9)?.view_of() == [7u8, 7, 7, 8, 8, 7, 7, 6, 6]
+}
+
+test "LZW survives every code width and a full table" (seed: u64) {
+    let dice = std.rand.seeded(seed)
+    let bytes = [(dice.below(4) * dice.below(64)).to_u8() for _ in 0..30000]
+    assert unpack_lzw(pack_lzw(bytes), bytes.len())?.view_of() == bytes.view_of()
+}
+
+test "a phrase nobody has written yet is damage" {
+    for codes in [[CLEAR, 300], [CLEAR, 258], [300, 7]] {
+        let out = BitStream {}
+        for code in codes { out.push(code, 9) }
+        assert (try unpack_lzw(out.finish(), 9)) is .Err(.Tiff(.Damaged))
+    }
+}
+
+test "runs and copies of PackBits unpack" {
+    let packed: Vec<u8> = [254, 170, 2, 128, 0, 42, 253, 170, 128, 3, 128, 0, 42, 34, 247, 170]
+    let want: Vec<u8> = [170, 170, 170, 128, 0, 42, 170, 170, 170, 170, 128, 0, 42, 34]
+    want.append_cloned(Vec.filled(10, 170))
+    assert unpack_bits(packed, want.len())?.view_of() == want.view_of()
+    assert (try unpack_bits([5, 1, 2], 6)) is .Err(.Tiff(.Damaged))
+}
+
+@derive(Copy)
+struct Style { big: bool = false, packing: Packing = .None, predictor: Predictor = .None }
+
+const SIDE: u64 = 16
+
+fn predicted(rows: Vec<Vec<u32>>, style: Style) -> std.bytes.Bytes {
+    let out = Stamp { big: style.big }
+    for row in rows {
+        if style.predictor is .Floats {
+            let last: u8 = 0
+            for shift in [24u64, 16, 8, 0] {
+                for value in row {
+                    let byte = (value.to_u64() >> shift & 255).to_u8()
+                    out.bytes.push_byte(byte.wrapping_sub(last))
+                    last = byte
+                }
+            }
+            continue
+        }
+        for i in 0..row.len() { out.u32((if style.predictor is .Differences && i > 0 { row[i].wrapping_sub(row[i - 1]) } else { row[i] }).to_u64()) }
+    }
+    out.bytes
+}
+
+fn packed(raw: std.bytes.Bytes, packing: Packing) -> std.bytes.Bytes {
+    match packing {
+        .None => raw.clone(),
+        .Lzw => pack_lzw(raw),
+        .Deflate => std.bytes.Bytes.from_vec(std.compress.deflate.deflate_zlib(raw)),
+        .Zstd => std.bytes.Bytes.from_vec(std.compress.zstd.compress(raw)),
+        .PackBits => {
+            let out = std.bytes.Bytes.new()
+            for byte in raw.view_of() { out.push_bytes([0, byte]) }
+            out
+        },
+    }
+}
+
+fn tiled(g: terrain.Grid, style: Style) -> std.bytes.Bytes {
+    let f = g.frame
+    let across = (f.cols + SIDE - 1) / SIDE
+    let count = across * ((f.rows + SIDE - 1) / SIDE)
+    let tiles: Vec<std.bytes.Bytes> = []
+    for tile in 0..count {
+        let rows: Vec<Vec<u32>> = []
+        for y in 0..SIDE {
+            let row = tile / across * SIDE + y
+            let cols = [tile % across * SIDE + x for x in 0..SIDE]
+            rows.push([(if row < f.rows && col < f.cols { g.z[row * f.cols + col] ?? -7.5 } else { 0.0 }).to_f32().to_bits() for col in cols])
+        }
+        tiles.push(packed(predicted(rows, style), style.packing))
+    }
+    let code: u64 = match style.packing {
+        .None => 1,
+        .Lzw => 5,
+        .Deflate => 8,
+        .Zstd => 50000,
+        .PackBits => 32773,
+    }
+    let predictor: u64 = match style.predictor {
+        .None => 1,
+        .Differences => 2,
+        .Floats => 3,
+    }
+    let out = Stamp { big: style.big }
+    out.bytes.push_str(if style.big { "MM" } else { "II" })
+    out.u16([42])
+    out.u32(8)
+    let whole: [(u64, u64); 9] = [
+        (WIDTH, f.cols), (HEIGHT, f.rows), (BITS, 32), (COMPRESSION, code), (PHOTOMETRIC, 1), (PREDICTOR, predictor), (TILE_COLS, SIDE), (TILE_ROWS, SIDE), (SAMPLE_FORMAT, 3),
+    ]
+    let lists = 8 + 2 + 12 * ENTRY + 4
+    out.u16([12])
+    for (tag, value) in whole {
+        out.u16([tag, LONG])
+        out.u32(1)
+        out.u32(value)
+    }
+    for (tag, at) in [(TILE_OFFSETS, lists), (TILE_LENGTHS, lists + 4 * count)] {
+        out.u16([tag, LONG])
+        out.u32(count)
+        out.u32(at)
+    }
+    out.u16([NO_DATA, TEXT])
+    out.u32(5)
+    out.u32(lists + 8 * count)
+    out.u32(0)
+    let at = lists + 8 * count + 6
+    for tile in tiles {
+        out.u32(at)
+        at += tile.len()
+    }
+    for tile in tiles { out.u32(tile.len()) }
+    out.bytes.push_str("-7.5\0\0")
+    for tile in tiles { out.bytes.push_bytes(tile) }
+    out.bytes
+}
+
+fn placed(move bytes: std.bytes.Bytes) -> terrain.Grid fails { terrain.Refusal } { Image.parse(move bytes)?.placed(terrain.Point { x: 0.0, y: 0.0 }, 2.0)? }
+
+test "tiles come back from every compression, predictor and byte order" (seed: u64) {
+    let dice = std.rand.seeded(seed)
+    let g = kit.random(mut dice, 17 + dice.below(30), 1 + dice.below(40), 3000, 10).map { z => z / 8.0 - 99.9375 }
+    for packing in [Packing.None, .Lzw, .Deflate, .Zstd, .PackBits] {
+        for predictor in [Predictor.None, .Differences, .Floats] {
+            for big in [false, true] { assert placed(tiled(g, Style { big, packing, predictor }))? == g }
+        }
+    }
+}
+
+test "damage inside compressed tiles never traps" (seed: u64) {
+    let dice = std.rand.seeded(seed)
+    let g = kit.random(mut dice, 20, 18, 50, 20)
+    for packing in [Packing.Lzw, .Deflate, .Zstd, .PackBits] {
+        let good = tiled(g, Style { packing, predictor: .Floats })
+        for _ in 0..40 {
+            let bytes = good.clone()
+            bytes.set(dice.below(bytes.len()), dice.below(256).to_u8())
+            let result = try placed(move bytes)
+            assert result is .Err(_) || result is .Ok(found) && found.z.len() == found.frame.len()
+        }
+    }
+}
+
+test "a tile left out is a gap when the file declares one" {
+    let g = kit.grid(20, std.text.join(Vec.filled(20, "4"), " "), cell: 2.0)
+    let bytes = tiled(g, Style {})
+    let lists: u64 = 8 + 2 + 12 * ENTRY + 4
+    bytes.put_u32_le(lists + 4, 0)
+    bytes.put_u32_le(lists + 12, 0)
+    let sparse = placed(bytes.clone())?
+    assert sparse.z[15] == .Some(4.0) && sparse.z[16] is .None && sparse.heights().len() == 16
+    bytes.put_u16_le(8 + 2 + 11 * ENTRY, 60000)
+    assert (try Image.parse(move bytes)) is .Err(.Tiff(.Blocks))
+}
+
+test "smaller copies after the image are skipped and a second image is refused" {
+    for (kind, fine) in [(1u64, true), (4, true), (0, false)] {
+        let bytes = strips(false)
+        bytes.put_u32_le(130, bytes.len().to_u32())
+        bytes.push_u16_le(1)
+        for value in [SUBFILE, LONG] { bytes.push_u16_le(value.to_u16()) }
+        for value in [1u64, kind, 0] { bytes.push_u32_le(value.to_u32()) }
+        assert (try Image.parse(move bytes)).is_ok() == fine
+    }
+}
+
+test "directories that point at each other end" {
+    let bytes = strips(false)
+    bytes.put_u32_le(130, 150)
+    bytes.push_u16_le(1)
+    for value in [SUBFILE, LONG] { bytes.push_u16_le(value.to_u16()) }
+    for value in [1u32, 1, 150] { bytes.push_u32_le(value) }
+    assert (try Image.parse(move bytes)) is .Err(.Tiff(.ManyImages))
+}
 
 test "area and point registration differ by half a cell" {
     let area = survey(false)?.grid()?
@@ -122,14 +353,14 @@ test "vertical offsets, uneven cells and transforms are refused" {
 test "a written GeoTIFF keeps fractional origins and every bit of a height" {
     let g = kit.grid(2, "-9999 - 0.00000001234567 654323.22222223", kit.Spot { cell: 12.5, west: -2.731, south: 0.0000002 })
     let image = Image.parse(write(g))?
-    assert image.samples == .F64 && image.strips == [8] && image.strip_rows == 2 && image.grid()? == g
+    assert image.samples == .F64 && starts(image) == [8] && image.shape.rows == 2 && image.grid()? == g
 }
 
 test "a short last strip and a projected reference survive writing twice" {
     let g = kit.plane().refine(22)?
     g.frame.crs = .Projected(.Some(32702))
     let image = Image.parse(write(g))?
-    assert image.strip_rows == 15 && image.strips.len() == 3 && image.strips[1] == 8 + 66 * 8 * 15
+    assert image.shape.rows == 15 && image.blocks.len() == 3 && image.blocks[1].start == 8 + 66 * 8 * 15
     assert image.grid()? == g && read(write(image.grid()?))? == g
 }
 

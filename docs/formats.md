@@ -5,7 +5,7 @@ Ridgeline works on elevation grids: rectangles of square cells with one height e
 | File | Read | Written by |
 | --- | --- | --- |
 | ESRI ASCII Grid | every command that takes a grid | `grid ascii` and every command that makes a grid |
-| GeoTIFF, one uncompressed band | every command that takes a grid | `grid tiff`, `geo hgt` |
+| GeoTIFF with one band | every command that takes a grid | `grid tiff`, `geo hgt` |
 | SRTM tile, `.hgt` | `geo tile`, `geo hgt` | |
 
 ## Look at a grid
@@ -17,7 +17,7 @@ ridgeline grid cell examples/notch.asc 2,3
 
 The sample grid has 20 cells. Its lowest measured point is 6 at map coordinates (450, 110). Columns increase eastward from zero. Row zero lies on the north edge. JSON `x` and `y` are cell centers and the extent fields are cell edges. A missing elevation appears as `null`. The statistics exclude missing cells and use the population standard deviation.
 
-Input can be either an uncompressed GeoTIFF or an ESRI ASCII Grid with square cells. For ASCII grids, supply `ncols`, `nrows`, `cellsize` and either `xllcorner` and `yllcorner` or both lower-left center coordinates. Header names ignore case. Space, tab and line breaks separate values. The default `NODATA_value` is -9999. Each field fits in 64 bytes. A grid may have 4,096 cells per side, in a file of up to 256 MiB. Map coordinates may reach ±1 billion, cell sizes range from 0.00001 to one million, and valid elevations from -1 million to 1 million. No coordinate system is inferred.
+Input can be either a GeoTIFF or an ESRI ASCII Grid with square cells. For ASCII grids, supply `ncols`, `nrows`, `cellsize` and either `xllcorner` and `yllcorner` or both lower-left center coordinates. Header names ignore case. Space, tab and line breaks separate values. The default `NODATA_value` is -9999. Each field fits in 64 bytes. A grid may have 4,096 cells per side, in a file of up to 256 MiB. Map coordinates may reach ±1 billion, cell sizes range from 0.00001 to one million, and valid elevations from -1 million to 1 million. No coordinate system is inferred.
 
 Cells are written as COLUMN,ROW without a space. `-` instead of a file name reads the grid from standard input, so commands can be joined:
 
@@ -53,12 +53,14 @@ ridgeline grid ascii notch.tif -o heights.asc
 
 The writer emits little-endian Float64 strips, explicit missing data and area registration. Optional `--projected CODE` or `--geographic CODE` arguments assign a known EPSG code to existing coordinates without transforming them. Existing codes survive a TIFF round trip. Conflicting assignments fail.
 
-Every grid command accepts single-band uncompressed GeoTIFF by file signature. Ridgeline reads 8-, 16- and 32-bit integer samples, signed or unsigned, and 32- or 64-bit floats. A GDAL_NODATA tag can declare a numeric marker or floating-point NaN. Only finite heights count as measurements. The default ASCII missing marker does not apply to TIFF files.
+Every grid command recognizes a single-band GeoTIFF by its signature. It may be stored in strips or tiles, plain or compressed with LZW, Deflate, Zstandard or PackBits, with either predictor. That covers the tiles of Copernicus DEM, USGS 3DEP at one arc second and swissALTI3D. Smaller overview images in the same file are skipped.
 
-The reader expects a positive square ModelPixelScale and one ModelTiepoint. It accounts for PixelIsPoint registration and reports the projected or geographic EPSG code when present. Matrix transforms, rotated rasters, vertical offsets and scale factors require prior normalization. ASCII exports preserve spacing and location but discard CRS metadata. For an unregistered TIFF, `grid place FILE.tif WEST,SOUTH CELL` writes an ASCII grid at the given lower-left corner.
+Ridgeline reads 8-, 16- and 32-bit integer samples, signed or unsigned, and 32- or 64-bit floats. A GDAL_NODATA tag can declare a numeric marker. NaN is always a gap. Only finite heights count as measurements. The default ASCII missing marker does not apply to TIFF files.
+
+The reader expects a square ModelPixelScale and one ModelTiepoint. It accounts for PixelIsPoint registration and reports the projected or geographic EPSG code when present. Matrix transforms, rotated rasters, vertical offsets and scale factors require prior normalization. ASCII exports preserve spacing and location but discard CRS metadata. For an unregistered TIFF, `grid place FILE.tif WEST,SOUTH CELL` writes an ASCII grid at the given lower-left corner.
 
 ### Check the layout of a TIFF
 
-Use `grid layout FILE.tif` to inspect byte order, sample encoding, strip dimensions and the presence of map tags before interpreting elevations. It validates one classic, single-band, uncompressed image with a top-left origin and disjoint strip and metadata ranges. The diagnostic also works on rasters without coordinates.
+Use `grid layout FILE.tif` to inspect byte order, sample encoding, compression, the size of strips or tiles and the presence of map tags before interpreting elevations. It validates one classic single-band image with a top-left origin and disjoint ranges for its blocks and metadata. The diagnostic also works on rasters without coordinates.
 
-If Ridgeline refuses a file because it is compressed or tiled, GDAL writes a plain copy: `gdal_translate in.tif out.tif`.
+BigTIFF, JPEG and LERC are refused, and so are cells that are wider than tall, as in Copernicus tiles north of 50 degrees. GDAL writes a file that fits: `gdalwarp -tr 0.0002777777777777778 0.0002777777777777778 in.tif out.tif`.

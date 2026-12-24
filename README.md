@@ -89,7 +89,7 @@ The tests compare the clever algorithms with slow and obvious ones on random gri
 
 - Water stands still. There are no waves, tides, currents or hours, so this is no flood forecast.
 - Travel costs compare one way with another. They were not measured on walkers.
-- GeoTIFFs must have one uncompressed band and square cells. A grid may have 4,096 cells per side.
+- GeoTIFFs must have one band and square cells, and a grid may have 4,096 cells per side. BigTIFF and rotated rasters are refused.
 - Slopes, routes, water and sight need a grid in meters or another length. [Project](docs/projection.md) a grid in degrees first.
 - Blood is pre-alpha, and Ridgeline moves with it.
 

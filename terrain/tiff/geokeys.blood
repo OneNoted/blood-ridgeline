@@ -79,7 +79,7 @@ priv fn registered_frame(image: Image) -> terrain.Frame fails { terrain.Refusal 
     let scale = file.doubles(PIXEL_SCALE, 3)?
     let tie = file.doubles(TIEPOINT, 6)?
     let cell = scale[0]
-    if cell != scale[1] || cell <= 0.0 { fail .Tiff(.Spacing) }
+    if !(cell > 0.0) || (cell - scale[1]).abs() > cell * 1e-9 { fail .Tiff(.Spacing) }
     if (scale[2] != 0.0 && scale[2] != 1.0) || tie[2] != 0.0 || tie[5] != 0.0 { fail .Tiff(.Vertical) }
     let shift = if keys.point { 0.5 } else { 0.0 }
     terrain.Frame {

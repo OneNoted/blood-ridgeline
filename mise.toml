@@ -53,6 +53,6 @@ depends = ["build"]
 run = "node tests/docs.mjs"
 
 [tasks.oracle]
-description = "Open exported files with libtiff, ImageMagick and librsvg"
+description = "Open exported files with libtiff, ImageMagick and librsvg, and read what libtiff compresses"
 depends = ["build"]
 run = "tests/oracle/readers.sh"

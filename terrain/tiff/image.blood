@@ -3,20 +3,25 @@ namespace tiff
 @derive(Copy, Eq)
 pub enum Samples { U8, U16, U32, I8, I16, I32, F32, F64 }
 
+@derive(Copy, Eq)
+pub struct Shape { pub tiled: bool, pub cols: u64, pub rows: u64 }
+
 pub struct Image {
     file: File
     pub cols: u64
     pub rows: u64
     pub samples: Samples
-    strip_rows: u64
-    strips: Vec<u64> = []
+    packing: Packing
+    predictor: Predictor
+    shape: Shape
+    blocks: Vec<Extent> = []
 }
 
 @derive(Copy, Eq, std.Json)
 @std.Json(rename_all: "lowercase")
 pub enum Kind { Unsigned, Signed, Float }
 
-@derive(Copy, Eq, std.Json)
+@derive(Eq, std.Json)
 @std.Json(rename_all: "camelCase")
 pub struct Layout {
     order: Order
@@ -24,14 +29,16 @@ pub struct Layout {
     rows: u64
     format: Kind
     bits: u64
-    strips: u64
-    rows_per_strip: u64
+    compression: Packing
+    predictor: Predictor
+    @std.Json(omit_empty) strips: Option<u64>
+    @std.Json(omit_empty) rows_per_strip: Option<u64>
+    @std.Json(omit_empty) tiles: Option<u64>
+    @std.Json(omit_empty) tile_cols: Option<u64>
+    @std.Json(omit_empty) tile_rows: Option<u64>
     scale_tag: bool
     tiepoint_tag: bool
 }
-
-@derive(Copy, Eq, Ord)
-struct Extent { start: u64, end: u64 }
 
 priv fn Samples.from_tags(format: u64, bits: u64) -> Samples fails { terrain.Refusal } {
     match (format, bits) {
@@ -66,19 +73,28 @@ pub fn Samples.kind(s: Samples) -> Kind {
 
 priv fn only(file: File, tag: u64) -> bool fails { terrain.Refusal } { file.single(tag, 1)? == 1 }
 
-priv fn strip_height(image: Image, strip: u64) -> u64 { std.num.min(image.strip_rows, image.rows - strip * image.strip_rows) }
-
 priv fn check_overlap(image: Image) fails { terrain.Refusal } {
     let file = image.file
-    let used = [Extent { start: 0, end: 8 }, Extent { start: file.directory, end: file.directory + 6 + ENTRY * file.fields.len() }]
-    let extents: Vec<Extent> = [extent for extent in used]
+    let extents: Vec<Extent> = [Extent { start: 0, end: 8 }, Extent { start: file.directory, end: file.directory + 6 + ENTRY * file.fields.len() }]
     for field in file.fields { if field.size()? > 4 { extents.push(Extent { start: field.at, end: field.at + field.size()? }) } }
-    for i in 0..image.strips.len() {
-        let size = strip_height(image, i) * image.cols * image.samples.size()
-        extents.push(Extent { start: image.strips[i], end: image.strips[i] + size })
-    }
+    for block in image.blocks { if block.len() > 0 { extents.push(block) } }
     extents.sort()
     for i in 1..extents.len() { if extents[i].start < extents[i - 1].end { fail .Tiff(.Overlap) } }
+}
+
+priv fn block_shape(file: File, cols: u64, rows: u64) -> Shape fails { terrain.Refusal } {
+    let tiled = file.has(TILE_OFFSETS)
+    let shape = if tiled { Shape { tiled, cols: file.single(TILE_COLS, 0)?, rows: file.single(TILE_ROWS, 0)? } }
+        else { Shape { tiled, cols, rows: std.num.min(file.single(STRIP_ROWS, rows)?, rows) } }
+    if shape.cols == 0 || shape.rows == 0 || shape.cols > terrain.MAX_SIDE || shape.rows > terrain.MAX_SIDE { fail .Tiff(.Blocks) }
+    shape
+}
+
+priv fn Image.across(image: Image) -> u64 { (image.cols + image.shape.cols - 1) / image.shape.cols }
+
+priv fn Image.block_bytes(image: Image, block: u64) -> u64 {
+    let rows = if image.shape.tiled { image.shape.rows } else { std.num.min(image.shape.rows, image.rows - block * image.shape.rows) }
+    rows * image.shape.cols * image.samples.size()
 }
 
 pub fn Image.parse(move bytes: std.bytes.Bytes) -> Image fails { terrain.Refusal } {
@@ -87,81 +103,91 @@ pub fn Image.parse(move bytes: std.bytes.Bytes) -> Image fails { terrain.Refusal
     let cols = file.single(WIDTH, 0)?
     let rows = file.single(HEIGHT, 0)?
     terrain.check_size(cols, rows)?
-    if !(only(file, COMPRESSION)? && only(file, PREDICTOR)?) { fail .Tiff(.Compressed) }
-    for tag in [PHOTOMETRIC, FILL_ORDER, ORIENTATION, BANDS, PLANES] { if !only(file, tag)? { fail .Tiff(.Layout) } }
-    if file.has(TILE_OFFSETS) { fail .Tiff(.Layout) }
+    let packing = Packing.tagged(file.single(COMPRESSION, 1)?)?
+    let bands = file.single(BANDS, 1)?
+    if bands != 1 { fail .Tiff(.Bands(bands)) }
+    for tag in [PHOTOMETRIC, FILL_ORDER, ORIENTATION] { if !only(file, tag)? { fail .Tiff(.Layout) } }
     let samples = Samples.from_tags(file.single(SAMPLE_FORMAT, 1)?, file.single(BITS, 1)?)?
-    let strip_rows = std.num.min(file.single(STRIP_ROWS, rows)?, rows)
-    if strip_rows == 0 { fail .Tiff(.Strips) }
-    let count = (rows + strip_rows - 1) / strip_rows
-    let offsets = file.required(STRIP_OFFSETS)?
-    let lengths = file.required(STRIP_LENGTHS)?
-    if offsets.count != count || lengths.count != count { fail .Tiff(.Strips) }
-    let image = Image { file: move file, cols, rows, samples, strip_rows }
+    let predictor = Predictor.tagged(file.single(PREDICTOR, 1)?)?
+    if predictor is .Floats && samples.kind() != .Float { fail .Tiff(.Predictor(3)) }
+    let shape = block_shape(file, cols, rows)?
+    let offsets = file.required(if shape.tiled { TILE_OFFSETS } else { STRIP_OFFSETS })?
+    let lengths = file.required(if shape.tiled { TILE_LENGTHS } else { STRIP_LENGTHS })?
+    let image = Image { file: move file, cols, rows, samples, packing, predictor, shape }
+    let count = image.across() * ((rows + shape.rows - 1) / shape.rows)
+    if offsets.count != count || lengths.count != count { fail .Tiff(.Blocks) }
     for i in 0..count {
         let start = image.file.whole(offsets, i)?
-        let length = image.file.whole(lengths, i)?
-        if length != strip_height(image, i) * cols * samples.size() || start + length > size { fail .Tiff(.Strips) }
-        image.strips.push(start)
+        let block = Extent { start, end: start + image.file.whole(lengths, i)? }
+        let left_out = block.len() == 0 && image.file.has(NO_DATA)
+        if block.end > size || !left_out && (block.len() == 0 || packing is .None && block.len() != image.block_bytes(i)) { fail .Tiff(.Blocks) }
+        image.blocks.push(block)
     }
     check_overlap(image)?
     image
 }
 
 pub fn Image.layout(image: Image) -> Layout {
+    let Shape { tiled, cols, rows } = image.shape
+    let count = image.blocks.len()
     Layout {
         order: image.file.order, cols: image.cols, rows: image.rows,
-        format: image.samples.kind(), bits: 8 * image.samples.size(),
-        strips: image.strips.len(), rows_per_strip: image.strip_rows,
+        format: image.samples.kind(), bits: 8 * image.samples.size(), compression: image.packing, predictor: image.predictor,
+        strips: if tiled { .None } else { .Some(count) }, rows_per_strip: if tiled { .None } else { .Some(rows) },
+        tiles: if tiled { .Some(count) } else { .None }, tile_cols: if tiled { .Some(cols) } else { .None }, tile_rows: if tiled { .Some(rows) } else { .None },
         scale_tag: image.file.has(PIXEL_SCALE), tiepoint_tag: image.file.has(TIEPOINT),
     }
 }
 
-@derive(Copy, Eq)
-enum Marker { NotANumber, Value(f64) }
-
-priv fn marker(image: Image) -> Option<Marker> fails { terrain.Refusal } {
+priv fn gap_marker(image: Image) -> Option<f64> fails { terrain.Refusal } {
     let field = image.file.field(NO_DATA) ?? return .None
     let last = field.at + field.count - 1
     if field.kind != TEXT || field.count < 2 || field.count > 65 || image.file.bytes.byte(last) != 0 { fail .Tiff(.NoData) }
     let text = std.text.from_utf8_lossy(image.file.bytes.view_range(field.at, last)).trim()
-    if image.samples.kind() is .Float && std.text.ascii_lower_str(text) == "nan" { return .Some(.NotANumber) }
+    if image.samples.kind() is .Float && std.text.ascii_lower_str(text) == "nan" { return .None }
     let value = terrain.finite(text) ?? fail .Tiff(.NoData)
     if image.samples is .F32 { value = value.to_f32().to_f64() }
     if !value.is_finite() { fail .Tiff(.NoData) }
-    .Some(.Value(value))
+    .Some(value)
 }
 
-priv fn sample(image: Image, at: u64) -> f64 {
-    let file = image.file
-    match image.samples {
-        .U8 => file.bytes.byte(at).to_f64(),
-        .I8 => file.bytes.byte(at).to_i8().to_f64(),
-        .U16 => file.u16(at).to_f64(),
-        .I16 => file.u16(at).to_i16().to_f64(),
-        .U32 => file.u32(at).to_f64(),
-        .I32 => file.u32(at).to_i32().to_f64(),
-        .F32 => std.f32.from_bits(file.u32(at).to_u32()).to_f64(),
-        .F64 => file.f64(at),
+priv fn Samples.read(s: Samples, order: Order, bytes: [u8], at: u64) -> f64 {
+    match s {
+        .U8 => bytes[at].to_f64(),
+        .I8 => bytes[at].to_i8().to_f64(),
+        .U16 => order.u16(bytes, at).to_f64(),
+        .I16 => order.u16(bytes, at).to_i16().to_f64(),
+        .U32 => order.u32(bytes, at).to_f64(),
+        .I32 => order.u32(bytes, at).to_i32().to_f64(),
+        .F32 => std.f32.from_bits(order.u32(bytes, at).to_u32()).to_f64(),
+        .F64 => order.f64(bytes, at),
     }
+}
+
+priv fn Image.unpacked(image: Image, block: u64) -> std.bytes.Bytes fails { terrain.Refusal } {
+    let step = image.samples.size()
+    let bytes = image.packing.unpack(image.file.bytes.view_range(image.blocks[block].start, image.blocks[block].end), image.block_bytes(block))?
+    image.predictor.undo(mut bytes, Rows { bytes: image.shape.cols * step, step, order: image.file.order })
+    bytes
 }
 
 priv fn decode(image: Image, frame: terrain.Frame) -> terrain.Grid fails { terrain.Refusal } {
     frame.check()?
-    let gap = marker(image)?
-    let step = image.samples.size()
-    let grid = terrain.Grid { frame }
-    for row in 0..image.rows {
-        let start = image.strips[row / image.strip_rows] + row % image.strip_rows * image.cols * step
-        for col in 0..image.cols {
-            let z = sample(image, start + col * step)
-            let missing = match gap {
-                .Some(.NotANumber) => z.is_nan(),
-                .Some(.Value(value)) => z == value,
-                .None => false,
+    let gap = gap_marker(image)?
+    let shape = image.shape
+    let grid = terrain.Grid { frame, z: Vec.filled(frame.len(), .None) }
+    for block in 0..image.blocks.len() {
+        if image.blocks[block].len() == 0 { continue }
+        let bytes = image.unpacked(block)?
+        let left = block % image.across() * shape.cols
+        let top = block / image.across() * shape.rows
+        for row in top..std.num.min(top + shape.rows, image.rows) {
+            for col in left..std.num.min(left + shape.cols, image.cols) {
+                let z = image.samples.read(image.file.order, bytes, ((row - top) * shape.cols + col - left) * image.samples.size())
+                if z.is_nan() || gap == .Some(z) { continue }
+                if z.abs() > terrain.MAX_HEIGHT { fail .Steep { col, row } }
+                grid.z[row * image.cols + col] = .Some(z)
             }
-            if !missing && !(z.abs() <= terrain.MAX_HEIGHT) { fail .Steep { col, row } }
-            grid.z.push(if missing { .None } else { .Some(z) })
         }
     }
     grid
