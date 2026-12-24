@@ -15,6 +15,7 @@ description = "Build the program into build/ridgeline"
 run = ["mkdir -p build", "blood build -o build/ridgeline"]
 
 [tasks.wasm]
+wait_for = ["build"]
 description = "Build the library for browsers into build/ridgeline.wasm"
 run = ["mkdir -p build", "blood build ridgeline.wasm --target wasm32-unknown-unknown --emit cdylib --opt z -o build/ridgeline.wasm"]
 
@@ -31,10 +32,20 @@ run = [
     "build/ridgeline atlas expedition -o build/expedition.html",
 ]
 
+[tasks.site]
+description = "Build the website into build/site"
+depends = ["build", "wasm"]
+run = "sh site/build.sh"
+
 [tasks.test-page]
 description = "Compare the scripts of the pages with the program, then use every page in a headless Chromium"
 depends = ["demo", "wasm"]
 run = ["node tests/page/model.mjs", "node tests/page/desk.mjs", "node tests/page/browser.mjs"]
+
+[tasks.test-site]
+description = "Use the website in headless Chromium (needs Node, and CHROMIUM if it is not called chromium)"
+depends = ["site"]
+run = "node tests/page/site.mjs"
 
 [tasks.oracle]
 description = "Open exported files with libtiff, ImageMagick and librsvg"

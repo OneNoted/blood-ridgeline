@@ -1,0 +1,227 @@
+@font-face { font-family: "National Park"; src: url("national-park.woff2") format("woff2"); font-weight: 200 800; font-display: swap }
+
+:root {
+  --sand: #e8d7a3;
+  --snow: #fbf8ec;
+  --ink: #17392f;
+  --moss: #46604f;
+  --grass: #b9c892;
+  --shoal: #6fb6b4;
+  --sea: #1d6080;
+  --deep: #0f3f55;
+  --route: #b2300f;
+  --edge: clamp(16px, 3.2vw, 48px);
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", "DejaVu Sans Mono", monospace;
+  color: var(--ink);
+  background: var(--sand);
+  font: 400 1.0625rem/1.5 "National Park", system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
+}
+* { box-sizing: border-box }
+body, h1, h2, h3, p, ul, pre, fieldset { margin: 0; padding: 0; border: 0 }
+body { overflow-x: clip }
+ul { list-style: none }
+[hidden] { display: none !important }
+a { color: inherit; text-underline-offset: .18em; text-decoration-thickness: 1px }
+a:hover { text-decoration-thickness: 2px }
+:focus-visible { outline: 3px solid var(--sea); outline-offset: 3px }
+code { font-family: var(--mono); font-size: .86em }
+pre { font: .8125rem/1.6 var(--mono); overflow-x: auto; padding: 14px 16px; background: #ffffff8c; border-left: 4px solid var(--shoal) }
+pre code { font-size: 1em }
+h1, h2, h3 { text-wrap: balance }
+h1 { font-weight: 750; font-size: clamp(2.05rem, 4.35vw, 4.1rem); line-height: .98; letter-spacing: -.012em }
+h2 { font-weight: 700; font-size: clamp(1.7rem, 2.7vw, 2.5rem); line-height: 1.05; letter-spacing: -.008em }
+h3 { font-weight: 700; font-size: 1.125rem; line-height: 1.25 }
+button, .button { font: 650 1.0625rem/1 "National Park", system-ui, sans-serif; color: inherit; cursor: pointer }
+
+.skip { position: absolute; left: var(--edge); top: -60px; z-index: 9; background: var(--ink); color: var(--snow); padding: 10px 14px }
+.skip:focus { top: 8px }
+
+.top { position: relative; z-index: 3; display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 14px var(--edge) 0; font-weight: 550 }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 750; font-size: 1.3rem; text-decoration: none }
+.brand img { border-radius: 6px }
+.top nav { display: flex; flex-wrap: wrap; gap: 4px 24px }
+.top nav a { text-decoration: none; padding: 6px 0 }
+.top nav a:hover { text-decoration: underline }
+
+.hero { position: relative; height: max(600px, 100svh - 48px); margin-top: -48px; overflow: clip }
+#scene, #lab { position: absolute; inset: 0 }
+#scene canvas, #lab canvas { width: 100%; height: 100%; display: block; cursor: grab; touch-action: pan-y }
+#scene canvas:active, #lab canvas:active { cursor: grabbing }
+canvas:focus-visible { outline-offset: -6px }
+.still { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain }
+.flat #scene { background: url("still.webp") center / contain no-repeat }
+body:not([data-ready]) .hero :is(.overlay, #gauge, .act) { visibility: hidden }
+.flat :is(.overlay, #gauge, .hero .act) { display: none }
+.opening { position: relative; z-index: 1; padding: 72px var(--edge) 0; pointer-events: none }
+.opening h1 { max-width: 13.2em }
+.opening p { overflow-wrap: anywhere; margin-top: 14px; max-width: 24rem; font-size: 1.0625rem; line-height: 1.42 }
+.opening h1, .opening p, .reply p { paint-order: stroke fill; -webkit-text-stroke: 5px var(--sand); stroke-linejoin: round }
+
+.overlay { position: absolute; inset: 0; pointer-events: none; overflow: clip }
+.overlay > * { position: absolute; left: 0; top: 0 }
+.flag { pointer-events: auto; width: 34px; height: 34px; margin: -45px 0 0 -17px; padding: 0 0 1px; border: 3px solid #fffaf0; border-radius: 50% 50% 50% 50%; background: var(--route); color: #fff; font-weight: 750; font-size: 1.05rem; cursor: grab; touch-action: none; box-shadow: 0 2px 5px #0b1f1a66 }
+.flag::before { content: ""; position: absolute; left: 50%; top: 100%; width: 3px; height: 14px; margin-left: -1.5px; background: #fffaf0; box-shadow: 0 0 2px #0b1f1a99 }
+.flag::after { content: ""; position: absolute; inset: -9px }
+.flag.held { cursor: grabbing; scale: 1.12 }
+.flag.behind { opacity: .72 }
+.flag.wet { background: var(--sea) }
+.place { translate: 0 0; width: max-content; margin-left: 0; font-weight: 650; font-size: .95rem; line-height: 1.1; color: var(--ink); paint-order: stroke fill; -webkit-text-stroke: 4px #fdf9e8e6; transition: opacity .2s }
+.place > span { display: block; transform: translate(-50%, -160%) }
+.place small { position: absolute; left: 0; top: 0; transform: translate(-50%, 45%); white-space: nowrap; font-size: .82rem; font-weight: 600 }
+.place::before { content: ""; position: absolute; left: -4px; top: -4px; width: 7px; height: 7px; border: 2px solid #fdf9e8; border-radius: 50%; background: var(--ink) }
+.place.water::before { display: none }
+.place small:empty { display: none }
+.place.water { font: italic 400 1.15rem/1 Georgia, "Liberation Serif", serif; color: #e6f5ef; -webkit-text-stroke: 0; letter-spacing: .04em }
+.place.water > span { transform: translate(-50%, -50%) }
+.place.gone { opacity: 0 }
+#break { font-weight: 700; color: #fff; background: var(--route); padding: 5px 10px 6px; line-height: 1; margin: 16px 0 0 -14px; border-radius: 3px; white-space: nowrap }
+#break::before { content: ""; position: absolute; left: 7px; bottom: 100%; border: 7px solid transparent; border-top: 0; border-bottom-color: var(--route) }
+#break::after { content: ""; position: absolute; left: 2px; top: -28px; width: 24px; height: 24px; border: 3px solid var(--route); border-radius: 50%; background: #fff4 }
+
+#gauge { position: absolute; z-index: 2; right: var(--edge); top: 84px; bottom: 168px; width: 44px }
+.pole { position: absolute; inset: 13px 0 13px 12px; width: 20px; background: #fffdf4; border: 2px solid var(--ink) }
+.pole::before { content: ""; position: absolute; inset: 0; background:
+  repeating-linear-gradient(0deg, var(--ink) 0 calc(100% / var(--parts) / 10), transparent 0 calc(100% / var(--parts) / 5)) left / 55% 100% no-repeat,
+  repeating-linear-gradient(0deg, var(--ink) 0 calc(100% / var(--parts) / 2), transparent 0 calc(100% / var(--parts))) right / 28% 100% no-repeat }
+.pole::after { content: ""; position: absolute; inset: auto 0 0; height: calc(var(--level) * 100%); background: #1d6080b8 }
+#marks { position: absolute; inset: 13px 40px 13px auto; width: 0; font-size: .875rem; font-weight: 600 }
+#marks span { position: absolute; right: 0; bottom: calc(var(--at) * 100%); transform: translateY(50%); line-height: 1; paint-order: stroke fill; -webkit-text-stroke: 4px var(--sand) }
+#staff { position: absolute; inset: 0; width: 44px; height: 100%; margin: 0; writing-mode: vertical-lr; direction: rtl; appearance: none; background: none; cursor: ns-resize; touch-action: none }
+#staff::-webkit-slider-runnable-track { width: 44px; background: none }
+#staff::-webkit-slider-thumb { appearance: none; width: 44px; height: 26px; border: 3px solid #fffaf0; border-radius: 4px; background: var(--sea); box-shadow: 0 2px 5px #0b1f1a66 }
+#staff::-moz-range-track { background: none }
+#staff::-moz-range-thumb { box-sizing: border-box; width: 44px; height: 26px; border: 3px solid #fffaf0; border-radius: 4px; background: var(--sea); box-shadow: 0 2px 5px #0b1f1a66 }
+#level { position: absolute; right: 52px; bottom: calc(13px + var(--level) * (100% - 26px)); transform: translateY(50%); padding: 6px 10px 7px; background: var(--sea); color: #fff; font-weight: 700; font-size: 1.15rem; line-height: 1; white-space: nowrap; border-radius: 4px; pointer-events: none }
+.cut #level { background: var(--route) }
+#notch { position: absolute; left: 6px; width: 32px; bottom: calc(13px + var(--cut) * (100% - 26px)); height: 0; border-top: 4px solid var(--route); transform: translateY(2px); pointer-events: none }
+
+.reply { position: absolute; z-index: 2; right: calc(var(--edge) + 24px); bottom: 22px; width: min(27.5rem, 40vw) }
+.reply strong, .result strong { display: block; font-weight: 750; font-size: clamp(1.7rem, 2.6vw, 2.4rem); line-height: 1.05 }
+.cut .reply strong { color: var(--route) }
+.reply p + p { margin-top: 12px }
+.act { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px }
+#raise, .button { flex: none; padding: 13px 20px 14px; border: 0; border-radius: 5px; background: var(--sea); color: #fff; -webkit-text-stroke: 0; min-width: 8.6em; text-align: center; display: inline-block }
+#raise:hover, .button:hover { background: var(--deep) }
+
+section { scroll-margin-top: 16px }
+.own { background: var(--snow); padding: clamp(48px, 7vw, 96px) var(--edge); display: grid; grid-template-columns: minmax(18rem, 5fr) 8fr; gap: 40px clamp(32px, 6vw, 96px) }
+.intro p, .pages > p { margin-top: 14px; max-width: 38rem }
+.intro .act { margin-top: 22px }
+#file { position: absolute; opacity: 0; width: 1px; height: 1px }
+#file:focus-visible + span { outline: 3px solid var(--sea); outline-offset: 3px }
+.plain { background: none; border: 0; padding: 6px 0; text-decoration: underline; text-underline-offset: .18em }
+#opened:empty, #unsaved:empty { display: none }
+#opened { padding-left: 14px; border-left: 4px solid var(--shoal); overflow-wrap: anywhere }
+#opened.wrong, #unsaved { border-left: 4px solid var(--route); padding-left: 14px }
+.away h3 { margin-bottom: 8px }
+#formats li { display: grid; grid-template-columns: 1fr auto; gap: 0 20px; padding: 10px 0; border-top: 1px solid #17392f2e; align-items: center }
+#formats li > * { grid-column: 1 }
+#formats li { grid-auto-flow: row }
+#formats b { font-weight: 700 }
+#land { margin-top: 12px; font-size: .95rem; color: var(--moss) }
+#formats code { color: var(--moss); overflow-wrap: anywhere }
+.whole { white-space: nowrap }
+#formats button { grid-column: 2; grid-row: 1 / span 2; padding: 10px 16px 11px; border: 2px solid var(--ink); border-radius: 5px; background: none }
+#formats button:hover:enabled { background: var(--ink); color: var(--snow) }
+#formats button:disabled { opacity: .45; cursor: default }
+#formats button > span, .quiet { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+
+.ask { position: relative; background: var(--ink); color: var(--snow); display: grid; grid-template-columns: minmax(0, 1fr) minmax(20rem, 27rem); min-height: 660px; --sand: var(--ink) }
+.ask #lab { position: relative; inset: auto; grid-column: 1 / -1; grid-row: 1 }
+.ask #lab canvas { position: absolute; inset: 0 }
+.ask :focus-visible { outline-color: var(--shoal) }
+.asking { grid-column: 2; grid-row: 1; z-index: 1; padding: clamp(40px, 5vw, 72px) var(--edge) clamp(40px, 5vw, 72px) 8px; align-self: center }
+.asking > p { margin-top: 10px }
+fieldset { margin-top: 18px; display: grid }
+fieldset label { display: flex; align-items: center; gap: 12px; padding: 9px 0; font-weight: 600; font-size: 1.15rem; line-height: 1.2; border-top: 1px solid #fbf8ec33; cursor: pointer }
+fieldset label:last-of-type { border-bottom: 1px solid #fbf8ec33 }
+fieldset input { appearance: none; flex: none; width: 18px; height: 18px; margin: 0; border: 2px solid var(--snow); border-radius: 50%; cursor: pointer }
+fieldset input:checked { background: radial-gradient(circle, #f2c14e 0 4.5px, transparent 5px); border-color: #f2c14e }
+fieldset label:has(:checked) { color: #f8d982 }
+#clock { display: flex; align-items: center; gap: 16px }
+#clock label { flex: none; min-width: 6.4em }
+#hour { flex: 1; min-width: 0; accent-color: #f2c14e; height: 32px }
+.asking .result { margin-top: 20px; min-height: 7.4em }
+.same { font-size: .95rem }
+.same code { display: block; margin-top: 4px; padding: 10px 12px; background: #0b231c; overflow-wrap: anywhere; line-height: 1.5 }
+#spot { pointer-events: auto; width: 30px; height: 30px; margin: -15px 0 0 -15px; padding: 0; border: 4px solid #fff; border-radius: 50%; background: #0000; box-shadow: 0 0 0 2px #0b231c, inset 0 0 0 2px #0b231c; cursor: grab; touch-action: none }
+#spot::before { content: ""; position: absolute; inset: 8px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px #0b231c }
+#spot::after { content: ""; position: absolute; inset: -12px }
+
+.pages { background: var(--grass); padding: clamp(48px, 7vw, 96px) var(--edge) }
+.pages ul { margin-top: 32px; display: grid; grid-template-columns: 7fr 5fr; gap: 32px clamp(20px, 3vw, 48px); align-items: end }
+.pages img { display: block; width: 100%; height: auto; border: 6px solid var(--snow); margin-bottom: 12px }
+.pages a b { font-size: 1.25rem; font-weight: 700 }
+.pages li a { display: block }
+
+.cli { background: var(--snow); padding: clamp(48px, 7vw, 96px) var(--edge) clamp(40px, 5vw, 64px); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px clamp(32px, 6vw, 96px) }
+.cli p { margin-top: 12px; max-width: 40rem }
+.cli h3 { margin-top: 24px }
+.cli h3 + p { margin-top: 4px }
+.cli pre { margin-top: 10px; background: #efe8cf }
+.session h3 { margin-top: 6px }
+.session b { font-weight: 700; color: var(--route) }
+
+.how, .limits { background: var(--snow); padding: 0 var(--edge) clamp(40px, 5vw, 64px) }
+.how { columns: 2 24rem; column-gap: clamp(32px, 6vw, 96px) }
+.how h2, .limits h2 { margin-bottom: 18px; column-span: all }
+.how p { break-inside: avoid; margin-bottom: 18px; max-width: 40rem }
+.how b { font-weight: 700 }
+.limits { padding-bottom: clamp(56px, 8vw, 120px) }
+.limits ul { max-width: 46rem }
+.limits li { padding: 9px 0; border-top: 1px solid #17392f2e }
+
+footer { background: var(--deep); color: var(--snow) }
+.skyline { display: block; width: 100%; height: clamp(50px, 8vw, 120px); background: var(--snow); fill: var(--ink) }
+.under { padding: 32px var(--edge) 44px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px 48px; border-top: 3px solid var(--shoal) }
+.under p { max-width: 44rem }
+
+.drop { position: fixed; inset: 14px; z-index: 20; display: none; place-items: center; background: #1d6080e6; color: #fff; border: 4px dashed var(--snow); font-weight: 700; font-size: clamp(1.4rem, 3vw, 2.4rem); text-align: center; pointer-events: none }
+.dropping .drop { display: grid }
+
+@media (max-width: 1000px) {
+  .top nav a:nth-child(-n+3) { display: none }
+  .own, .cli { grid-template-columns: minmax(0, 1fr) }
+}
+@media (max-width: 860px) {
+  .ask { display: block; min-height: 0 }
+  .ask #lab { height: min(84vw, 460px); min-height: 0 }
+  .asking { padding: 8px var(--edge) 48px }
+  .pages ul { grid-template-columns: minmax(0, 1fr) }
+}
+@media (max-width: 760px) {
+  .hero { height: auto; margin-top: 0; overflow: visible }
+  .opening { padding-top: 18px }
+  .opening p { max-width: 34rem }
+  #scene { position: relative; inset: auto; height: clamp(260px, 82vw, 560px); mask-image: linear-gradient(#000 calc(100% - 30px), #0000) }
+  #gauge { position: relative; right: auto; top: auto; bottom: auto; width: auto; height: 74px; margin: -12px var(--edge) 0 }
+  .pole { inset: 34px 13px auto; width: auto; height: 20px }
+  .pole::before { background:
+    repeating-linear-gradient(90deg, var(--ink) 0 calc(100% / var(--parts) / 10), transparent 0 calc(100% / var(--parts) / 5)) top / 100% 55% no-repeat,
+    repeating-linear-gradient(90deg, var(--ink) 0 calc(100% / var(--parts) / 2), transparent 0 calc(100% / var(--parts))) bottom / 100% 28% no-repeat }
+  .pole::after { inset: 0 auto 0 0; height: auto; width: calc(var(--level) * 100%) }
+  #marks { inset: 57px 13px auto; width: auto; height: 0 }
+  #marks span { right: auto; bottom: auto; top: 0; left: calc(var(--at) * 100%); transform: translateX(-50%) }
+  #marks span:nth-child(even) { display: none }
+  #staff { inset: 22px 0 auto; width: 100%; height: 44px; writing-mode: horizontal-tb; direction: ltr; cursor: ew-resize; touch-action: pan-y }
+  #staff::-webkit-slider-runnable-track { width: auto; height: 44px }
+  #staff::-webkit-slider-thumb { width: 26px; height: 44px }
+  #staff::-moz-range-thumb { width: 26px; height: 44px }
+  #level { right: auto; bottom: auto; top: -10px; left: calc(13px + var(--level) * (100% - 26px)); transform: translateX(-50%) }
+  #notch { left: calc(13px + var(--cut) * (100% - 26px)); bottom: auto; top: 26px; width: 0; height: 36px; border: 0; border-left: 4px solid var(--route); transform: translateX(-2px) }
+  .reply { position: static; width: auto; padding: 14px var(--edge) 34px }
+  .reply p:first-child { min-height: 5.2em }
+  .place { font-size: .82rem }
+  .place.water { font-size: .95rem }
+}
+@media (max-width: 430px) {
+  .top nav { gap: 4px 16px }
+  .act span { flex: 1 1 100% }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root { scroll-behavior: auto }
+  .place { transition: none }
+}

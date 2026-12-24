@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Ridgeline: terrain analysis for GeoTIFF, ASC and SRTM</title>
+<meta name="description" content="Open an elevation grid in your browser and see it in 3D. Raise the water, find a way across, trace rain, map what is in view, save contours or an STL.">
+<link rel="canonical" href="https://onenoted.github.io/blood-ridgeline/">
+<meta name="theme-color" content="#e8d7a3">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Ridgeline">
+<meta property="og:title" content="Ridgeline: how high can the sea rise before the path is cut?">
+<meta property="og:description" content="A 3D island with a sea you can raise and a walk that finds its way around the water. Open your own elevation grid and ask it the same.">
+<meta property="og:url" content="https://onenoted.github.io/blood-ridgeline/">
+<meta property="og:image" content="https://onenoted.github.io/blood-ridgeline/card.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A block of sea with a mountainous island in it. A red path runs along the last dry ridge between two summits while the water stands 100 metres higher than today.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="mark.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="touch.png">
+<link rel="stylesheet" href="style.css">
+<link rel="preload" href="national-park.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="gannet.asc" as="fetch" crossorigin>
+<link rel="modulepreload" href="scene.js">
+<link rel="modulepreload" href="shaders.js">
+<link rel="modulepreload" href="stage.js">
+<link rel="modulepreload" href="terrain.js">
+<link rel="modulepreload" href="engine.js">
+<link rel="modulepreload" href="grid.js">
+<script type="module" src="page.js"></script>
+<script type="module" src="questions.js"></script>
+<script type="module" src="save.js"></script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "SoftwareApplication",
+      "@id": "https://onenoted.github.io/blood-ridgeline/#app",
+      "name": "Ridgeline",
+      "description": "Terrain analysis for elevation grids: routes, water levels, drainage, viewsheds, sunlight, contour lines, map sheets and 3D models, in the browser and on the command line.",
+      "url": "https://onenoted.github.io/blood-ridgeline/",
+      "image": "https://onenoted.github.io/blood-ridgeline/card.jpg",
+      "applicationCategory": "UtilitiesApplication",
+      "applicationSubCategory": "Terrain analysis",
+      "operatingSystem": "Any with a web browser; Linux and macOS for the command line",
+      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+    },
+    {
+      "@type": "SoftwareSourceCode",
+      "name": "Ridgeline",
+      "codeRepository": "https://github.com/OneNoted/blood-ridgeline",
+      "programmingLanguage": "Blood",
+      "runtimePlatform": "WebAssembly",
+      "targetProduct": { "@id": "https://onenoted.github.io/blood-ridgeline/#app" }
+    }
+  ]
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#own">Skip the island</a>
+<header class="top">
+  <a class="brand" href="./"><img src="mark.svg" alt="" width="34" height="34">Ridgeline</a>
+  <nav aria-label="Page">
+    <a href="#own">Your terrain</a>
+    <a href="#ask">More questions</a>
+    <a href="#cli">Command line</a>
+    <a href="https://github.com/OneNoted/blood-ridgeline/tree/main/docs">Guides</a>
+    <a href="https://github.com/OneNoted/blood-ridgeline">Source</a>
+  </nav>
+</header>
+<main>
+<section class="hero">
+  <div class="opening">
+    <h1>How high can the sea rise before the path is cut?</h1>
+    <p id="lead">Ridgeline analyses terrain: routes, floods, drainage, sight lines, sun. The island is made up. The answers are computed as you drag.</p>
+  </div>
+  <div id="scene">
+    <canvas tabindex="0" role="img" aria-label="The island of Gannet Reach as a block of land and sea. Drag it or use the arrow keys to turn it."></canvas>
+    <noscript><img class="still" src="still.webp" width="1280" height="800" alt="Gannet Reach, a mountainous island in a block of sea, with a red path from its western summit to its eastern one"></noscript>
+    <div class="overlay">
+      <span id="break" hidden>cut here</span>
+      <button id="flag-a" class="flag" data-letter="A" type="button" aria-label="Start of the walk. Drag it, or use the arrow keys.">A</button>
+      <button id="flag-b" class="flag" data-letter="B" type="button" aria-label="End of the walk. Drag it, or use the arrow keys.">B</button>
+    </div>
+  </div>
+  <div id="gauge">
+    <div id="marks" aria-hidden="true"></div>
+    <div class="pole" aria-hidden="true"></div>
+    <span id="notch" aria-hidden="true" hidden></span>
+    <input id="staff" type="range" min="-100" max="350" step="0.1" value="0" aria-label="Height of the sea" aria-valuetext="Water at 0.0 m">
+    <output id="level" for="staff">0.0 m</output>
+  </div>
+  <div class="reply">
+    <p aria-live="polite"><strong id="answer">2.46 km on foot</strong> <span id="detail">from Needle Fell to East Crag, climbing 152 m.</span></p>
+    <noscript><p>The sea cuts this walk when it stands 112.9 m higher than today. With JavaScript you can raise it yourself.</p></noscript>
+    <p class="act"><button id="raise" type="button">Raise the sea</button> <span>or drag the staff or a flag.</span></p>
+  </div>
+</section>
+
+<section id="own" class="own">
+  <div class="intro">
+    <h2>Put your own terrain in</h2>
+    <p>Open an elevation grid and it takes the place of the island above, with water coming in from its edges. Ridgeline reads ESRI ASCII grids (<code>.asc</code>), GeoTIFFs with one uncompressed band (<code>.tif</code>) and SRTM tiles (<code>.hgt</code>, also as <code>.gz</code>). The file stays on your computer.</p>
+    <p class="act">
+      <label class="button" for="file">Open a grid</label><input id="file" type="file" accept=".asc,.txt,.grd,.tif,.tiff,.hgt,.gz">
+      <span>or drop one anywhere on this page.</span>
+      <button id="island" class="plain" type="button" hidden>Back to the island</button>
+    </p>
+    <p id="opened" role="status"></p>
+    <p>Nothing at hand? Save <a href="gannet.asc" download>the island as a grid</a> and change some numbers in a text editor.</p>
+  </div>
+  <div class="away">
+    <h3>Save what is in the scene as</h3>
+    <ul id="formats">
+      <li data-as="contours"><span><b>Contour lines</b> for a GIS, GeoJSON</span><code>ridgeline contour every gannet.asc 25 -o contours.geojson</code><button type="button" disabled>Save<span> contour lines</span></button></li>
+      <li data-as="stl"><span><b>Relief to print</b> in 3D, a closed STL</span><code>ridgeline mesh stl gannet.asc -122 --stretch 2 -o relief.stl</code><button type="button" disabled>Save<span> STL</span></button></li>
+      <li data-as="glb"><span><b>Colored model</b> for 3D programs, glTF</span><code>ridgeline mesh glb gannet.asc --stretch 2 -o relief.glb</code><button type="button" disabled>Save<span> glTF</span></button></li>
+      <li data-as="streams"><span><b>Streams</b> with their order, GeoJSON</span><code>ridgeline flow streams land.asc 40 -o streams.geojson</code><button type="button" disabled>Save<span> streams</span></button></li>
+      <li data-as="sheet"><span><b>Map sheet</b> with contours and scale, SVG</span><code>ridgeline draw sheet land.asc 25 --channels 40 -o map.svg</code><button type="button" disabled>Save<span> map sheet</span></button></li>
+      <li data-as="map"><span><b>Interactive map</b> that works offline, HTML</span><code>ridgeline atlas page land.asc 25 -o map.html</code><button type="button" disabled>Save<span> interactive map</span></button></li>
+      <li data-as="relief"><span><b>Shaded relief</b>, one pixel per cell, PNG</span><code>ridgeline draw relief gannet.asc -o relief.png</code><button type="button" disabled>Save<span> shaded relief</span></button></li>
+      <li data-as="tiff"><span><b>Heights</b> for other programs, GeoTIFF</span><code>ridgeline grid tiff gannet.asc -o heights.tif</code><button type="button" disabled>Save<span> GeoTIFF</span></button></li>
+    </ul>
+    <p id="unsaved" role="status"></p>
+    <p id="land">Here <code>land.asc</code> is the island without its seabed, from <code>ridgeline water dry gannet.asc 0 -o land.asc</code>.</p>
+  </div>
+</section>
+
+<section id="ask" class="ask">
+  <div id="lab">
+    <canvas tabindex="0" role="img" aria-label="The terrain with the answer painted on it. Drag it or use the arrow keys to turn it."></canvas>
+    <div class="overlay">
+      <button id="spot" type="button" aria-label="The place you ask about. Drag it, or use the arrow keys."></button>
+    </div>
+  </div>
+  <div class="asking">
+    <h2>Ask the land something else</h2>
+    <p>Tap a place on the land or drag the ring.</p>
+    <fieldset>
+      <legend class="quiet">Question</legend>
+      <label><input type="radio" name="question" value="view" checked>What can you see from here?</label>
+      <label><input type="radio" name="question" value="rain">Where does the rain go?</label>
+      <label><input type="radio" name="question" value="sun">When is it in the shade?</label>
+      <label><input type="radio" name="question" value="steep">Where is it steep?</label>
+    </fieldset>
+    <p id="clock" hidden><label for="hour">Sun at <output id="time" for="hour">8:30</output></label><input id="hour" type="range" min="6.5" max="17.5" step="0.25" value="8.5"></p>
+    <p class="result" aria-live="polite"><strong id="found">22% of the land</strong> <span id="about">is in sight from Needle Fell, for eyes 1.7 m above the ground.</span></p>
+    <p class="same">On the command line<code id="same">ridgeline sight viewshed gannet.asc 51,38 --eye 1.7</code></p>
+  </div>
+</section>
+
+<section id="pages" class="pages">
+  <h2>Pages that need no server</h2>
+  <p><code>ridgeline atlas</code> puts a whole map or scene in one HTML file. It opens from a disk, without a network, and carries its data with it.</p>
+  <ul>
+    <li><a href="map/"><img src="map.webp" width="1200" height="800" alt="Map of Gannet Reach with contour lines, streams and a route from Westhaven to Beacon Quay" loading="lazy"><b>Interactive map</b></a> Plan a route with a grade limit, follow runoff to its outlet, set a water level and see what it isolates.</li>
+    <li><a href="expedition/"><img src="expedition.webp" width="1200" height="800" alt="The island in 3D with a tour of seven stops and its height profile" loading="lazy"><b>Expedition in 3D</b></a> The cheapest tour of seven stops across the main island, 6.78 km, with a height profile.</li>
+  </ul>
+</section>
+
+<section id="cli" class="cli">
+  <div>
+    <h2>On the command line</h2>
+    <p>The program is one file with no libraries to install. It has 17 groups of commands. Each reads a grid and writes JSON, GeoJSON, a new grid, a picture or a model.</p>
+    <h3>Download</h3>
+    <p>Take the archive for Linux or macOS from the <a href="https://github.com/OneNoted/blood-ridgeline/releases/latest">latest release</a>.</p>
+    <pre><code>tar -xzf ridgeline-linux-x86_64.tar.gz
+ridgeline/ridgeline --help</code></pre>
+    <h3>Or build it</h3>
+    <p>You need <a href="https://blood-lang.org">Blood</a> and Clang.</p>
+    <pre><code>git clone https://github.com/OneNoted/blood-ridgeline
+cd blood-ridgeline
+mkdir -p build
+blood build -o build/ridgeline</code></pre>
+  </div>
+  <div class="session">
+    <h3>The question at the top, asked again</h3>
+    <pre><code>@SESSION@</code></pre>
+    <p>The guides cover <a href="https://github.com/OneNoted/blood-ridgeline/blob/main/docs/water.md">water</a>, <a href="https://github.com/OneNoted/blood-ridgeline/blob/main/docs/routing.md">routes</a>, <a href="https://github.com/OneNoted/blood-ridgeline/blob/main/docs/sight.md">sight and sun</a>, <a href="https://github.com/OneNoted/blood-ridgeline/blob/main/docs/formats.md">file formats</a> and <a href="https://github.com/OneNoted/blood-ridgeline/tree/main/docs">the rest</a>.</p>
+  </div>
+</section>
+
+<section id="how" class="how">
+  <h2>How it finds the answer</h2>
+  <p><b>The sea comes in from the edge.</b> It reaches a cell only over cells it has already covered, lowest first. So Rim Hollow, 78.7 m above today's sea, stays dry behind its rim until the water stands at 126.6 m.</p>
+  <p><b>The walk is the cheapest one, not the shortest.</b> A meter up costs as much as four along, and steep ground costs more with the square of the grade. Ridgeline searches all dry cells for the lowest total.</p>
+  <p><b>The cut is computed, not tried out.</b> One search looks for the way whose lowest point lies highest. When that point goes under, every other way is already gone.</p>
+  <p><b>The page and the program are the same code.</b> The engine is written in <a href="https://blood-lang.org">Blood</a> and compiled to WebAssembly for this page. In Blood a function that touches a file, the clock or the network has to say so, and the compiler checks it. The engine has no such function. The command line hands it a disk, this page hands it files in memory.</p>
+</section>
+
+<section class="limits">
+  <h2>What it doesn't do</h2>
+  <ul>
+    <li>Water stands still here. There are no waves, tides, currents or hours, so this is no flood forecast.</li>
+    <li>Travel costs compare one way with another. They were not measured on walkers.</li>
+    <li>It refuses compressed or rotated GeoTIFFs. With GDAL, <code>gdal_translate in.tif out.tif</code> writes a plain one.</li>
+    <li>This page averages grids of more than 200,000 cells. The program takes up to 4,096 by 4,096.</li>
+    <li>Blood is pre-alpha, and Ridgeline moves with it.</li>
+  </ul>
+</section>
+</main>
+<footer>
+  <svg class="skyline" viewBox="0 0 1600 110" preserveAspectRatio="none" aria-hidden="true"><path d="M0 110V110L5 104L15 104L25 104L35 104L45 104L55 104L65 104L75 104L85 103L95 103L105 103L115 101L125 98L135 97L145 97L155 96L165 94L175 92L185 92L195 89L205 87L215 85L225 85L235 84L245 83L255 81L265 77L275 71L285 68L295 65L305 63L315 59L325 55L335 54L345 56L355 61L365 64L375 62L385 58L395 56L405 54L415 50L425 44L435 42L445 32L455 19L465 12L475 12L485 13L495 10L505 7L515 6L525 8L535 11L545 15L555 18L565 22L575 27L585 30L595 35L605 38L615 40L625 42L635 43L645 45L655 49L665 52L675 55L685 58L695 59L705 60L715 59L725 57L735 57L745 58L755 59L765 62L775 63L785 64L795 60L805 59L815 63L825 67L835 65L845 64L855 60L865 57L875 59L885 61L895 62L905 63L915 63L925 61L935 63L945 63L955 61L965 58L975 56L985 55L995 53L1005 53L1015 54L1025 51L1035 49L1045 49L1055 49L1065 47L1075 46L1085 46L1095 43L1105 44L1115 42L1125 41L1135 43L1145 41L1155 41L1165 44L1175 45L1185 47L1195 50L1205 52L1215 54L1225 56L1235 57L1245 59L1255 61L1265 64L1275 70L1285 74L1295 76L1305 78L1315 79L1325 82L1335 88L1345 92L1355 92L1365 96L1375 98L1385 99L1395 101L1405 102L1415 102L1425 103L1435 103L1445 104L1455 104L1465 104L1475 104L1485 104L1495 104L1505 104L1515 104L1525 104L1535 104L1545 104L1555 104L1565 104L1575 104L1585 104L1595 104L1600 104V110Z"/></svg>
+  <div class="under">
+    <p>Ridgeline is one of <a href="https://github.com/OneNoted/blood-transfusions-boogaloo">24 projects written in Blood</a>. If you came for the map, <a href="https://onenoted.github.io/blood-nightjar/">Nightjar</a> plans trips by train and ferry. If you came for the island, <a href="https://onenoted.github.io/blood-cartograph/">Cartograph</a> is a sailing game with seven of them.</p>
+    <p><a href="https://github.com/OneNoted/blood-ridgeline">Source on GitHub</a></p>
+  </div>
+</footer>
+<div class="drop" aria-hidden="true">Drop the grid to put it in the scene</div>
+</body>
+</html>
