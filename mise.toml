@@ -47,6 +47,11 @@ description = "Use the website in headless Chromium (needs Node, and CHROMIUM if
 depends = ["site"]
 run = "node tests/page/site.mjs"
 
+[tasks.test-docs]
+description = "Run every command in the README, the guides and the website, and follow their links (needs Node)"
+depends = ["build"]
+run = "node tests/docs.mjs"
+
 [tasks.oracle]
 description = "Open exported files with libtiff, ImageMagick and librsvg"
 depends = ["build"]
