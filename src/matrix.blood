@@ -30,7 +30,7 @@ fn check_stops(grid: Grid, stops: Vec<u64>, rules: Travel) fails { Problem } {
 
 pub fn travel_table(grid: Grid, stops: Vec<u64>, rules: Travel) -> TravelTable fails { Problem } {
     check_stops(grid, stops, rules)?
-    let table = TravelTable { stops }
+    let table = TravelTable { stops: stops.clone() }
     for start in stops {
         let search = explore(grid, start, SearchPlan {}, rules)?
         for goal in stops { table.costs.push(search.cost[goal]) }

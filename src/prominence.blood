@@ -1,10 +1,12 @@
 namespace ridgeline
 
+@derive(Copy, Eq)
 struct CrestCell {
     cell: u64
     height: f64
 }
 
+@derive(Copy, Eq)
 pub struct Summit {
     cell: u64
     parent: u64 = NO_CELL
@@ -49,9 +51,9 @@ fn activate_crest(grid: Grid, mut ridges: Ridges, id: u64) {
 
 fn ridge_tree(grid: Grid, order: Vec<CrestCell>) -> Ridges {
     let ridges = Ridges {}
-    ridges.root.resize(grid.z.len(), NO_CELL)
-    ridges.saddle.resize(grid.z.len(), NO_CELL)
-    ridges.parent.resize(grid.z.len(), NO_CELL)
+    ridges.root = Vec.filled(grid.z.len(), NO_CELL)
+    ridges.saddle = Vec.filled(grid.z.len(), NO_CELL)
+    ridges.parent = Vec.filled(grid.z.len(), NO_CELL)
     let i: u64 = 0
     while i < order.len() {
         let level = order[i].height
@@ -75,7 +77,7 @@ pub fn prominence(grid: Grid, minimum: f64) -> Vec<Summit> fails { Problem } {
     for i in 0..grid.z.len() {
         if grid.z[i] != VOID { order.push(CrestCell { cell: i, height: grid.z[i] }) }
     }
-    order.sort_by_key(|p: CrestCell| -> f64 { -p.height })
+    order.sort_by_key { p => -p.height }
     let ridges = ridge_tree(grid, order)
     let peaks: Vec<Summit> = []
     for entry in order {

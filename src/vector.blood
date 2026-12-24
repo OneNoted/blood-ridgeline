@@ -42,5 +42,5 @@ fn write_cell_path(mut output: Features, grid: Grid, cells: Vec<u64>, props: str
 
 fn finish_collection(mut output: Features) -> str {
     output.text.push("]}")
-    output.text
+    std.mem.take(mut output.text)
 }

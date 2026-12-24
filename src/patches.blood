@@ -26,7 +26,7 @@ fn select_band(grid: Grid, band: Range) -> Vec<bool> fails { Problem } {
 
 fn components(f: Frame, mask: Vec<bool>) -> Patches {
     let patches = Patches {}
-    patches.owner.resize(mask.len(), NO_CELL)
+    patches.owner = Vec.filled(mask.len(), NO_CELL)
     for seed in 0..mask.len() {
         if !mask[seed] || patches.owner[seed] != NO_CELL { continue }
         let part = patches.sides.len()
@@ -65,7 +65,7 @@ fn patch_stats(grid: Grid, patches: Patches, part: u64) -> Summary {
 
 fn patch_layer(grid: Grid, patches: Patches, minimum: u64) -> Grid {
     let output = Grid { frame: grid.frame }
-    output.z.resize(grid.z.len(), VOID)
+    output.z = Vec.filled(grid.z.len(), VOID)
     for i in 0..grid.z.len() {
         let part = patches.owner[i]
         if part == NO_CELL {

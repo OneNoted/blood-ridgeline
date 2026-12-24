@@ -2,16 +2,19 @@ namespace ridgeline
 
 pub struct Problem { why: str }
 
+@derive(Copy, Eq)
 pub struct Point {
     x: f64
     y: f64
 }
 
+@derive(Copy, Eq)
 pub struct Reference {
     model: u64 = 0
     code: u64 = 0
 }
 
+@derive(Copy, Eq)
 pub struct Frame {
     cols: u64
     rows: u64
@@ -21,6 +24,7 @@ pub struct Frame {
     crs: Reference = Reference {}
 }
 
+@derive(Eq)
 pub struct Grid {
     frame: Frame
     z: Vec<f64> = []

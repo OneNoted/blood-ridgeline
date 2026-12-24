@@ -21,7 +21,7 @@ fn incident_edges(graph: Incidence, vertex: u64) -> u32 {
 fn attach(mut graph: Incidence, vertex: u64, index: u64) {
     graph.degree.set(vertex, graph.degree.byte(vertex) + 1u8)
     let prior = incident_edges(graph, vertex)
-    std.bytes.store_u32_le(mut graph.edge_xor, vertex * 4, prior ^ index.to_u32())
+    graph.edge_xor.put_u32_le(vertex * 4, prior ^ index.to_u32())
 }
 
 fn adjacency(size: u64, edges: Vec<u64>) -> Incidence {
@@ -78,7 +78,7 @@ fn join_contours(mut lines: Vec<Isoline>, grid: Grid, level: f64, edges: Vec<u64
     if edges.len() == 0 { return }
     let graph = adjacency(grid.z.len() * 3, edges)
     let used: Vec<bool> = []
-    used.resize(edges.len(), false)
+    used = Vec.filled(edges.len(), false)
     for pass in 0..2 {
         for i in 0..edges.len() {
             if used[i] { continue }

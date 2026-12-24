@@ -13,7 +13,7 @@ fn closing_stage(spill: Grid, i: u64) -> f64 {
 }
 
 fn dry_grid(grid: Grid, spill: Grid, stage: f64, before: bool) -> Grid {
-    let dry = grid
+    let dry = grid.clone()
     for i in 0..grid.z.len() {
         let level = closing_stage(spill, i)
         if level < stage || (!before && level == stage) { dry.z[i] = VOID }
@@ -35,7 +35,7 @@ fn widest_path(grid: Grid, spill: Grid, start: u64, goal: u64, rules: Travel) ->
         fail Problem { why: "crossing endpoints must be traversable" }
     }
     let levels: Vec<f64> = []
-    levels.resize(grid.z.len(), VOID)
+    levels = Vec.filled(grid.z.len(), VOID)
     levels[start] = closing_stage(spill, start)
     let open = frontier(grid.z.len())
     offer(mut open, start, -levels[start])
@@ -60,7 +60,7 @@ fn bottlenecks(spill: Grid, path: Vec<u64>, stage: f64) -> Vec<u64> {
     let result: Vec<u64> = []
     if stage == NEVER_WET { return result }
     let support: Vec<bool> = []
-    support.resize(spill.z.len(), false)
+    support = Vec.filled(spill.z.len(), false)
     let cols = spill.frame.cols
     let prior = path[0]
     for id in path {

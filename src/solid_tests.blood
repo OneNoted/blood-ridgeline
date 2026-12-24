@@ -18,7 +18,7 @@ test "a flat square becomes a closed cuboid" {
 
 test "inner walls contribute area but do not fill holes" {
     let z: Vec<f64> = []
-    z.resize(25, 4.0)
+    z = Vec.filled(25, 4.0)
     z[12] = VOID
     let grid = terrain_block(5, z)
     let report = relief_solid(grid, 0.0, 1.0, false)?

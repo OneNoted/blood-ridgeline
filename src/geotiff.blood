@@ -1,5 +1,6 @@
 namespace ridgeline
 
+@derive(Copy, Eq)
 struct Marker {
     declared: bool = false
     nan: bool = false
@@ -14,9 +15,9 @@ fn tiff_marker(image: Strips) -> Marker fails { Problem } {
         fail Problem { why: "expected a short NUL-terminated GDAL_NODATA value" }
     }
     let raw = std.bytes.Bytes.new()
-    for i in 0..(tag.count - 1) { raw.push(file.bytes.byte(tag.offset + i)) }
+    for i in 0..(tag.count - 1) { raw.push_byte(file.bytes.byte(tag.offset + i)) }
     let text = std.text.from_utf8_lossy(raw.view_of()).trim()
-    if text.to_lowercase() == "nan" && image.format == 3 { return Marker { declared: true, nan: true } }
+    if std.text.ascii_lower_str(text) == "nan" && image.format == 3 { return Marker { declared: true, nan: true } }
     let value = decimal(text)?
     if image.format == 3 && image.bits == 32 {
         value = value.to_f32().to_f64()
@@ -66,7 +67,7 @@ fn registered_tiff(image: Strips) -> Grid fails { Problem } {
 }
 
 fn place_tiff(image: Strips, west: f64, south: f64, cell: f64) -> Grid fails { Problem } {
-    for id in [33550, 33922, 34264, 34735] {
+    for id in [33550u64, 33922, 34264, 34735] {
         if lookup(image.file, id).id != 0 { fail Problem { why: "explicit placement requires an unregistered TIFF" } }
     }
     decode_tiff(image, Frame { cols: image.cols, rows: image.rows, west, south, cell })?

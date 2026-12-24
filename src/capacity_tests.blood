@@ -25,7 +25,7 @@ test "the inverse solves linear storage between activation events" {
 test "opening a basin causes a right-continuous jump including its lower limit" {
     let grid = lock_grid()?
     let front = connected_water(grid, NO_CELL)?
-    for volume in [32.0, 33.25, 40.0, 48.0] {
+    for volume in [32.0f64, 33.25, 40.0, 48.0] {
         let level = capacity(grid, front, volume)?
         assert level.stage == 5.0 && level.before == 32.0 && level.volume == 48.0
         assert level.status == if volume < 48.0 { "jump" } else { "threshold" }
@@ -43,7 +43,7 @@ test "the first available stage can inundate lower neighbors immediately" {
 test "unsupported volumes and unsorted stages fail before returning partial results" {
     let grid = square("1000000 1000000 1000000 1000000")?
     let front = connected_water(grid, NO_CELL)?
-    for unsupported in [-1.0, 0.0, 1.0, 1e30] {
+    for unsupported in [-1.0f64, 0.0, 1.0, 1e30] {
         let bad = try { let _ = capacity(grid, front, unsupported)?; false } catch { Problem { .. } => true }
         assert bad
     }

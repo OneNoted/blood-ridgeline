@@ -30,7 +30,7 @@ pub fn gap_inventory(grid: Grid, limit: u64) -> Gaps fails { Problem } {
     let missing: Vec<bool> = []
     for z in grid.z { missing.push(z == VOID) }
     let patches = components(grid.frame, missing)
-    let gaps = Gaps { patches }
+    let gaps = Gaps { patches: patches.clone() }
     for k in 0..patches.sides.len() {
         let cells = patches.first[k + 1] - patches.first[k]
         if touches_edge(grid.frame, patches, k) {
@@ -39,7 +39,7 @@ pub fn gap_inventory(grid: Grid, limit: u64) -> Gaps fails { Problem } {
             gaps.edge_cells += cells
         } else {
             gaps.enclosed += 1
-            gaps.largest = gaps.largest.max(cells)
+            gaps.largest = std.num.max(gaps.largest, cells)
             if cells <= limit {
                 gaps.kind.push(SMALL_GAP)
                 gaps.eligible += 1
@@ -66,7 +66,7 @@ fn gap_raster(grid: Grid, gaps: Gaps, labels: bool) -> Grid {
 pub fn gap_distance(grid: Grid) -> Grid {
     let output = Grid { frame: grid.frame }
     let queue: Vec<u64> = []
-    output.z.resize(grid.z.len(), VOID)
+    output.z = Vec.filled(grid.z.len(), VOID)
     for i in 0..grid.z.len() {
         if grid.z[i] != VOID {
             output.z[i] = 0.0

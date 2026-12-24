@@ -17,6 +17,7 @@ pub struct Journey {
     expanded: u64 = 0
 }
 
+@derive(Copy, Eq)
 struct SearchPlan {
     goal: u64 = NO_CELL
     reverse: bool = false
@@ -34,9 +35,9 @@ fn explore(grid: Grid, start: u64, plan: SearchPlan, rules: Travel) -> Search fa
     let size = grid.z.len()
     let result = Search {}
     let settled: Vec<bool> = []
-    settled.resize(size, false)
-    result.cost.resize(size, -1.0)
-    result.parent.resize(size, NO_CELL)
+    settled = Vec.filled(size, false)
+    result.cost = Vec.filled(size, -1.0)
+    result.parent = Vec.filled(size, NO_CELL)
     let open = frontier(size)
     result.parent[start] = start
     result.cost[start] = 0.0

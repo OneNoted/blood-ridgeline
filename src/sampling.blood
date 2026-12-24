@@ -25,8 +25,8 @@ fn bilinear(grid: Grid, col: f64, row: f64) -> f64 {
     let y = row.clamp(0.0, (rows - 1).to_f64())
     let left = x.floor().to_u64()
     let top = y.floor().to_u64()
-    let right = (left + 1).min(cols - 1)
-    let bottom = (top + 1).min(rows - 1)
+    let right = std.num.min(left + 1, cols - 1)
+    let bottom = std.num.min(top + 1, rows - 1)
     let dx = x - left.to_f64()
     let dy = y - top.to_f64()
     let a = blend(grid.z[top * cols + left], grid.z[top * cols + right], dx)
@@ -43,8 +43,8 @@ pub fn sample(grid: Grid, point: Point, linear: bool) -> f64 fails { Problem } {
     let x = fraction(point.x, f.west, f.cell)
     let y = f.rows.to_f64() - fraction(point.y, f.south, f.cell)
     if linear { return bilinear(grid, x - 0.5, y - 0.5) }
-    let col = x.floor().to_u64().min(f.cols - 1)
-    let row = y.floor().to_u64().min(f.rows - 1)
+    let col = std.num.min(x.floor().to_u64(), f.cols - 1)
+    let row = std.num.min(y.floor().to_u64(), f.rows - 1)
     grid.z[row * f.cols + col]
 }
 

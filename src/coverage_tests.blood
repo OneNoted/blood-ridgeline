@@ -1,7 +1,7 @@
 namespace ridgeline
 
 fn lookout_pair() -> Vec<Reading> fails { Problem } {
-    parse_xyz("101.5,-4.5,2\n105.5,-4.5,2")
+    parse_xyz("101.5,-4.5,2\n105.5,-4.5,2")?
 }
 
 test "coverage counts direct and possible links separately" {

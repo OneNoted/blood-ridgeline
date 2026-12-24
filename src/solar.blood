@@ -1,5 +1,6 @@
 namespace ridgeline
 
+@derive(Copy, Eq)
 pub struct SolarStudy {
     latitude: f64
     declination: f64

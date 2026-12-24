@@ -23,12 +23,13 @@ fn write_tag(mut output: std.bytes.Bytes, id: u64, kind: u64, count: u64, field:
 fn key_sequence(crs: Reference) -> Vec<u64> {
     let keys: Vec<u64> = [1, 1, 0, 0]
     if crs.model != 0 {
-        for v in [1024, 0, 1, crs.model] { keys.push(v) }
+        for v in [1024u64, 0, 1, crs.model] { keys.push(v) }
     }
-    for v in [1025, 0, 1, 1] { keys.push(v) }
+    for v in [1025u64, 0, 1, 1] { keys.push(v) }
     if crs.code != 0 {
         let id = if crs.model == 1 { 3072 } else { 2048 }
-        for v in [id, 0, 1, crs.code] { keys.push(v) }
+        let entry: Vec<u64> = [id, 0, 1, crs.code]
+        for v in entry { keys.push(v) }
     }
     keys[3] = keys.len() / 4 - 1
     keys
@@ -44,7 +45,7 @@ fn write_longs(mut output: std.bytes.Bytes, numbers: Vec<u64>) -> u64 {
 pub fn geo_bytes(grid: Grid) -> std.bytes.Bytes {
     let f = grid.frame
     let row_bytes = f.cols * 8
-    let strip_rows = (8192 / row_bytes).max(1).min(f.rows)
+    let strip_rows = std.num.min(std.num.max(8192 / row_bytes, 1), f.rows)
     let strips = (f.rows + strip_rows - 1) / strip_rows
     let output = std.bytes.Bytes.with_capacity(512 + row_bytes * f.rows + 8 * strips)
     output.push_str("II")
@@ -54,7 +55,7 @@ pub fn geo_bytes(grid: Grid) -> std.bytes.Bytes {
     let lengths: Vec<u64> = []
     for i in 0..strips {
         let start = i * strip_rows * f.cols
-        let count = strip_rows.min(f.rows - i * strip_rows) * f.cols
+        let count = std.num.min(strip_rows, f.rows - i * strip_rows) * f.cols
         offsets.push(output.len())
         lengths.push(count * 8)
         for j in 0..count { output.push_u64_le(grid.z[start + j].to_bits()) }
@@ -62,7 +63,7 @@ pub fn geo_bytes(grid: Grid) -> std.bytes.Bytes {
     let scale = output.len()
     for v in [f.cell, f.cell, 0.0] { output.push_u64_le(v.to_bits()) }
     let tie = output.len()
-    for v in [0.0, f.rows.to_f64(), 0.0, f.west, f.south, 0.0] { output.push_u64_le(v.to_bits()) }
+    for v in [0.0f64, f.rows.to_f64(), 0.0, f.west, f.south, 0.0] { output.push_u64_le(v.to_bits()) }
     let starts = write_longs(mut output, offsets)
     let sizes = write_longs(mut output, lengths)
     let key_start = output.len()
@@ -71,9 +72,9 @@ pub fn geo_bytes(grid: Grid) -> std.bytes.Bytes {
     let marker = output.len()
     let text = "$VOID\x00"
     output.push_str(text)
-    if output.len() % 2 == 1 { output.push(0u8) }
+    if output.len() % 2 == 1 { output.push_byte(0u8) }
     let directory_offset = output.len()
-    std.bytes.store_u32_le(mut output, 4, directory_offset.to_u32())
+    output.put_u32_le(4, directory_offset.to_u32())
     output.push_u16_le(14u16)
     write_tag(mut output, 256, 4, 1, f.cols)
     write_tag(mut output, 257, 4, 1, f.rows)

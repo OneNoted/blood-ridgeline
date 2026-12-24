@@ -1,11 +1,13 @@
 namespace ridgeline
 
+@derive(Copy, Eq)
 struct HgtTile {
     west: f64
     south: f64
     side: u64
 }
 
+@derive(Copy, Eq)
 struct HgtWindow {
     col: u64
     row: u64
@@ -25,13 +27,13 @@ fn tile_number(name: str, start: u64, length: u64) -> f64 fails { Problem } {
 }
 
 fn hgt_tile(path: str, size: u64) -> HgtTile fails { Problem } {
-    let side = if size == 1201 * 1201 * 2 { 1201 } else if size == 3601 * 3601 * 2 { 3601 } else { 0 }
+    let side: u64 = if size == 1201 * 1201 * 2 { 1201 } else if size == 3601 * 3601 * 2 { 3601 } else { 0 }
     if side == 0 { fail Problem { why: "expected a 1201 or 3601 square signed HGT tile" } }
     let start: u64 = 0
     for i in 0..path.len {
         if path.byte(i) == 47u8 || path.byte(i) == 92u8 { start = i + 1 }
     }
-    let name = path[start..path.len].to_lowercase()
+    let name = std.text.ascii_lower_str(path[start..path.len].clone())
     if name.len != 11 || !name.ends_with(".hgt") || (name.byte(0) != 110u8 && name.byte(0) != 115u8) ||
         (name.byte(3) != 101u8 && name.byte(3) != 119u8) {
         fail Problem { why: "expected an HGT tile name such as N00E000.hgt" }

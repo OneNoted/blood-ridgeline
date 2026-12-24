@@ -14,9 +14,9 @@ test "all vertices on a plane have the same unit normal" {
     let scene = build_scene(grid, 1.0)?
     for v in scene.normals {
         let n = unit_vector(v)
-        assert (n.x + 4.0 / 42.0.sqrt()).abs() < 1e-12
-        assert (n.y - 1.0 / 42.0.sqrt()).abs() < 1e-12
-        assert (n.z + 5.0 / 42.0.sqrt()).abs() < 1e-12
+        assert (n.x + 4.0 / 42.0f64.sqrt()).abs() < 1e-12
+        assert (n.y - 1.0 / 42.0f64.sqrt()).abs() < 1e-12
+        assert (n.z + 5.0 / 42.0f64.sqrt()).abs() < 1e-12
     }
 }
 

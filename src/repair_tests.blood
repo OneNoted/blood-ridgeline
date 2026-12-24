@@ -49,7 +49,7 @@ test "a completely empty frame remains empty" {
 }
 
 test "refuse unsupported repair sizes" {
-    for limit in [0, 4097] {
+    for limit in [0u64, 4097] {
         let rejected = try { let _ = repair(gaps_example(), limit)?; false } catch { Problem { .. } => true }
         assert rejected
     }

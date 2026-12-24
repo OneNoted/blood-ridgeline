@@ -8,8 +8,8 @@ struct Frontier {
 
 fn frontier(size: u64) -> Frontier {
     let queue = Frontier {}
-    queue.positions.resize(size, size)
-    queue.cost.resize(size, 0.0)
+    queue.positions = Vec.filled(size, size)
+    queue.cost = Vec.filled(size, 0.0)
     queue
 }
 
@@ -42,7 +42,7 @@ fn offer(mut queue: Frontier, id: u64, priority: f64) {
 }
 
 fn take_first(mut queue: Frontier) -> u64 {
-    let first = queue.ids.swap_remove(0)
+    let first = queue.ids.swap_remove(0) ?? queue.positions.len()
     queue.positions[first] = queue.positions.len()
     let count = queue.ids.len()
     if count == 0 { return first }

@@ -2,7 +2,7 @@ namespace ridgeline
 
 fn shifted_grid(x: f64, y: f64, z: Vec<f64>) -> Grid {
     let frame = Frame { cols: 2, rows: 2, west: x, south: y, cell: 2.0 }
-    Grid { frame, z }
+    Grid { frame, z: z.clone() }
 }
 
 test "a north east tile uses the most northerly row of the union" {
@@ -17,7 +17,7 @@ test "a north east tile uses the most northerly row of the union" {
 
 test "priority policies skip missing observations" {
     let other = shifted_grid(4.0, -6.0, [VOID, 15.0, 60.0, 42.0])
-    let tiles = [offset_grid(), other]
+    let tiles: Vec<Grid> = [offset_grid(), other]
     let first = mosaic(tiles, "first")?
     let last = mosaic(tiles, "last")?
     assert first.z[1] == 20.0 && first.z[3] == 42.0
@@ -27,50 +27,50 @@ test "priority policies skip missing observations" {
 
 test "counts include a measured zero and distinguish a blank gap" {
     let other = shifted_grid(10.0, -6.0, [0.0, 1.0, 2.0, 3.0])
-    let count = mosaic([offset_grid(), other, other], "count")?
+    let count = mosaic([offset_grid(), other.clone(), other.clone()], "count")?
     assert count.frame.cols == 5 && count.z[3] == 2.0
     assert count.z[1] == 1.0 && count.z[2] == 0.0 && count.z[6] == 0.0
 }
 
 test "strict joining accepts identical data and rejects discrepancies" {
     let a = offset_grid()
-    let b = a
+    let b = a.clone()
     b.z[3] = 99.0
-    assert mosaic([a, b], "strict")?.z[3] == 99.0
+    assert mosaic([a.clone(), b.clone()], "strict")?.z[3] == 99.0
     b.z[0] = 10.00001
-    let bad = try { let _ = mosaic([a, b], "strict")?; false } catch { Problem { .. } => true }
+    let bad = try { let _ = mosaic([a.clone(), b.clone()], "strict")?; false } catch { Problem { .. } => true }
     assert bad
 }
 
 test "known references propagate through local tiles and cannot disagree" {
     let a = offset_grid()
-    let b = a
+    let b = a.clone()
     b.frame.crs = Reference { model: 1, code: 3006 }
-    let c = b
+    let c = b.clone()
     c.frame.crs.code = 32633
-    assert mosaic([a, b, a], "first")?.frame.crs.code == 3006
+    assert mosaic([a.clone(), b.clone(), a.clone()], "first")?.frame.crs.code == 3006
     let conflict = try { let _ = mosaic([a, b, c], "first")?; false } catch { Problem { .. } => true }
     assert conflict
 }
 
 test "reject separated lattices, unequal cell sizes and excessive union extents" {
     let a = offset_grid()
-    let x = a
-    let y = a
-    let far = a
+    let x = a.clone()
+    let y = a.clone()
+    let far = a.clone()
     x.frame.west += 0.5
     y.frame.cell = 1.0
     far.frame.south = 100000000.0
     for b in [x, y, far] {
-        let rejected = try { let _ = mosaic([a, b], "mean")?; false } catch { Problem { .. } => true }
+        let rejected = try { let _ = mosaic([a.clone(), b.clone()], "mean")?; false } catch { Problem { .. } => true }
         assert rejected
     }
 }
 
 test "many repeated observations take the mean of all valid inputs" {
     let a = offset_grid()
-    let b = a
+    let b = a.clone()
     b.z = [VOID, 5.0, 0.0, VOID]
-    let out = mosaic([a, a, b], "mean")?
+    let out = mosaic([a.clone(), a.clone(), b], "mean")?
     assert out.z[0] == 10.0 && out.z[1] == 15.0 && out.z[2] == 20.0 && out.z[3] == VOID
 }

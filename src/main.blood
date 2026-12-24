@@ -354,7 +354,7 @@ fn emit(args: Vec<str>) needs { std.sys.Fs, std.sys.Stdio } fails { Problem, std
         let scale = if args.len() == 4 { decimal(args[3])? } else { 1.0 }
         let solid = relief_solid(read_grid(args[1])?, base, scale, args[0] == "stl")?
         if solid.binary { std.sys.Stdio.write_out(solid.bytes.view_of())? }
-        else { std.sys.Stdio.println(solid_json(solid, base, scale)) }
+        else { std.sys.Stdio.write_out("${solid_json(solid, base, scale)}\n")? }
         return
     }
     if (args.len() == 4 || args.len() == 5) && args[0] == "change-png" {
@@ -371,12 +371,12 @@ fn emit(args: Vec<str>) needs { std.sys.Fs, std.sys.Stdio } fails { Problem, std
         let output = render(read_grid(args[1])?, args)?
         std.sys.Stdio.write_out(output.view_of())?
     } else {
-        std.sys.Stdio.println(dispatch(args)?)
+        std.sys.Stdio.write_out("${dispatch(args)?}\n")?
     }
 }
 
 pub fn main() -> u8 {
-    provide { std.sys.SystemStdio, std.sys.SystemEnv, std.sys.SystemFs } {
+    provide { std.sys.Host } {
         try {
             emit(std.os.args())?
             0u8

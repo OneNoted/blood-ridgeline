@@ -1,5 +1,6 @@
 namespace ridgeline
 
+@derive(Copy, Eq)
 pub struct SiteChoice {
     mask: u64 = 0
     confirmed: u64 = 0
@@ -28,7 +29,7 @@ fn target_weights(grid: Grid, weights: Grid) -> Vec<u64> fails { Problem } {
 
 fn subset_totals(masks: Vec<u64>, weights: Vec<u64>, size: u64) -> Vec<u64> {
     let sums: Vec<u64> = []
-    sums.resize(size, 0)
+    sums = Vec.filled(size, 0)
     for i in 0..masks.len() { sums[masks[i]] += weights[i] }
     let bit: u64 = 1
     while bit < size {
@@ -69,9 +70,9 @@ pub fn choose_sites(links: Coverage, weights: Vec<u64>, count: u64, twice: bool)
     let lower = subset_totals(links.confirmed, weights, size)
     let upper = subset_totals(links.possible, weights, size)
     let plan = SitePlan { total: lower[size - 1], required: if twice { 2 } else { 1 } }
-    plan.choices.resize(count, SiteChoice {})
+    plan.choices = Vec.filled(count, SiteChoice {})
     for mask in 1..size {
-        let used = mask.count_ones().to_u64()
+        let used = mask.popcount()
         if used > count { continue }
         let best = plan.choices[used - 1]
         let confirmed = covered_weight(lower, mask, twice)

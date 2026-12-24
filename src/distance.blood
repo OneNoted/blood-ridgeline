@@ -19,7 +19,7 @@ pub fn checked_friction(grid: Grid, cover: Grid) -> Vec<f64> fails { Problem } {
             fail Problem { why: "friction must be zero, missing or at least one" }
         }
     }
-    cover.z
+    cover.z.clone()
 }
 
 fn within_budget(cost: f64, budget: f64) -> bool {

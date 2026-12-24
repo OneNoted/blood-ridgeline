@@ -26,7 +26,8 @@ test "friction changes the checkpoint prices and blocked endpoints are invalid" 
 
 test "reject repeated, missing, out of frame or singleton stops" {
     let source = square("1 2 -9999 4")?
-    for stops in [[0, 0], [1, 2], [3, 8], [1]] {
+    let refused: Vec<Vec<u64>> = [[0, 0], [1, 2], [3, 8], [1]]
+    for stops in refused {
         let bad = try { let _ = travel_table(source, stops, Travel {})?; false } catch { Problem { .. } => true }
         assert bad
     }

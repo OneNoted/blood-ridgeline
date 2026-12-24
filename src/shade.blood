@@ -1,16 +1,19 @@
 namespace ridgeline
 
+@derive(Copy, Eq)
 pub struct Sun {
     east: f64
     north: f64
     up: f64
 }
 
+@derive(Copy, Eq)
 pub struct Range {
     low: f64
     high: f64
 }
 
+@derive(Copy, Eq)
 struct Color {
     r: f64
     g: f64
@@ -40,8 +43,8 @@ pub fn hillshade(grid: Grid, sun: Sun) -> std.bytes.Bytes fails { Problem } {
     for i in 0..grid.z.len() {
         let local = neighborhood(grid, i)
         if local.fit {
-            output.push((1.0 + 254.0 * intensity(local, sun)).round().to_u8())
-        } else { output.push(0u8) }
+            output.push_byte((1.0 + 254.0 * intensity(local, sun)).round().to_u8())
+        } else { output.push_byte(0u8) }
     }
     output
 }
@@ -80,9 +83,9 @@ pub fn fixed_range(low: f64, high: f64) -> Range fails { Problem } {
 }
 
 fn paint(mut output: std.bytes.Bytes, color: Color, gain: f64) {
-    output.push((color.r * gain).round().min(255.0).to_u8())
-    output.push((color.g * gain).round().min(255.0).to_u8())
-    output.push((color.b * gain).round().min(255.0).to_u8())
+    output.push_byte((color.r * gain).round().min(255.0).to_u8())
+    output.push_byte((color.g * gain).round().min(255.0).to_u8())
+    output.push_byte((color.b * gain).round().min(255.0).to_u8())
 }
 
 pub fn color_relief(grid: Grid, limits: Range) -> std.bytes.Bytes fails { Problem } {
@@ -95,18 +98,18 @@ fn relief_pixels(grid: Grid, limits: Range, alpha: bool) -> std.bytes.Bytes fail
     if !alpha { output.push_str("P6\n${grid.frame.cols} ${grid.frame.rows}\n255\n") }
     let sun = sunlight(315.0, 45.0)?
     for i in 0..grid.z.len() {
-        if alpha && i % grid.frame.cols == 0 { output.push(0u8) }
+        if alpha && i % grid.frame.cols == 0 { output.push_byte(0u8) }
         let z = grid.z[i]
         if z == VOID {
             output.push_str("\x00\x00\x00")
-            if alpha { output.push(0u8) }
+            if alpha { output.push_byte(0u8) }
             continue
         }
         let fraction = if limits.high == limits.low { 0.5 } else { (z - limits.low) / (limits.high - limits.low) }
         let local = neighborhood(grid, i)
         let gain = if local.fit { 0.56 + 0.57 * intensity(local, sun) } else { 1.0 }
         paint(mut output, tint(fraction), gain)
-        if alpha { output.push(255u8) }
+        if alpha { output.push_byte(255u8) }
     }
     output
 }

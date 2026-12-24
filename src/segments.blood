@@ -3,7 +3,7 @@ namespace ridgeline
 const VERTICES: u64 = 3 * CELL_LIMIT
 const SEGMENT_LIMIT: u64 = 262144
 
-fn pair(a: u64, b: u64) -> u64 { a.min(b) * VERTICES + a.max(b) }
+fn pair(a: u64, b: u64) -> u64 { std.num.min(a, b) * VERTICES + std.num.max(a, b) }
 
 fn crossing(grid: Grid, z: f64, start: u64, vertical: bool) -> u64 {
     let end = start + (if vertical { grid.frame.cols } else { 1 })
@@ -31,7 +31,7 @@ fn diagonal(a: f64, b: f64, c: f64, d: f64) -> bool {
     let first = a * c
     let second = b * d
     if first != second || first.abs() >= 1e-300 { return first >= second }
-    let factor = 2.0.pow(600.0)
+    let factor = 2.0f64.pow(600.0)
     (a * factor) * (c * factor) >= (b * factor) * (d * factor)
 }
 

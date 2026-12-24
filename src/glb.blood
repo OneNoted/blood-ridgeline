@@ -19,7 +19,7 @@ fn add_vector(mut total: Vertex3, v: Vertex3) {
 
 fn scene_normals(mut scene: MeshScene) {
     let zero = Vertex3 { x: 0.0, y: 0.0, z: 0.0 }
-    scene.normals.resize(scene.positions.len(), zero)
+    scene.normals = Vec.filled(scene.positions.len(), zero)
     for t in scene.mesh.faces {
         let v = face_vector(scene.positions[t.a], scene.positions[t.b], scene.positions[t.c])
         add_vector(mut scene.normals[t.a], v)
@@ -43,8 +43,8 @@ fn build_scene(grid: Grid, scale: f64) -> MeshScene fails { Problem } {
     }
     let mesh = triangulate(grid)?
     if mesh.faces.len() == 0 { fail Problem { why: "terrain contains no triangles" } }
-    let base = 1000000.0
-    let ceiling = -1000000.0
+    let base: f64 = 1000000.0
+    let ceiling: f64 = -1000000.0
     for i in 0..grid.z.len() {
         if mesh.vertex[i] != 0 {
             base = base.min(grid.z[i])
@@ -52,7 +52,7 @@ fn build_scene(grid: Grid, scale: f64) -> MeshScene fails { Problem } {
         }
     }
     let scene = MeshScene {
-        mesh, base, ceiling, scale,
+        mesh: mesh.clone(), base, ceiling, scale,
         minimum: Vertex3 { x: 1e10, y: 1e10, z: 1e10 },
         maximum: Vertex3 { x: -1e10, y: -1e10, z: -1e10 },
     }
@@ -81,10 +81,10 @@ fn scene_buffer(grid: Grid, scene: MeshScene) -> std.bytes.Bytes {
         write_triple(mut bytes, scene.positions[i])
         write_triple(mut bytes, unit_vector(scene.normals[i]))
         let color = tint(if span == 0.0 { 0.5 } else { (grid.z[i] - scene.base) / span })
-        bytes.push(color_channel(color.r))
-        bytes.push(color_channel(color.g))
-        bytes.push(color_channel(color.b))
-        bytes.push(255u8)
+        bytes.push_byte(color_channel(color.r))
+        bytes.push_byte(color_channel(color.g))
+        bytes.push_byte(color_channel(color.b))
+        bytes.push_byte(255u8)
     }
     for t in mesh.faces {
         bytes.push_u32_le((mesh.vertex[t.a] - 1).to_u32())

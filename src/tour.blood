@@ -1,5 +1,6 @@
 namespace ridgeline
 
+@derive(Copy, Eq)
 pub struct Visit {
     checkpoint: u64
     vertex: u64
@@ -28,8 +29,8 @@ fn tour_order(table: TravelTable, mode: str) -> Vec<u64> fails { Problem } {
     let size = 1 << count
     let costs: Vec<f64> = []
     let prior: Vec<u64> = []
-    costs.resize(size * n, -1.0)
-    prior.resize(size * n, NO_CELL)
+    costs = Vec.filled(size * n, -1.0)
+    prior = Vec.filled(size * n, NO_CELL)
     costs[0] = 0.0
     for mask in 0..size {
         for last in 0..(count + 1) {
@@ -37,7 +38,7 @@ fn tour_order(table: TravelTable, mode: str) -> Vec<u64> fails { Problem } {
             if base < 0.0 { continue }
             let remaining = (size - 1) ^ mask
             while remaining != 0 {
-                let bit = remaining.trailing_zeros().to_u64()
+                let bit = remaining.trailing_zeros()
                 let next = bit + 1
                 let state = (mask | (1 << bit)) * n + next
                 let cost = base + table.costs[last * n + next]
@@ -51,7 +52,7 @@ fn tour_order(table: TravelTable, mode: str) -> Vec<u64> fails { Problem } {
     }
     let mask = size - 1
     let last: u64 = 0
-    let best = -1.0
+    let best: f64 = -1.0
     for i in 0..(count + 1) {
         let value = costs[mask * n + i]
         if value < 0.0 { continue }
@@ -83,7 +84,7 @@ pub fn tour(grid: Grid, stops: Vec<u64>, rules: Travel, mode: str) -> Tour fails
     }
     let table = travel_table(grid, stops, rules)?
     let order = tour_order(table, mode)?
-    let trip = Tour { mode }
+    let trip = Tour { mode: mode.clone() }
     for expanded in table.expanded { trip.journey.expanded += expanded }
     trip.journey.cells.push(stops[0])
     record_visit(mut trip, 0)

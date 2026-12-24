@@ -32,7 +32,7 @@ fn gannet_marks() -> Vec<Landmark> {
 
 fn gannet_survey() -> Survey fails { Problem } {
     let bed = island(30, "bed")?
-    let land = bed
+    let land = bed.clone()
     let friction: Vec<f64> = []
     for i in 0..bed.z.len() {
         let c = (i % bed.frame.cols).to_f64() + 0.5
@@ -49,7 +49,7 @@ fn gannet_crossing(survey: Survey) -> Journey fails { Problem } {
     let f = survey.terrain.frame
     let start = cell_index(f, a.col, a.row)?
     let end = cell_index(f, b.col, b.row)?
-    best_route(survey.terrain, start, end, Travel { friction: survey.friction })?
+    best_route(survey.terrain, start, end, Travel { friction: survey.friction.clone() })?
 }
 
 fn mark_json(survey: Survey) -> str {

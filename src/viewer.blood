@@ -28,7 +28,7 @@ fn viewer_files() -> ViewerFiles needs { std.sys.Fs } fails { Problem, std.sys.I
 
 fn viewer_html(data: str, files: ViewerFiles) -> str fails { Problem } {
     if data.contains("<") { fail Problem { why: "unexpected markup in survey" } }
-    for source in [files.markup, files.style, files.model, files.map, files.controls] {
+    for source in [files.markup.clone(), files.style.clone(), files.model.clone(), files.map.clone(), files.controls.clone()] {
         if source.trim().len == 0 { fail Problem { why: "empty viewer component" } }
     }
     let text = "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
@@ -42,7 +42,7 @@ fn viewer_html(data: str, files: ViewerFiles) -> str fails { Problem } {
     text.push("<script id=\"survey\" type=\"application/json\">")
     text.push(data)
     text.push("</script><script>\n\"use strict\"\n")
-    for script in [files.model, files.map, files.controls] {
+    for script in [files.model.clone(), files.map.clone(), files.controls.clone()] {
         text.push(script)
         text.push("\n")
     }

@@ -12,7 +12,7 @@ fn scene_files() -> ViewerFiles needs { std.sys.Fs } fails { Problem, std.sys.Io
 
 fn scene_payload(grid: Grid, sites: str, route: str) -> str fails { Problem } {
     let glb = terrain_glb(grid, 1.0)?
-    let encoded = std.enc.base64_encode(glb.view_of())
+    let encoded = std.enc.base64_str(glb.view_of(), .Standard)
     let data = "{\"glb\":\"$encoded\",\"sites\":$sites,\"route\":$route}"
     check_bundle(data)?
     data
@@ -34,7 +34,7 @@ fn expedition_stops(frame: Frame, marks: Vec<Landmark>) -> Vec<u64> fails { Prob
 
 fn expedition_scene(survey: Survey) -> str fails { Problem } {
     let stops = expedition_stops(survey.terrain.frame, survey.marks)?
-    let rules = Travel { friction: survey.friction }
+    let rules = Travel { friction: survey.friction.clone() }
     let plan = tour(survey.terrain, stops, rules, "open")?
     let route = tour_json(survey.terrain, plan, rules)?
     scene_payload(survey.base, mark_json(survey), route)?
@@ -45,7 +45,7 @@ fn scene_command(args: Vec<str>) -> str needs { std.sys.Fs } fails { Problem, st
     if args.len() == 1 {
         let survey = gannet_survey()?
         let journey = gannet_crossing(survey)?
-        let path = route_json(survey.terrain, journey, Travel { friction: survey.friction })?
+        let path = route_json(survey.terrain, journey, Travel { friction: survey.friction.clone() })?
         return scene_payload(survey.base, mark_json(survey), path)?
     }
     if args.len() != 2 && args.len() < 6 { fail Problem { why: "expected a grid and optionally two endpoint cells" } }

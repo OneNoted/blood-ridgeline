@@ -22,7 +22,7 @@ test "raw residual estimates include observations inside the deadband" {
     assert result.cut.cells == 0 && result.fill.cells == 0
     let errors = change_errors(result)
     assert errors.median == 0.0 && errors.mad == 1.0
-    assert errors.mae == 1.4 && (errors.rmse - 3.0.sqrt()).abs() < 1e-12
+    assert errors.mae == 1.4 && (errors.rmse - 3.0f64.sqrt()).abs() < 1e-12
     assert result.pairs.low == 1 && result.pairs.high == 0
 }
 

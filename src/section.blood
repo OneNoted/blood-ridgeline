@@ -1,5 +1,6 @@
 namespace ridgeline
 
+@derive(Copy, Eq)
 struct Section {
     col: f64
     row: f64
@@ -8,6 +9,7 @@ struct Section {
     length: f64
 }
 
+@derive(Copy, Eq)
 struct Sweep {
     nx: u64
     ny: u64
@@ -17,6 +19,7 @@ struct Sweep {
     z: f64
 }
 
+@derive(Copy, Eq)
 struct Span {
     start: f64
     end: f64

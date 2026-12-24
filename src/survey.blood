@@ -66,7 +66,7 @@ fn add_relief(mut text: str, survey: Survey) fails { Problem } {
     add_values(mut text, "aspect", layers.aspect)?
     let png = rgba_png(f.cols, f.rows, layers.pixels)?
     text.push(",\"relief\":\"data:image/png;base64,")
-    text.push(std.enc.base64_encode(png.view_of()))
+    text.push(std.enc.base64_str(png.view_of(), .Standard))
     text.push("\"")
     check_bundle(text)?
 }
@@ -98,7 +98,7 @@ fn survey_command(args: Vec<str>) -> str needs { std.sys.Fs } fails { Problem, s
         fail Problem { why: "expected a grid and interval, with an optional friction grid" }
     }
     let grid = read_grid(args[1])?
-    let survey = Survey { terrain: grid, base: grid }
+    let survey = Survey { terrain: grid.clone(), base: grid.clone() }
     if args.len() == 4 { survey.friction = checked_friction(grid, read_grid(args[3])?)? }
     survey_json(survey, decimal(args[2])?)?
 }

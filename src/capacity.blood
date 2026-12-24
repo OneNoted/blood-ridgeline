@@ -1,5 +1,6 @@
 namespace ridgeline
 
+@derive(Copy, Eq)
 struct StageSweep {
     cells: u64 = 0
     stage: f64 = 0.0
@@ -7,6 +8,7 @@ struct StageSweep {
     depth: Compensated = Compensated {}
 }
 
+@derive(Copy, Eq)
 pub struct WaterStage {
     stage: f64
     cells: u64

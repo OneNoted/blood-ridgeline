@@ -68,7 +68,7 @@ fn metric_frame(source: Frame, plane: TangentPlane, step: f64) -> Frame fails { 
     }
     let nw = center(source, 0)
     let se = center(source, source.cols * source.rows - 1)
-    let equator = 0.0.clamp(se.y, nw.y)
+    let equator = 0.0f64.clamp(se.y, nw.y)
     let extent = local_xy(plane, Point { x: se.x, y: equator }).x.abs()
     let low = local_xy(plane, se).y.min(local_xy(plane, Point { x: plane.origin.x, y: se.y }).y)
     let high = local_xy(plane, nw).y.max(local_xy(plane, Point { x: plane.origin.x, y: nw.y }).y)

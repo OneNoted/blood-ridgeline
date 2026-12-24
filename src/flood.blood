@@ -1,5 +1,6 @@
 namespace ridgeline
 
+@derive(Copy, Eq)
 pub struct Storage {
     measured: u64 = 0
     raised: u64 = 0
@@ -16,12 +17,12 @@ pub struct WaterFront {
 fn priority_flood(grid: Grid, inlets: Vec<u64>, diagonal: bool) -> WaterFront {
     let queue = frontier(grid.z.len())
     let front = WaterFront { level: Grid { frame: grid.frame } }
-    front.level.z.resize(grid.z.len(), VOID)
+    front.level.z = Vec.filled(grid.z.len(), VOID)
     for i in inlets {
         front.level.z[i] = grid.z[i]
         offer(mut queue, i, grid.z[i])
     }
-    let directions = if diagonal { 8 } else { 4 }
+    let directions: u64 = if diagonal { 8 } else { 4 }
     while queue.ids.len() > 0 {
         let id = take_first(mut queue)
         front.order.push(id)

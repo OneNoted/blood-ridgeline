@@ -18,7 +18,7 @@ test "the tangent origin is zero and axes point east and north" {
 }
 
 test "the inverse intersects the near side of the ellipsoid at all corners" {
-    for lat in [-84.5, -12.0, 0.0, 54.0, 87.0] {
+    for lat in [-84.5f64, -12.0, 0.0, 54.0, 87.0] {
         let f = geographic_frame(176.5, lat, 2.0)
         let tangent = tangent_plane(f)?
         for i in 0..9 {
@@ -63,7 +63,7 @@ test "even sample counts break an exact center tie to the southeast" {
 
 test "metric spacing is validated before allocating an output raster" {
     let f = geographic_frame(9.0, 59.0, 1.0)
-    for step in [0.0, -2.0, 0.00001, 0.1, 150.0, 1000001.0] {
+    for step in [0.0f64, -2.0, 0.00001, 0.1, 150.0, 1000001.0] {
         let bad = try { let _ = metric_frame(f, tangent_plane(f)?, step)?; false } catch { Problem { .. } => true }
         assert bad
     }

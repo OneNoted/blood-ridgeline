@@ -34,7 +34,7 @@ test "disconnected stops prevent every complete itinerary" {
 
 test "tour geometry supports the full twelve-stop budget" {
     let z: Vec<f64> = []
-    z.resize(12, 0.0)
+    z = Vec.filled(12, 0.0)
     let grid = terrain_block(12, z)
     let trip = tour(grid, [0, 7, 2, 8, 3, 4, 9, 6, 1, 5, 10, 11], Travel {}, "open")?
     assert trip.journey.cost == 11.0 && trip.visits.len() == 12 && trip.visits[11].vertex == 11

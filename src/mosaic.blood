@@ -34,8 +34,8 @@ fn tile_layout(tiles: Vec<Grid>) -> TileLayout fails { Problem } {
         let f = tile.frame
         let x = tile_shift(f.west, frame.west, frame.cell)?
         let y = tile_shift(f.south, frame.south, frame.cell)?
-        frame.cols = frame.cols.max(x + f.cols)
-        frame.rows = frame.rows.max(y + f.rows)
+        frame.cols = std.num.max(frame.cols, x + f.cols)
+        frame.rows = std.num.max(frame.rows, y + f.rows)
         layout.left.push(x)
         layout.top.push(y + f.rows)
     }
@@ -62,8 +62,8 @@ fn join_tiles(tiles: Vec<Grid>, layout: TileLayout, method: str, offsets: Vec<f6
     let frame = layout.frame
     let out = Grid { frame }
     let counts: Vec<u64> = []
-    counts.resize(frame.cols * frame.rows, 0)
-    out.z.resize(counts.len(), if method == "count" { 0.0 } else { VOID })
+    counts = Vec.filled(frame.cols * frame.rows, 0)
+    out.z = Vec.filled(counts.len(), if method == "count" { 0.0 } else { VOID })
     for i in 0..tiles.len() {
         let tile = tiles[i]
         let width = tile.frame.cols
@@ -98,7 +98,7 @@ pub fn mosaic(tiles: Vec<Grid>, method: str) -> Grid fails { Problem } {
         return join_tiles(tiles, layout, "mean", fit.offsets)?
     }
     let offsets: Vec<f64> = []
-    offsets.resize(tiles.len(), 0.0)
+    offsets = Vec.filled(tiles.len(), 0.0)
     join_tiles(tiles, layout, method, offsets)?
 }
 

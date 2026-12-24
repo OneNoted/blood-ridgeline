@@ -1,7 +1,7 @@
 namespace ridgeline
 
 fn cardinal_readings() -> Vec<Reading> fails { Problem } {
-    parse_xyz("x,y,z\r\n 3, 0,1 \r\n0,3,-9999\r\n\r\n-3,0,9\r\n0,-3,8")
+    parse_xyz("x,y,z\r\n 3, 0,1 \r\n0,3,-9999\r\n\r\n-3,0,9\r\n0,-3,8")?
 }
 
 test "CSV retains numeric negative markers and assigns dense identifiers" {

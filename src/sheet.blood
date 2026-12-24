@@ -10,7 +10,7 @@ fn sheet_start(survey: Survey, map: MapRect) -> str fails { Problem } {
     if f.crs.code != 0 { subtitle = "EPSG ${f.crs.code}" }
     let units = if island { "m" } else { "u" }
     let png = map_png(survey)?
-    let encoded = std.enc.base64_encode(png.view_of())
+    let encoded = std.enc.base64_str(png.view_of(), .Standard)
     let image_box = "x='${map.x}' y='${map.y}' width='${map.width}' height='${map.height}'"
     let text = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 1004' width='1200' height='1004' role='img' aria-labelledby='title desc'>"
     text.push("<title id='title'>$name</title><desc id='desc'>North-up shaded terrain with contour lines at sampled heights.</desc>")
@@ -119,8 +119,8 @@ fn tick_anchor(i: u64, n: u64) -> str {
 
 fn sheet_frame(mut svg: str, map: MapRect, f: Frame) {
     svg.push("</g><rect x='${map.x}' y='${map.y}' width='${map.width}' height='${map.height}' stroke='#264b43' stroke-width='1.5' fill='none'/>")
-    let across = if map.width >= 720.0 { 4 } else if map.width >= 435.0 { 2 } else if map.width >= 226.0 { 1 } else { 0 }
-    let down = if map.height >= 540.0 { 3 } else if map.height >= 435.0 { 2 } else if map.height >= 226.0 { 1 } else { 0 }
+    let across: u64 = if map.width >= 720.0 { 4 } else if map.width >= 435.0 { 2 } else if map.width >= 226.0 { 1 } else { 0 }
+    let down: u64 = if map.height >= 540.0 { 3 } else if map.height >= 435.0 { 2 } else if map.height >= 226.0 { 1 } else { 0 }
     svg.push("<g font-family='monospace' font-size='11' fill='#445f52' text-anchor='middle'>")
     if across > 0 {
         for i in 0..(across + 1) {
@@ -128,7 +128,7 @@ fn sheet_frame(mut svg: str, map: MapRect, f: Frame) {
             let x = page_value(map.x + at * map.width)
             let value = tick_text(f.west + at * f.cols.to_f64() * f.cell, f.cell)
             let anchor = tick_anchor(i, across)
-            svg.push("<path d='M$x ${map.y}v-5' stroke='#264b43'/><text text-anchor='$anchor' x='$x' y='${map.y - 8}'>$value</text>")
+            svg.push("<path d='M$x ${map.y}v-5' stroke='#264b43'/><text text-anchor='$anchor' x='$x' y='${map.y - 8.0}'>$value</text>")
         }
     }
     if down > 0 {
@@ -137,7 +137,7 @@ fn sheet_frame(mut svg: str, map: MapRect, f: Frame) {
             let y = page_value(map.y + at * map.height)
             let value = tick_text(north(f) - at * f.rows.to_f64() * f.cell, f.cell)
             let anchor = tick_anchor(down - i, down)
-            svg.push("<path d='M${map.x} $y h-5' stroke='#264b43'/><text text-anchor='$anchor' transform='translate(${map.x - 12} $y) rotate(-90)'>$value</text>")
+            svg.push("<path d='M${map.x} $y h-5' stroke='#264b43'/><text text-anchor='$anchor' transform='translate(${map.x - 12.0} $y) rotate(-90)'>$value</text>")
         }
     }
     svg.push("</g>")
@@ -179,5 +179,5 @@ fn render_sheet(survey: Survey, interval: f64, threshold: u64) -> str fails { Pr
 }
 
 pub fn grid_sheet(grid: Grid, interval: f64, threshold: u64) -> str fails { Problem } {
-    render_sheet(Survey { terrain: grid, base: grid }, interval, threshold)?
+    render_sheet(Survey { terrain: grid.clone(), base: grid.clone() }, interval, threshold)?
 }

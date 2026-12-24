@@ -12,7 +12,7 @@ pub struct Drainage {
 
 fn descending(grid: Grid, id: u64) -> u64 {
     let best: u64 = 8
-    let largest = 0.0
+    let largest: f64 = 0.0
     for d in 0..8 {
         let other = adjacent(grid.frame, id, d)
         if other == NO_CELL || grid.z[other] == VOID { continue }
@@ -60,8 +60,8 @@ fn accumulate_flow(mut flow: Drainage) fails { Problem } {
     let size = flow.receiver.len()
     let inputs: Vec<u64> = []
     let highest: Vec<u64> = []
-    inputs.resize(size, 0)
-    highest.resize(size, 0)
+    inputs = Vec.filled(size, 0)
+    highest = Vec.filled(size, 0)
     let measured: u64 = 0
     for i in 0..size {
         let receiver = flow.receiver[i]
@@ -103,11 +103,11 @@ pub fn drainage(grid: Grid) -> Drainage fails { Problem } {
     require_planar(grid.frame)?
     let size = grid.z.len()
     let flow = Drainage { filled: flood(grid) }
-    flow.receiver.resize(size, NO_CELL)
-    flow.direction.resize(size, 8)
-    flow.basin.resize(size, NO_CELL)
-    flow.count.resize(size, 0)
-    flow.strahler.resize(size, 0)
+    flow.receiver = Vec.filled(size, NO_CELL)
+    flow.direction = Vec.filled(size, 8)
+    flow.basin = Vec.filled(size, NO_CELL)
+    flow.count = Vec.filled(size, 0)
+    flow.strahler = Vec.filled(size, 0)
     trace_flats(mut flow)?
     accumulate_flow(mut flow)?
     flow
@@ -118,7 +118,7 @@ pub fn watershed(flow: Drainage, target: u64) -> Grid fails { Problem } {
         fail Problem { why: "watershed requires a measured target cell" }
     }
     let mask = Grid { frame: flow.filled.frame }
-    mask.z.resize(flow.receiver.len(), VOID)
+    mask.z = Vec.filled(flow.receiver.len(), VOID)
     for pos in 0..flow.topology.len() {
         let id = flow.topology[flow.topology.len() - pos - 1]
         let parent = flow.receiver[id]
@@ -153,7 +153,7 @@ fn drainage_json(grid: Grid, flow: Drainage) -> str {
     for i in 0..flow.receiver.len() {
         if flow.receiver[i] != i { continue }
         outlets += 1
-        order = order.max(flow.strahler[i])
+        order = std.num.max(order, flow.strahler[i])
         if flow.count[i] > contributors {
             largest = i
             contributors = flow.count[i]

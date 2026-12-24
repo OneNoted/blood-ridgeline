@@ -2,6 +2,7 @@ namespace ridgeline
 
 const MESH_LIMIT: u64 = 65536
 
+@derive(Copy, Eq)
 pub struct Triangle {
     a: u64
     b: u64
@@ -18,6 +19,7 @@ pub struct TerrainMesh {
     orphaned: u64 = 0
 }
 
+@derive(Copy, Eq)
 pub struct MeshAreas {
     area: f64
     projected: f64
@@ -65,8 +67,8 @@ pub fn triangulate(grid: Grid) -> TerrainMesh fails { Problem } {
     if grid.z.len() > MESH_LIMIT { fail Problem { why: "crop to at most $MESH_LIMIT cells for a mesh" } }
     let mesh = TerrainMesh {}
     let f = grid.frame
-    mesh.vertex.resize(grid.z.len(), 0)
-    mesh.edges.resize(grid.z.len(), 0)
+    mesh.vertex = Vec.filled(grid.z.len(), 0)
+    mesh.edges = Vec.filled(grid.z.len(), 0)
     for r in 0..(f.rows - 1) {
         for c in 0..(f.cols - 1) { mesh_square(mut mesh, grid, r * f.cols + c) }
     }
@@ -77,7 +79,7 @@ pub fn triangulate(grid: Grid) -> TerrainMesh fails { Problem } {
         }
         mesh.count += 1
         mesh.vertex[i] = mesh.count
-        let edges = mesh.edges[i].count_ones().to_u64()
+        let edges = mesh.edges[i].popcount()
         if edges > 1 { mesh.pinches += 1 }
         mesh.boundary += edges
     }
@@ -98,7 +100,7 @@ pub fn mesh_areas(grid: Grid, mesh: TerrainMesh) -> MeshAreas {
         accumulate(mut volume, (a + b + c) / 3.0)
     }
     let diagonals: u64 = 0
-    for marks in mesh.edges { diagonals += (marks & 170).count_ones().to_u64() }
+    for marks in mesh.edges { diagonals += (marks & 170).popcount() }
     let distance = (mesh.boundary - diagonals).to_f64() + ROOT_TWO * diagonals.to_f64()
     MeshAreas {
         area: area.sum, projected: half * mesh.faces.len().to_f64(),

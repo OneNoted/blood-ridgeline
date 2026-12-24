@@ -1,5 +1,6 @@
 namespace ridgeline
 
+@derive(Copy, Eq)
 struct GeoKeys {
     crs: Reference = Reference {}
     point: bool = false

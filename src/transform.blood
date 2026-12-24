@@ -22,7 +22,7 @@ pub fn crop(grid: Grid, col: u64, row: u64, cols: u64, rows: u64) -> Grid fails 
 
 pub fn refine(grid: Grid, factor: u64) -> Grid fails { Problem } {
     if factor == 0 || factor > 4096 { fail Problem { why: "expected a refinement factor from 1 to 4096" } }
-    if factor == 1 { return grid }
+    if factor == 1 { return grid.clone() }
     let frame = grid.frame
     frame.cols *= factor
     frame.rows *= factor
@@ -44,7 +44,7 @@ pub fn coarsen(grid: Grid, factor: u64) -> Grid fails { Problem } {
     if factor == 0 || frame.cols % factor != 0 || frame.rows % factor != 0 {
         fail Problem { why: "coarsening factor must divide both grid dimensions" }
     }
-    if factor == 1 { return grid }
+    if factor == 1 { return grid.clone() }
     frame.cols /= factor
     frame.rows /= factor
     frame.cell *= factor.to_f64()
@@ -53,7 +53,7 @@ pub fn coarsen(grid: Grid, factor: u64) -> Grid fails { Problem } {
     for row in 0..frame.rows {
         for col in 0..frame.cols {
             let count: u64 = 0
-            let mean = 0.0
+            let mean: f64 = 0.0
             for y in 0..factor {
                 let start = (row * factor + y) * grid.frame.cols + col * factor
                 for x in 0..factor {

@@ -38,7 +38,7 @@ test "the survey has open water, two watersides and substantial topographic reli
 }
 
 test "only supported whole-cell island layers are generated" {
-    for step in [0, 5, 17, 119, 300, 18446744073709551615] {
+    for step in [0u64, 5, 17, 119, 300, 18446744073709551615] {
         let bad = try { let _ = island(step, "land")?; false } catch { Problem { .. } => true }
         assert bad
     }

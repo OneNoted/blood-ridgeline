@@ -33,7 +33,7 @@ test "assigning a coordinate code requires a supported model and consistent meta
         let rejected = try { let _ = assigned_reference(name, model, 4326)?; false } catch { Problem { .. } => true }
         assert rejected
     }
-    for code in [0, 32767, 65536, 4277] {
+    for code in [0u64, 32767, 65536, 4277] {
         let rejected = try { let _ = assigned_reference(name, "geographic", code)?; false } catch { Problem { .. } => true }
         assert rejected
     }

@@ -39,7 +39,7 @@ test "coloring an isolated height preserves its hue even without a gradient" {
 }
 
 test "invalid light angles and reversed scales are rejected" {
-    for pair in [[-0.1, 0.0], [361.0, 45.0], [0.0, -0.5], [0.0, 91.0]] {
+    for pair in [[-0.1f64, 0.0], [361.0, 45.0], [0.0, -0.5], [0.0, 91.0]] {
         let rejected = try { let _ = sunlight(pair[0], pair[1])?; false } catch { Problem { .. } => true }
         assert rejected
     }

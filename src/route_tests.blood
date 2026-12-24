@@ -18,7 +18,7 @@ test "a two-cell walk has directed climbing and descending costs" {
     let up = best_route(grid, 0, 1, Travel {})?
     let down = best_route(grid, 1, 0, Travel {})?
     assert up.cost == 10.0 && down.cost == 4.5
-    assert up.length == 2.0 && near(up.ground, 5.0.sqrt()) && up.max_grade == 50.0
+    assert up.length == 2.0 && near(up.ground, 5.0f64.sqrt()) && up.max_grade == 50.0
     assert up.ascent == 1.0 && down.descent == 1.0
 }
 
@@ -52,7 +52,7 @@ test "a zero-length path is a single point with no elevation change" {
     let grid = plane_grid()?
     let route = best_route(grid, 3, 3, Travel {})?
     assert route.cells == [3] && route.cost == 0.0 && route.ground == 0.0
-    assert route_json(grid, route, Travel {}).contains("\"Point\"")
+    assert route_json(grid, route, Travel {})?.contains("\"Point\"")
 }
 
 test "the remaining-cost estimate is consistent across measured edges" {

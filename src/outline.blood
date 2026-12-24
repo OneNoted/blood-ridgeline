@@ -1,5 +1,6 @@
 namespace ridgeline
 
+@derive(Copy, Eq)
 struct Wall {
     cell: u64
     heading: u64
@@ -59,7 +60,7 @@ fn follow_ring(f: Frame, labels: Patches, first: Wall, part: u64, mut seen: Vec<
 
 fn patch_boundary(f: Frame, labels: Patches, part: u64, mut seen: Vec<u64>) -> Footprint fails { Problem } {
     let shape = Footprint {}
-    let area = 0.0
+    let area: f64 = 0.0
     for j in labels.first[part]..labels.first[part + 1] {
         let cell = labels.members[j]
         for heading in 0..4 {
@@ -134,7 +135,7 @@ fn outline_json(grid: Grid, mask: Vec<bool>, target: u64) -> str fails { Problem
     let labels = components(f, mask)
     if labels.sides.len() > 16384 { fail Problem { why: "more than 16384 polygons, use a smaller selection" } }
     let seen: Vec<u64> = []
-    seen.resize(grid.z.len(), 0)
+    seen = Vec.filled(grid.z.len(), 0)
     let output = collection(f)
     for part in 0..labels.sides.len() {
         let shape = patch_boundary(f, labels, part, mut seen)?

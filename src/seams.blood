@@ -1,5 +1,6 @@
 namespace ridgeline
 
+@derive(Copy, Eq)
 pub struct Seam {
     first: u64
     second: u64
@@ -20,10 +21,10 @@ pub struct TileFit {
 
 fn compare_tiles(a: Grid, b: Grid, layout: TileLayout, i: u64, j: u64) -> Seam {
     let edge = Seam { first: i, second: j }
-    let left = layout.left[i].max(layout.left[j])
-    let top = layout.top[i].max(layout.top[j])
-    let right = (layout.left[i] + a.frame.cols).min(layout.left[j] + b.frame.cols)
-    let bottom = (layout.top[i] + a.frame.rows).min(layout.top[j] + b.frame.rows)
+    let left = std.num.max(layout.left[i], layout.left[j])
+    let top = std.num.max(layout.top[i], layout.top[j])
+    let right = std.num.min(layout.left[i] + a.frame.cols, layout.left[j] + b.frame.cols)
+    let bottom = std.num.min(layout.top[i] + a.frame.rows, layout.top[j] + b.frame.rows)
     if left >= right || top >= bottom { return edge }
     for y in top..bottom {
         let start_a = (y - layout.top[i]) * a.frame.cols + left - layout.left[i]
@@ -49,7 +50,7 @@ fn join_components(mut fit: TileFit, edge: Seam) {
     let b = fit.anchor[edge.second]
     if a == b { return }
     for i in 0..fit.anchor.len() {
-        if fit.anchor[i] == a.max(b) { fit.anchor[i] = a.min(b) }
+        if fit.anchor[i] == std.num.max(a, b) { fit.anchor[i] = std.num.min(a, b) }
     }
     fit.groups -= 1
 }
@@ -81,8 +82,8 @@ fn network_offsets(anchor: Vec<u64>, edges: Vec<Seam>) -> Vec<f64> fails { Probl
     let n = anchor.len()
     let matrix: Vec<f64> = []
     let rhs: Vec<f64> = []
-    matrix.resize(n * n, 0.0)
-    rhs.resize(n, 0.0)
+    matrix = Vec.filled(n * n, 0.0)
+    rhs = Vec.filled(n, 0.0)
     for i in 0..n {
         if anchor[i] == i { matrix[i * n + i] = 1.0 }
     }

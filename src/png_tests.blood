@@ -25,7 +25,7 @@ test "opaque PNG pixels and Netpbm colors share one shade computation" {
 }
 
 test "stored zlib blocks respect the 16-bit length boundary" {
-    for size in [65535, 65536] {
+    for size in [65535u64, 65536] {
         let data = std.bytes.Bytes.zeroed(size)
         let stored = store_deflate(data)
         assert stored.byte(2) == (if size == 65535 { 1 } else { 0 })

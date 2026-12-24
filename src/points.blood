@@ -2,6 +2,7 @@ namespace ridgeline
 
 const POINT_LIMIT: u64 = 32768
 
+@derive(Copy, Eq)
 pub struct Reading {
     id: u64
     x: f64
@@ -9,6 +10,7 @@ pub struct Reading {
     z: f64
 }
 
+@derive(Copy, Eq)
 pub struct Envelope {
     west: f64
     east: f64
@@ -45,9 +47,9 @@ fn reading(text: str, id: u64) -> Reading fails { Problem } {
 }
 
 fn ensure_unique(readings: Vec<Reading>) fails { Problem } {
-    let groups = readings
-    groups.sort_by_key(|s: Reading| -> f64 { s.y })
-    groups.sort_by_key(|s: Reading| -> f64 { s.x })
+    let groups = readings.clone()
+    groups.sort_by_key { s => s.y }
+    groups.sort_by_key { s => s.x }
     for i in 1..groups.len() {
         let a = groups[i - 1]
         let b = groups[i]
@@ -70,7 +72,7 @@ pub fn parse_xyz(text: str) -> Vec<Reading> fails { Problem } {
         let row = text[at..end].trim()
         at = end + 1
         if row.len == 0 { continue }
-        let header = first && row.to_lowercase() == "x,y,z"
+        let header = first && std.text.ascii_lower_str(row) == "x,y,z"
         first = false
         if header { continue }
         if values.len() >= POINT_LIMIT { fail Problem { why: "at most $POINT_LIMIT observations per point survey" } }

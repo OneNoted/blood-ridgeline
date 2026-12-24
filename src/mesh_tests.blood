@@ -2,7 +2,7 @@ namespace ridgeline
 
 fn terrain_block(size: u64, heights: Vec<f64>) -> Grid {
     let frame = Frame { west: 101.0, south: -5.0, cell: 1.0, cols: size, rows: heights.len() / size }
-    Grid { frame, z: heights }
+    Grid { frame, z: heights.clone() }
 }
 
 test "flat squares use the northwest to southeast diagonal and a single rim" {
@@ -18,7 +18,7 @@ test "the smaller height difference can flip a crease" {
     let mesh = triangulate(grid)?
     assert mesh.faces[0].a == 0 && mesh.faces[1].a == 3
     let stats = mesh_areas(grid, mesh)
-    assert (stats.area - 42.0.sqrt()).abs() < 1e-12
+    assert (stats.area - 42.0f64.sqrt()).abs() < 1e-12
     assert stats.projected == 1.0 && stats.integral == 4.5
 }
 
@@ -33,7 +33,7 @@ test "a missing corner leaves one face with a diagonal boundary" {
 
 test "a hole has its own closed boundary" {
     let z: Vec<f64> = []
-    z.resize(25, 2.0)
+    z = Vec.filled(25, 2.0)
     z[12] = VOID
     let grid = terrain_block(5, z)
     let mesh = triangulate(grid)?

@@ -1,5 +1,6 @@
 namespace ridgeline
 
+@derive(Copy, Eq)
 pub struct Lookout {
     cell: u64
     eye: f64
@@ -38,9 +39,9 @@ fn lookouts(grid: Grid, observations: Vec<Reading>, target: f64) -> Vec<Lookout>
 
 pub fn coverage(grid: Grid, observations: Vec<Reading>, target: f64, radius: f64) -> Coverage fails { Problem } {
     let sites = lookouts(grid, observations, target)?
-    let links = Coverage { sites }
-    links.confirmed.resize(grid.z.len(), 0)
-    links.possible.resize(grid.z.len(), 0)
+    let links = Coverage { sites: sites.clone() }
+    links.confirmed = Vec.filled(grid.z.len(), 0)
+    links.possible = Vec.filled(grid.z.len(), 0)
     let work: u64 = 0
     for i in 0..sites.len() {
         let site = sites[i]
@@ -62,7 +63,7 @@ pub fn coverage_grid(grid: Grid, links: Coverage, selected: u64, upper: bool) ->
     let table = if upper { links.possible } else { links.confirmed }
     for i in 0..grid.z.len() {
         if grid.z[i] == VOID { result.z.push(VOID) }
-        else { result.z.push((table[i] & selected).count_ones().to_f64()) }
+        else { result.z.push((table[i] & selected).popcount().to_f64()) }
     }
     result
 }

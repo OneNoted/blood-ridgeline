@@ -1,5 +1,6 @@
 namespace ridgeline
 
+@derive(Copy, Eq)
 pub struct Earthwork {
     cells: u64 = 0
     volume: Compensated = Compensated {}
@@ -17,6 +18,7 @@ pub struct Change {
     net: Compensated = Compensated {}
 }
 
+@derive(Copy, Eq)
 pub struct ChangeErrors {
     median: f64
     mad: f64
@@ -61,7 +63,7 @@ pub fn compare_surveys(before: Grid, after: Grid, deadband: f64) -> Change fails
 }
 
 pub fn difference_grid(report: Change) -> Grid {
-    if report.deadband == 0.0 { return report.raw }
+    if report.deadband == 0.0 { return report.raw.clone() }
     let result = Grid { frame: report.raw.frame }
     for d in report.raw.z {
         result.z.push(if d.abs() <= report.deadband { 0.0 } else { d })
@@ -132,13 +134,13 @@ fn change_pixels(report: Change, scale: f64) -> std.bytes.Bytes fails { Problem 
     let gain = Color { r: 24.0, g: 87.0, b: 148.0 }
     let data = std.bytes.Bytes.with_capacity(report.raw.z.len() * 4 + report.raw.frame.rows)
     for i in 0..report.raw.z.len() {
-        if i % report.raw.frame.cols == 0 { data.push(0u8) }
+        if i % report.raw.frame.cols == 0 { data.push_byte(0u8) }
         let z = report.raw.z[i]
         if z == VOID { data.push_u32_le(0u32); continue }
         let stop = if z < 0.0 { loss } else { gain }
         let t = (z.abs().clamp(report.deadband, scale) - report.deadband) / (scale - report.deadband)
         paint(mut data, mix_color(neutral, stop, t), 1.0)
-        data.push(255u8)
+        data.push_byte(255u8)
     }
     data
 }

@@ -34,7 +34,7 @@ fn draw_sky(mut svg: str, rays: Vec<Horizon>) {
         svg.push("<path d='M331 385L${v.x} ${v.y}'/>")
     }
     svg.push("</g><g font-size='12' text-anchor='start' fill='#3c605e'>")
-    for angle in [30.0, 60.0] {
+    for angle in [30.0f64, 60.0] {
         let p = sky_position(0.0, angle)
         let ink = if rays[0].angle > angle { "#f8f6ec" } else { "#2b4e4b" }
         svg.push("<text x='338' y='${p.y - 5.0}' fill='$ink'>$angle°</text>")
@@ -70,7 +70,7 @@ fn plot_solar_path(mut svg: str, day: SolarDay) {
         svg.push("<circle cx='${v.x}' cy='${v.y}' r='3.7' fill='$color' data-minute='${sample.minute}'/>")
     }
     svg.push("</g><g font-size='12' text-anchor='middle' font-weight='700'>")
-    for hour in [3, 6, 9, 12, 15, 18, 21] {
+    for hour in [3u64, 6, 9, 12, 15, 18, 21] {
         let sample = sun_sample(day.study, hour.to_f64() * 60.0)
         if sample.altitude < 1.0 { continue }
         let v = sky_position(sample.azimuth, sample.altitude)

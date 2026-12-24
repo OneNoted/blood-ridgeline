@@ -4,7 +4,7 @@ fn overlapping_sites() -> Coverage {
     let sites: Vec<Lookout> = []
     for i in 0..3 { sites.push(Lookout { cell: i, eye: 2.0 }) }
     let links: Vec<u64> = [3, 3, 5, 5, 2, 4]
-    Coverage { sites, confirmed: links, possible: links }
+    Coverage { sites, confirmed: links.clone(), possible: links.clone() }
 }
 
 test "the best pair can exclude the best single site" {
@@ -41,7 +41,7 @@ test "frontier limits must be feasible even with no demand" {
     let zeros: Vec<u64> = [0, 0, 0, 0, 0, 0]
     let plan = choose_sites(links, zeros, 2, false)?
     assert plan.total == 0 && plan.choices[1].mask == 3
-    for limit in [0, 4] {
+    for limit in [0u64, 4] {
         let rejected = try { let _ = choose_sites(links, zeros, limit, false)?; false }
             catch { Problem { .. } => true }
         assert rejected
@@ -50,7 +50,7 @@ test "frontier limits must be feasible even with no demand" {
 
 test "a coverage threshold never promotes missing targets into demand" {
     let grid = offset_grid()
-    let weights = grid
+    let weights = grid.clone()
     weights.z = [VOID, 0.0, 4.0, 9.0]
     let demand = target_weights(grid, weights)?
     assert demand[0] == 0 && demand[1] == 0 && demand[2] == 4 && demand[3] == 0

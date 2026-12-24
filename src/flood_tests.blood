@@ -11,7 +11,7 @@ test "priority updates lower a live key without inserting duplicates" {
     offer(mut queue, 2, -3.0)
     offer(mut queue, 6, 14.0)
     assert queue.ids.len() == 8
-    for target in [1, 2, 7, 6, 5, 4, 3, 0] {
+    for target in [1u64, 2, 7, 6, 5, 4, 3, 0] {
         assert take_first(mut queue) == target
         for i in 0..queue.ids.len() { assert queue.positions[queue.ids[i]] == i }
     }
@@ -22,7 +22,7 @@ test "priority updates lower a live key without inserting duplicates" {
 
 test "the eight clockwise directions never wrap around a scan line" {
     let f = terrain_grid("0 1 2 3 4 5 6 7 8")?.frame
-    let ids = [5, 8, 7, 6, 3, 0, 1, 2]
+    let ids: Vec<u64> = [5, 8, 7, 6, 3, 0, 1, 2]
     for i in 0..8 {
         assert adjacent(f, 4, i) == ids[i]
         assert adjacent(f, ids[i], (i + 4) % 8) == 4

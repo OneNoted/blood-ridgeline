@@ -38,7 +38,7 @@ test "corner contact and a missing neighbor do not leak through a dam" {
 
 test "source cells must be measured and exterior flooding needs an exposed measurement" {
     let grid = polygon_fixture("-9999 -9999 -9999 -9999 1 -9999 -9999 -9999 -9999", 3, 3)?
-    for id in [0, 9, NO_CELL] {
+    for id in [0u64, 9, NO_CELL] {
         let bad = try { let _ = connected_water(grid, id)?; false } catch { Problem { .. } => true }
         assert bad
     }

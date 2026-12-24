@@ -21,7 +21,7 @@ test "a full neighborhood agrees with the weighted opposing-edge differences" {
     assert near(local.dx, (9.0 + 16.0 + 4.0 - 3.0 - 4.0) / 8.0)
     assert near(local.dy, (3.0 + 16.0 + 9.0 - 2.0 - 4.0) / 8.0)
     assert near(local.position, -0.375)
-    assert near(local.ruggedness, (87.0 / 8.0).sqrt())
+    assert near(local.ruggedness, (87.0f64 / 8.0).sqrt())
     assert local.relief == 9.0
 }
 

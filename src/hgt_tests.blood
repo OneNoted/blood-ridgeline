@@ -15,7 +15,7 @@ test "tile names give the southwest post while rows start at the north edge" {
 }
 
 test "a decimated overview keeps the exact outer posts at both resolutions" {
-    for n in [1201, 3601] {
+    for n in [1201u64, 3601] {
         let tile = hgt_tile("N89W180.hgt", 2 * n * n)?
         let f = hgt_frame(tile, hgt_overview(tile))?
         assert f.cols == 401 && f.rows == 401
@@ -55,7 +55,7 @@ test "window arithmetic rejects overflow and boundaries before computing offsets
 
 test "signed HGT samples reserve only the minimum value" {
     let row = std.bytes.Bytes.new()
-    for b in [127, 255, 128, 0, 128, 1, 255, 255, 0, 0] { row.push(b.to_u8()) }
+    for b in [127u64, 255, 128, 0, 128, 1, 255, 255, 0, 0] { row.push_byte(b.to_u8()) }
     assert hgt_sample(row, 0) == 32767.0 && hgt_sample(row, 1) == VOID
     assert hgt_sample(row, 2) == -32767.0 && hgt_sample(row, 3) == -1.0
     assert hgt_sample(row, 4) == 0.0

@@ -11,10 +11,10 @@ test "a full trace descends to an outlet and retains its filled profile" {
 
 test "all active flow edges are partitioned into reaches with constant order" {
     let flow = drainage(kettles()?)?
-    for minimum in [1, 2, 4, 8, 36] {
+    for minimum in [1u64, 2, 4, 8, 36] {
         let stops = junctions(flow, minimum)?
         let used: Vec<u64> = []
-        used.resize(flow.receiver.len(), 0)
+        used = Vec.filled(flow.receiver.len(), 0)
         for id in 0..stops.len() {
             if !stops[id] || flow.receiver[id] == id { continue }
             let part = downstream(flow, id, stops)?

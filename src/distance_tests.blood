@@ -42,7 +42,7 @@ test "misregistered and nonpositive fractional friction layers fail" {
     shifted.frame.south = 1.0
     let geographic = grid
     geographic.frame.crs = Reference { model: 2, code: 4326 }
-    for bad in [square("1 1 0.99 1")?, square("-1 1 1 1")?, plane_grid()?, shifted, geographic] {
+    for bad in [square("1 1 0.99 1")?, square("-1 1 1 1")?, plane_grid()?, shifted.clone(), geographic.clone()] {
         let rejected = try { let _ = checked_friction(grid, bad)?; false } catch { Problem { .. } => true }
         assert rejected
     }

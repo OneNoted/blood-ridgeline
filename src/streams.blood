@@ -11,8 +11,8 @@ fn junctions(flow: Drainage, minimum: u64) -> Vec<bool> fails { Problem } {
     let inputs: Vec<u64> = []
     let stops: Vec<bool> = []
     let size = flow.receiver.len()
-    inputs.resize(size, 0)
-    stops.resize(size, false)
+    inputs = Vec.filled(size, 0)
+    stops = Vec.filled(size, false)
     for i in 0..size {
         if flow.count[i] < minimum { continue }
         let receiver = flow.receiver[i]

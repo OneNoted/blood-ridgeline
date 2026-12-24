@@ -22,7 +22,7 @@ test "equal-height shelves add no volume at their own reference plane" {
 
 test "reference volumes are invariant under a common vertical offset" {
     let grid = terrain_grid("-3 -1 0 2 3 4 4 5 7")?
-    let shifted = grid
+    let shifted = grid.clone()
     for i in 0..shifted.z.len() { shifted.z[i] += 900000.0 }
     let a = hypsometry(grid, [-2.75, 0.0, 4.125])?
     let b = hypsometry(shifted, [899997.25, 900000.0, 900004.125])?

@@ -1,5 +1,6 @@
 namespace ridgeline
 
+@derive(Copy, Eq)
 struct Tag {
     id: u64 = 0
     kind: u64 = 0
@@ -63,7 +64,7 @@ fn directory(bytes: std.bytes.Bytes) -> Directory fails { Problem } {
         (bytes.byte(0) != 73 && bytes.byte(0) != 77) {
         fail Problem { why: "expected a classic TIFF header" }
     }
-    let file = Directory { bytes, big: bytes.byte(0) == 77, base: 0 }
+    let file = Directory { bytes: bytes.clone(), big: bytes.byte(0) == 77, base: 0 }
     if word(file, 2) != 42 { fail Problem { why: "only classic TIFF is supported" } }
     let base = long_word(file, 4)
     if base < 8 || base + 2 > size { fail Problem { why: "TIFF directory is outside the file" } }
@@ -110,13 +111,13 @@ fn range_key(start: u64, length: u64) -> u64 {
 
 fn verify_ranges(image: Strips) fails { Problem } {
     let file = image.file
-    let ranges = [range_key(0, 8), range_key(file.base, 6 + 12 * file.tags.len())]
+    let ranges: Vec<u64> = [range_key(0, 8), range_key(file.base, 6 + 12 * file.tags.len())]
     for tag in file.tags {
         let len = tag.count * field_width(tag.kind)?
         if len > 4 { ranges.push(range_key(tag.offset, len)) }
     }
     for i in 0..image.offsets.len() {
-        let rows = image.strip_rows.min(image.rows - image.strip_rows * i)
+        let rows = std.num.min(image.strip_rows, image.rows - image.strip_rows * i)
         ranges.push(range_key(image.offsets[i], rows * image.cols * (image.bits / 8)))
     }
     ranges.sort()
@@ -150,17 +151,17 @@ fn tiff_layout(bytes: std.bytes.Bytes) -> Strips fails { Problem } {
     let bits = single(file, 258, 1)?
     let format = single(file, 339, 1)?
     check_encoding(file, bits, format)?
-    let strip_rows = single(file, 278, rows)?.min(rows)
+    let strip_rows = std.num.min(single(file, 278, rows)?, rows)
     if strip_rows == 0 { fail Problem { why: "RowsPerStrip must be positive" } }
     let offsets = required(file, 273)?
     let lengths = required(file, 279)?
     let count = (rows + strip_rows - 1) / strip_rows
     if offsets.count != count || lengths.count != count { fail Problem { why: "inconsistent TIFF strip count" } }
-    let image = Strips { file, cols, rows, bits, format, strip_rows }
+    let image = Strips { file: file.clone(), cols, rows, bits, format, strip_rows }
     for i in 0..count {
         let offset = field_number(file, offsets, i)?
         let length = field_number(file, lengths, i)?
-        let expected = strip_rows.min(rows - i * strip_rows) * cols * (bits / 8)
+        let expected = std.num.min(strip_rows, rows - i * strip_rows) * cols * (bits / 8)
         if length != expected || offset + length > bytes.len() {
             fail Problem { why: "invalid TIFF strip $i length or offset" }
         }

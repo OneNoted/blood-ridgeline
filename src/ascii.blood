@@ -6,6 +6,7 @@ struct Scanner {
     line: u64 = 1
 }
 
+@derive(Copy, Eq)
 struct Header {
     x: f64 = 0.0
     y: f64 = 0.0
@@ -88,11 +89,11 @@ fn registration(header: Header) -> Frame fails { Problem } {
 
 pub fn ascii_grid(text: str) -> Grid fails { Problem } {
     if text.len > BYTE_LIMIT { fail Problem { why: "input exceeds 16 MiB" } }
-    let scan = Scanner { raw: text }
+    let scan = Scanner { raw: text.clone() }
     let header = Header {}
     let field = next_field(mut scan)?
     for i in 0..7 {
-        let name = field.to_lowercase()
+        let name = std.text.ascii_lower_str(field.clone())
         let bit = header_field(name)
         if bit == 0 { break }
         let raw = next_field(mut scan)?

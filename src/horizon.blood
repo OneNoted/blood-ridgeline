@@ -65,7 +65,7 @@ fn trace_ray(grid: Grid, origin: u64, eye: f64, azimuth: f64, radius: f64, mut b
     let result = Horizon { azimuth, length: line.length }
     if line.length == 0.0 { return result }
     let ground = grid.z[origin]
-    let t = 0.0
+    let t: f64 = 0.0
     let left = ground
     let ix: u64 = 1
     let iy: u64 = 1

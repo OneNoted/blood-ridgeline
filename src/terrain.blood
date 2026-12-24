@@ -2,6 +2,7 @@ namespace ridgeline
 
 const DEG: f64 = 57.29577951308232
 
+@derive(Copy, Eq)
 pub struct LocalSurface {
     count: u64 = 0
     fit: bool = false
@@ -12,6 +13,7 @@ pub struct LocalSurface {
     relief: f64 = VOID
 }
 
+@derive(Copy, Eq)
 struct PlaneSums {
     weight: f64 = 0.0
     x: f64 = 0.0
@@ -62,14 +64,14 @@ pub fn neighborhood(grid: Grid, id: u64) -> LocalSurface {
     let col = id % f.cols
     let row = id / f.cols
     let sums = PlaneSums {}
-    let sum = 0.0
-    let squares = 0.0
+    let sum: f64 = 0.0
+    let squares: f64 = 0.0
     let low = height
     let high = height
-    let start_row = row.max(1) - 1
-    let start_col = col.max(1) - 1
-    for r in start_row..(row + 2).min(f.rows) {
-        for c in start_col..(col + 2).min(f.cols) {
+    let start_row = std.num.max(row, 1) - 1
+    let start_col = std.num.max(col, 1) - 1
+    for r in start_row..std.num.min(row + 2, f.rows) {
+        for c in start_col..std.num.min(col + 2, f.cols) {
             let z = grid.z[r * f.cols + c]
             if z == VOID { continue }
             let dz = z - height

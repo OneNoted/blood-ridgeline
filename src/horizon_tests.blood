@@ -2,31 +2,31 @@ namespace ridgeline
 
 test "a diagonal crest reaches its greatest apparent angle before its summit" {
     let terrain = terrain_block(2, [0.0, 10.0, 10.0, 0.0])
-    let eye = 1.25
+    let eye: f64 = 1.25
     let result = horizon(terrain, 0, eye, 135.0, 100.0)?
     assert near(result.length, ROOT_TWO) && near(result.unknown, 0.0)
     assert near(result.distance, 0.25 * ROOT_TWO) && near(result.height, 3.75)
-    assert near(result.angle, 2.5.atan2(0.25 * ROOT_TWO) * DEG)
+    assert near(result.angle, 2.5f64.atan2(0.25 * ROOT_TWO) * DEG)
     assert near(result.point.x, 101.75) && near(result.point.y, -3.75)
 }
 
 test "the tangent at a ground-level eye can be the horizon" {
     let terrain = terrain_block(2, [0.0, 10.0, 10.0, 0.0])
     let result = horizon(terrain, 0, 0.0, 135.0, 15.0)?
-    assert result.distance == 0.0 && near(result.angle, 20.0.atan2(ROOT_TWO) * DEG)
+    assert result.distance == 0.0 && near(result.angle, 20.0f64.atan2(ROOT_TWO) * DEG)
 }
 
 test "a flat horizon below the eye is highest at the end of the range" {
     let terrain = terrain_block(3, [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
     let result = horizon(terrain, 4, 1.0, 45.0, 0.75)?
-    assert near(result.distance, 0.75) && near(result.angle, -1.0.atan2(0.75) * DEG)
+    assert near(result.distance, 0.75) && near(result.angle, -1.0f64.atan2(0.75) * DEG)
     assert near(sky_open(skyline(terrain, 4, 1.0, 16, 5.0)?), 1.0)
 }
 
 test "a cardinal ray stays on the measured row at a missing boundary" {
     let terrain = terrain_block(4, [0.0, 1.0, 4.0, 0.0, VOID, VOID, VOID, VOID])
     let result = horizon(terrain, 0, 0.0, 90.0, 20.0)?
-    assert near(result.angle, 2.0.atan() * DEG) && result.distance == 2.0
+    assert near(result.angle, 2.0f64.atan() * DEG) && result.distance == 2.0
     assert result.unknown == 0.0 && result.height == 4.0
     let outer = horizon(terrain, 0, 1.0, 360.0, 20.0)?
     assert outer.length == 0.0 && outer.angle == VOID
@@ -35,7 +35,7 @@ test "a cardinal ray stays on the measured row at a missing boundary" {
 test "a known blocker beyond a gap still proves a shadow" {
     let terrain = terrain_block(5, [0.0, VOID, 6.0, 2.0, 0.0])
     let result = horizon(terrain, 0, 0.0, 90.0, 20.0)?
-    assert result.unknown == 2.0 && near(result.angle, 3.0.atan() * DEG)
+    assert result.unknown == 2.0 && near(result.angle, 3.0f64.atan() * DEG)
     assert beam_state(result, 15.0) == 0.0 && beam_state(result, 80.0) == VOID
     let mask = shadow_grid(terrain, 90.0, 15.0, 20.0)?
     assert mask.z[0] == 0.0 && mask.z[1] == VOID && mask.z[4] == 1.0
