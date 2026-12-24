@@ -2,7 +2,7 @@ namespace commands
 
 @derive(cli.Command)
 @cli.Command(name: "ridgeline", version: "ridgeline 0.24.0", about: "Analyze terrain: relief, water, routes, views and maps from elevation grids", after_help: """
-    GRID is an ESRI ASCII grid or an uncompressed GeoTIFF, and - reads it from standard input.
+    GRID is an ESRI ASCII grid or a GeoTIFF with one band, and - reads it from standard input.
     Cells are COLUMN,ROW: columns run east from zero, rows run south from zero.
     Results go to standard output, or to a file with -o.
 
@@ -13,6 +13,26 @@ pub struct Ridgeline {
     @cli.Command(short: "o", help: "Write the result to a file", value_name: "FILE")
     pub output: Option<str>
     pub command: Command
+}
+
+priv fn range_in_words(rule: str) -> str fails { std.NotFound, std.Malformed } {
+    let limits = rule.split_once("(self ")?.after.split_once(" && self <= ")?
+    let low = limits.before.split_once(" ")?
+    let least = draw.num(std.num.parse_f64(low.after)?)
+    let most = draw.num(std.num.parse_f64(limits.after.split_once(")")?.before)?)
+    if low.before == ">" { "a number above $least and up to $most" } else { "a number from $least to $most" }
+}
+
+pub fn Ridgeline.parse(words: Vec<str>) -> Ridgeline fails { cli.Usage } {
+    try { cli.parse<Ridgeline>(words)? } catch {
+        usage => {
+            if usage.kind is .Error { err: .InvalidValue { expected, .. } } {
+                let plain = range_in_words(expected) ?? expected.clone()
+                usage.message = usage.message.replace(expected, plain)
+            }
+            fail usage
+        },
+    }
 }
 
 @derive(cli.Command)

@@ -18,7 +18,7 @@ fn shelf() -> Map<str, std.bytes.Bytes> {
 }
 
 fn run(line: str) -> Document fails { cli.Usage, BadFile, BadContent, terrain.Refusal } {
-    let request = cli.parse<Ridgeline>(line.split_whitespace())?
+    let request = Ridgeline.parse(line.split_whitespace())?
     let files = shelf()
     provide { Files.Shelf(files) } { request.command.run()? }
 }
@@ -29,6 +29,19 @@ test "a cell and a position are single arguments" {
     assert answer("grid cell spur.asc 4,3")? == "{\"col\":4,\"row\":3,\"x\":190.0,\"y\":170.0,\"z\":61.0}\n"
     assert answer("grid sample flat.asc 0.5,-0 --by nearest")? == "{\"x\":0.5,\"y\":-0.0,\"method\":\"nearest\",\"z\":1.0}\n"
     for line in ["grid cell spur.asc 4", "grid cell spur.asc 4,x", "grid cell spur.asc -1,2", "grid sample spur.asc 1,nan"] { assert (try cli.parse<Ridgeline>(line.split_whitespace())).is_err() }
+}
+
+test "limits are named in words" {
+    let lines: [(str, str); 10] = [
+        ("water capacity spur.asc 0", "a number above 0 and up to 1e30"), ("water pool spur.asc 1e7", "a number from -1000000 to 1000000"),
+        ("sight horizon spur.asc 0,3 361", "a number from 0 to 360"), ("sight skyline spur.asc 0,3 --bearings 3", "a number from 4 to 720"),
+        ("points near points.csv 1,1 --neighbors 0", "a number from 1 to 32"), ("sun day spur.asc 0,3 --latitude 91", "a number from -90 to 90"),
+        ("mesh stl spur.asc 0 --stretch 0", "a number from 0.001 to 1000"), ("island grid --cell 7", "a number from 15 to 120"),
+        ("draw relief spur.asc --low 0 --high 1e7", "a height from -1000000 to 1000000"), ("travel route spur.asc 0,3 8,3 --grade -5", "a slope in percent from zero"),
+    ]
+    for (line, expected) in lines {
+        assert (try Ridgeline.parse(line.split_whitespace())) is .Err(usage) && usage.message.contains("expected $expected\n") && !usage.message.contains("self")
+    }
 }
 
 test "the northern pass beats the short way over the spur" {

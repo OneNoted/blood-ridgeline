@@ -45,6 +45,24 @@ test "-o writes a file and keeps standard output quiet" {
     }
 }
 
+fn protected(path: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let file = std.sys.AtomicFile.create(path, 0o400)?
+    let _ = try file.write_all(b"kept")
+    file.commit()?
+}
+
+test "-o keeps a protected file and writes to a device" {
+    provide { std.sys.SystemEnv, std.sys.SystemFs, std.sys.Stdio.Capture } {
+        let dir = std.test.TempDir.with_prefix("ridgeline")?
+        defer dir.close_quiet()
+        let kept = dir.join("kept.asc")?
+        protected(kept)?
+        let refused = attempt("island grid --cell 120 -o $kept")?
+        assert refused.status == 2 && refused.err == "ridgeline: cannot write $kept: Permission denied\n" && std.sys.Fs.read_text(kept)? == "kept"
+        assert attempt("island grid --cell 120 -o /dev/null")?.status == 0
+    }
+}
+
 test "binary data never reaches a terminal" {
     provide { std.sys.MemFs, std.sys.Stdio.Capture } {
         std.sys.write_text("hill.asc", HILL)?

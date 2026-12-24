@@ -10,17 +10,18 @@ priv fn complain(text: str) -> u8 needs { std.sys.Stdio } {
 priv fn source_name(name: str) -> str { if name == "-" { "standard input" } else { name.clone() } }
 
 priv fn deliver(document: commands.Document, output: Option<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
+    let place = output ?? "to standard output"
+    if output is .None && !document.format.is_text() && std.sys.Stdio.is_tty(STDOUT) {
+        return complain("the result is a binary ${document.format.name()}, write it to a file with -o")
+    }
     try {
-        if output is .Some(path) { save(path, document.bytes)? }
-        else if !document.format.is_text() && std.sys.Stdio.is_tty(STDOUT) {
-            return complain("the result is a binary ${document.format.name()}, write it to a file with -o")
-        } else { let _ = std.sys.Stdio.write_out_or_broken_pipe(document.bytes)? }
+        if output is .Some(path) { save(path, document.bytes)? } else { let _ = std.sys.Stdio.write_out_or_broken_pipe(document.bytes)? }
         0
-    } catch { std.sys.IoError { path, kind } => complain("cannot write $path: $kind") }
+    } catch { std.sys.IoError { kind, .. } => complain("cannot write $place: $kind") }
 }
 
 pub fn run(words: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
-    let request = try { cli.parse<commands.Ridgeline>(words)? } catch { usage => return cli.report(usage) }
+    let request = try { commands.Ridgeline.parse(words)? } catch { usage => return cli.report(usage) }
     let document = try { provide { Disk } { request.command.run()? } } catch {
         commands.BadFile { name, problem } => return complain("${source_name(name)}: $problem"),
         commands.BadContent { name, refusal } => return complain("${source_name(name)}: $refusal"),

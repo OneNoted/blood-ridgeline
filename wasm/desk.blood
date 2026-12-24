@@ -22,7 +22,7 @@ priv fn Desk.say(mut desk: Desk, text: str) {
 }
 
 pub fn Desk.run(mut desk: Desk, words: Vec<str>) -> Outcome {
-    let request = try { cli.parse<commands.Ridgeline>(words)? } catch {
+    let request = try { commands.Ridgeline.parse(words)? } catch {
         usage => {
             desk.say(usage.message)
             return if usage.code == 0 { .Help } else { .Refused }
