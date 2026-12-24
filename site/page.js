@@ -97,15 +97,8 @@ const settle = latest(async stale => {
   showWalks()
   describe()
   showLevel()
-  mark()
+  stage.scene.request()
 })
-
-function mark() {
-  const node = $("break")
-  if (node.hidden || !stage.scar) return
-  const [x, y] = stage.where(stage.scar)
-  node.style.translate = `${x.toFixed(1)}px ${y.toFixed(1)}px`
-}
 
 function setLevel(value, keep) {
   if (!keep) stop()
@@ -185,6 +178,8 @@ async function show(next) {
   stage.pins.forEach((pin, i) => { pin.cell = next.ends[i] })
   showLevel()
   $("lead").textContent = next.lead
+  document.body.classList.toggle("guest", !next.land)
+  room()
   if (next.bytes) await put(next.file, next.bytes)
   if (next.land) await run({ words: ["water", "dry", next.file, 0], as: next.land })
   try {
@@ -200,19 +195,19 @@ async function show(next) {
 
 function room() {
   const scene = stage.scene
+  const guest = document.body.classList.contains("guest")
   if (narrow.matches) {
-    Object.assign(scene, { room: { left: 0, right: 0, top: 30, bottom: 34 }, swell: 1.2, altitude: 44 })
+    Object.assign(scene, { room: { left: 0, right: 0, top: guest ? 56 : 30, bottom: 34 }, swell: 1.2, altitude: 44 })
   } else {
-    const tall = $("scene").clientHeight
-    Object.assign(scene, { room: { left: 16, right: 116, top: tall * .165, bottom: tall * .035 }, swell: 1, altitude: 36 })
+    const box = $("scene").getBoundingClientRect()
+    const below = $("lead").getBoundingClientRect().bottom - box.top + 28
+    Object.assign(scene, { room: { left: 16, right: 116, top: guest ? below : box.height * .165, bottom: box.height * .035 }, swell: 1, altitude: 36 })
   }
   scene.request()
 }
 
 async function start() {
   stage = new Stage($("scene"))
-  const arrange = stage.scene.after
-  stage.scene.after = view => { arrange(view); mark() }
   stage.addPin($("flag-a"), [0, 0], moved)
   stage.addPin($("flag-b"), [0, 0], moved)
   narrow.onchange = room
@@ -229,9 +224,7 @@ function tell(words, wrong) {
 }
 
 function reason(file, error) {
-  const why = capital(error.message.replace(/^.*?: /, "")).replace(/\.?$/, ".")
-  const advice = /uncompressed/.test(why) ? " GDAL can write a plain copy: gdal_translate in.tif out.tif" : ""
-  return `${file.name} did not open. ${why}${advice}`
+  return `${file.name} did not open. ${capital(error.message.replace(/^.*?: /, "")).replace(/\.?$/, ".")}`
 }
 
 async function open(file) {

@@ -1,6 +1,7 @@
 import { heightAt } from "./grid.js"
 import { Scene } from "./scene.js"
 
+const crosses = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top
 const KEYS = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
 
 export class Stage {
@@ -8,6 +9,7 @@ export class Stage {
     this.root = root
     this.canvas = root.querySelector("canvas")
     this.overlay = root.querySelector(".overlay")
+    this.sign = root.querySelector("#break")
     this.scene = new Scene(this.canvas)
     this.scene.after = view => this.arrange(view)
     this.pins = []
@@ -60,11 +62,11 @@ export class Stage {
   follow(event, move, done) {
     const target = event.currentTarget
     target.setPointerCapture(event.pointerId)
-    const over = () => {
+    const over = ({ type }) => {
       target.removeEventListener("pointermove", move)
       target.removeEventListener("pointerup", over)
       target.removeEventListener("pointercancel", over)
-      done?.()
+      done?.(type === "pointerup")
     }
     target.addEventListener("pointermove", move)
     target.addEventListener("pointerup", over)
@@ -96,8 +98,8 @@ export class Stage {
       if (far < 5) return
       this.look(this.scene.azimuth - (moved.clientX - x) * .3, this.scene.altitude + (moved.clientY - y) * .2)
       ;[x, y] = [moved.clientX, moved.clientY]
-    }, () => {
-      if (far >= 5 || !this.tapped) return
+    }, lifted => {
+      if (!lifted || far >= 5 || !this.tapped) return
       const box = this.canvas.getBoundingClientRect()
       const cell = this.scene.pick(start[0] - box.left, start[1] - box.top)
       if (cell) this.tapped(cell)
@@ -137,6 +139,12 @@ export class Stage {
     }
     const frame = this.overlay.getBoundingClientRect()
     const taken = this.pins.map(({ node }) => node.getBoundingClientRect())
+    if (this.scar && this.sign && !this.sign.hidden) {
+      const [x, y] = this.where(this.scar, view)
+      this.sign.style.translate = `${x.toFixed(1)}px ${y.toFixed(1)}px`
+      const { left, right, top, bottom } = this.sign.getBoundingClientRect()
+      taken.push({ left, right, top: top - 28, bottom })
+    }
     for (const place of this.names) {
       const { node, cell, kind } = place
       const water = kind === "water"
@@ -151,8 +159,9 @@ export class Stage {
       if (gone) continue
       const box = node.firstChild.getBoundingClientRect()
       const cropped = box.left < frame.left + 4 || box.right > frame.right - 4
-      if (cropped || taken.some(other => box.left < other.right && box.right > other.left && box.top < other.bottom && box.bottom > other.top)) node.classList.add("gone")
+      if (cropped || taken.some(other => crosses(box, other))) node.classList.add("gone")
       else taken.push(box)
+      if (dry && taken.some(other => crosses(place.more.getBoundingClientRect(), other))) place.more.textContent = ""
     }
   }
 }

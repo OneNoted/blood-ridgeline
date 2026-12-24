@@ -60,6 +60,9 @@ body:not([data-ready]) .hero :is(.overlay, #gauge, .act) { visibility: hidden }
 .opening p { overflow-wrap: anywhere; margin-top: 14px; max-width: 24rem; font-size: 1.0625rem; line-height: 1.42 }
 .opening h1, .opening p, .reply p { paint-order: stroke fill; -webkit-text-stroke: 5px var(--sand); stroke-linejoin: round }
 
+.guest .opening h1 { font-size: 1.5rem; max-width: none; line-height: 1.1 }
+.guest .opening p { margin-top: 6px; max-width: 34rem }
+
 .overlay { position: absolute; inset: 0; pointer-events: none; overflow: clip }
 .overlay > * { position: absolute; left: 0; top: 0 }
 .flag { pointer-events: auto; width: 34px; height: 34px; margin: -45px 0 0 -17px; padding: 0 0 1px; border: 3px solid #fffaf0; border-radius: 50% 50% 50% 50%; background: var(--route); color: #fff; font-weight: 750; font-size: 1.05rem; cursor: grab; touch-action: none; box-shadow: 0 2px 5px #0b1f1a66 }
@@ -211,7 +214,7 @@ footer { background: var(--deep); color: var(--snow) }
   #staff::-webkit-slider-runnable-track { width: auto; height: 44px }
   #staff::-webkit-slider-thumb { width: 26px; height: 44px }
   #staff::-moz-range-thumb { width: 26px; height: 44px }
-  #level { right: auto; bottom: auto; top: -10px; left: calc(13px + var(--level) * (100% - 26px)); transform: translateX(-50%) }
+  #level { right: auto; bottom: auto; top: -10px; left: clamp(32px, 13px + var(--level) * (100% - 26px), 100% - 32px); transform: translateX(-50%) }
   #notch { left: calc(13px + var(--cut) * (100% - 26px)); bottom: auto; top: 26px; width: 0; height: 36px; border: 0; border-left: 4px solid var(--route); transform: translateX(-2px) }
   .reply { position: static; width: auto; padding: 14px var(--edge) 34px }
   .reply p:first-child { min-height: 5.2em }

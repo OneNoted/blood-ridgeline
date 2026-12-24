@@ -104,7 +104,7 @@
 <section id="own" class="own">
   <div class="intro">
     <h2>Put your own terrain in</h2>
-    <p>Open an elevation grid and it takes the place of the island above, with water coming in from its edges. Ridgeline reads ESRI ASCII grids (<code>.asc</code>), GeoTIFFs with one uncompressed band (<code>.tif</code>) and SRTM tiles (<code>.hgt</code>, also as <code>.gz</code>). The file stays on your computer.</p>
+    <p>Open an elevation grid and it takes the place of the island above, with water coming in from its edges. Ridgeline reads GeoTIFFs with one band (<code>.tif</code>, such as tiles from Copernicus DEM, USGS 3DEP or swissALTI3D), ESRI ASCII grids (<code>.asc</code>) and SRTM tiles (<code>.hgt</code>, also as <code>.gz</code>). The file stays on your computer.</p>
     <p class="act">
       <label class="button" for="file">Open a grid</label><input id="file" type="file" accept=".asc,.txt,.grd,.tif,.tiff,.hgt,.gz">
       <span>or drop one anywhere on this page.</span>
@@ -203,8 +203,8 @@ ridgeline: no route under these constraints</code></pre>
   <ul>
     <li>Water stands still here. There are no waves, tides, currents or hours, so this is no flood forecast.</li>
     <li>Travel costs compare one way with another. They were not measured on walkers.</li>
-    <li>It refuses compressed or rotated GeoTIFFs. With GDAL, <code>gdal_translate in.tif out.tif</code> writes a plain one.</li>
-    <li>This page averages grids of more than 200,000 cells. The program takes up to 4,096 by 4,096.</li>
+    <li>It reads no BigTIFF, no picture with several bands and no rotated raster.</li>
+    <li>This page averages grids of more than 200,000 cells and reads SRTM tiles at 9 arc seconds. The program takes up to 4,096 by 4,096.</li>
     <li>Blood is pre-alpha, and Ridgeline moves with it.</li>
   </ul>
 </section>

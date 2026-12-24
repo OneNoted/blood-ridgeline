@@ -9,7 +9,7 @@ export const cellName = ([col, row]) => `${col},${row}`
 
 export function units(kind) {
   const plain = (value, places = 0) => value.toLocaleString("en-US", { maximumFractionDigits: places, minimumFractionDigits: places }).replace("-", "\u2212")
-  if (kind !== "m") return { height: value => plain(value, 1), length: value => plain(value), climb: value => plain(value), area: null }
+  if (kind !== "m") return { height: value => plain(value, 1), length: value => `${plain(value)} units`, climb: value => `${plain(value)} units`, area: null }
   return {
     height: value => `${plain(value, 1)} m`,
     length: value => value < 1000 ? `${plain(value)} m` : `${plain(value / 1000, 2)} km`,
@@ -72,11 +72,29 @@ async function toMeters(file, info, notes) {
 async function smaller(file, info, notes) {
   const factor = Math.ceil(Math.sqrt(info.cols * info.rows / MOST_CELLS))
   if (factor < 2) return file
-  const cols = info.cols - info.cols % factor, rows = info.rows - info.rows % factor
-  const cut = own(file, "-cut.asc"), small = own(file, "-small.asc")
-  await run({ words: ["grid", "crop", file, "0,0", cols, rows], as: cut }, { words: ["grid", "coarsen", cut, factor], as: small })
+  const small = own(file, "-small.asc")
+  await run({ words: ["grid", "coarsen", file, factor, "--trim"], as: small })
   notes.push(`averaged over ${factor} by ${factor} cells`)
   return small
+}
+
+async function describe(name, notes) {
+  try {
+    const [answer] = await run(["grid", "info", name])
+    return { file: name, info: json(answer) }
+  } catch (error) {
+    if (!/not square/.test(error.message)) throw error
+  }
+  const file = own(name, "-square.tif")
+  const [, answer] = await run({ words: ["grid", "square", name], as: file }, ["grid", "info", file])
+  notes.push("resampled to square cells")
+  return { file, info: json(answer) }
+}
+
+async function inDegrees(file, name) {
+  const tiff = own(name, "-degrees.tif")
+  const [, answer] = await run({ words: ["grid", "tiff", file, "--geographic", 4326], as: tiff }, ["grid", "info", tiff])
+  return { file: tiff, info: json(answer) }
 }
 
 async function unpack(file) {
@@ -96,24 +114,19 @@ export async function openFile(picked) {
   const name = picked.name.replace(/^-+/, "").replace(/\.gz$/i, "")
   await put(name, packed ? await unpack(picked) : new Uint8Array(await picked.arrayBuffer()))
   const notes = []
-  let file = name
-  if (/\.hgt$/i.test(name)) {
-    const overview = own(name, ".tif")
-    await run({ words: ["geo", "hgt", name], as: overview })
+  const tile = /\.hgt$/i.test(name)
+  if (tile) {
+    await run({ words: ["geo", "hgt", name], as: own(name, ".tif") })
     notes.push("read at 9 arc seconds")
-    file = overview
   }
-  const [answer] = await run(["grid", "info", file])
-  let info = json(answer)
+  let { file, info } = await describe(tile ? own(name, ".tif") : name, notes)
   const degrees = info.crs.model === "geographic"
   const looksLikeDegrees = info.crs.model === "local" && info.cell < .05 && Math.abs(info.west) <= 180 && Math.abs(info.north) <= 90
-  if (looksLikeDegrees) {
-    const tiff = own(name, "-degrees.tif")
-    await run({ words: ["grid", "tiff", file, "--geographic", 4326], as: tiff })
-    file = tiff
-  }
-  if (degrees || looksLikeDegrees) file = await toMeters(file, info, notes)
-  else file = await smaller(file, info, notes)
+  const small = await smaller(file, info, notes)
+  if (degrees || looksLikeDegrees) {
+    const angular = small !== file || looksLikeDegrees ? await inDegrees(small, name) : { file, info }
+    file = await toMeters(angular.file, angular.info, notes)
+  } else file = small
   if (/\.tiff?$/i.test(file)) {
     const plain = own(file, ".asc")
     await run({ words: ["grid", "ascii", file], as: plain })
@@ -122,7 +135,7 @@ export async function openFile(picked) {
   const [copy] = await run(["grid", "ascii", file])
   const grid = readGrid(text(copy))
   grid.coast = grid.low < 0 && grid.high > 0 && -grid.low > (grid.high - grid.low) * .05 ? 0 : grid.low
-  const shown = notes.length ? `, ${notes.join(" and ")}, now ${shape(grid)}` : ""
+  const shown = notes.length ? `, ${notes.join(", ")}, now ${shape(grid)}` : ""
   return {
     file, grid, unit: degrees || looksLikeDegrees ? "m" : "", places: [], waters: [], ends: await summits(file, grid),
     start: grid.low - (grid.high - grid.low || 1) * .01, land: null, latitude: degrees || looksLikeDegrees ? Math.round((info.north + info.south) / 2) : 55, note: `${name}: ${shape(info)} cells${shown}.`, water: "water",

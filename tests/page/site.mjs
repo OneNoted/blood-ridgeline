@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises"
 import { createServer } from "node:http"
 import { tmpdir } from "node:os"
 import { extname, join } from "node:path"
+import { deflateSync } from "node:zlib"
 import { openBrowser } from "./chromium.mjs"
 import { ridgeline, root } from "./program.mjs"
 
@@ -115,6 +116,9 @@ try {
   assert.match(await open(`a${hostile}`, readFileSync(join(root, "examples/knoll.asc"))), /7 by 7 cells/)
   assert.match(await open("N00E000.hgt", hills()), /401 by 401 cells/)
   await page.until(() => document.getElementById("answer").textContent.endsWith("km on foot"))
+  assert.match(await open("tile.tif", oblongTiff()), /80 by 60 cells, resampled to square cells, projected to cells of 110 m/)
+  await page.until(() => document.getElementById("answer").textContent.endsWith("m on foot"))
+  assert.match(await open("cut.tif", oblongTiff().subarray(0, 900)), /did not open/)
   assert.match(await open("posts.asc", readFileSync(join(root, "examples/posts.asc"))), /projected to cells of 110 m/)
   await page.until(() => document.getElementById("answer").textContent.endsWith("m on foot"))
   assert.deepEqual(await page.run(() => [document.title === "ran", document.querySelectorAll("img[src=x]").length]), [false, 0])
@@ -142,4 +146,27 @@ function hills() {
     for (let c = 0; c < posts; c++) bytes.writeInt16BE(Math.round(400 + 300 * Math.sin(c / 170) * Math.cos(r / 210) + r / 10), (r * posts + c) * 2)
   }
   return bytes
+}
+
+function oblongTiff() {
+  const [cols, rows] = [40, 60]
+  const heights = Float32Array.from({ length: cols * rows }, (_, i) => 200 + 90 * Math.sin(i % cols / 6) * Math.cos(i / cols / 9))
+  const strip = deflateSync(Buffer.from(heights.buffer))
+  const doubles = Buffer.from(Float64Array.of(.002, .001, 0, 0, 0, 0, 8, 61, 0).buffer)
+  const keys = Buffer.from(Uint16Array.of(1, 1, 0, 3, 1024, 0, 1, 2, 1025, 0, 1, 1, 2048, 0, 1, 4326).buffer)
+  const fields = [
+    [256, 4, 1, cols], [257, 4, 1, rows], [258, 4, 1, 32], [259, 4, 1, 8], [262, 4, 1, 1], [273, 4, 1, 8], [277, 4, 1, 1], [278, 4, 1, rows],
+    [279, 4, 1, strip.length], [339, 4, 1, 3], [33550, 12, 3, 8 + strip.length], [33922, 12, 6, 32 + strip.length], [34735, 3, 16, 80 + strip.length],
+  ]
+  const directory = Buffer.alloc(2 + 12 * fields.length + 4)
+  directory.writeUInt16LE(fields.length)
+  fields.forEach(([tag, kind, count, value], i) => {
+    directory.writeUInt16LE(tag, 2 + 12 * i)
+    directory.writeUInt16LE(kind, 4 + 12 * i)
+    directory.writeUInt32LE(count, 6 + 12 * i)
+    directory.writeUInt32LE(value, 10 + 12 * i)
+  })
+  const header = Buffer.from([73, 73, 42, 0, 0, 0, 0, 0])
+  header.writeUInt32LE(112 + strip.length, 4)
+  return Buffer.concat([header, strip, doubles, keys, directory])
 }

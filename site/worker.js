@@ -30,7 +30,7 @@ async function answer({ put, steps }) {
     }
     if (result.outcome !== "done") return { refused: result.text.trim().split("\n")[0], answers }
     if (as) store(desk, as, result.bytes)
-    answers.push({ format: result.format, bytes: result.bytes })
+    answers.push({ format: result.format, bytes: as ? new Uint8Array() : result.bytes })
   }
   return { answers }
 }
