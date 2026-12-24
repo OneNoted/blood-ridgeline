@@ -14,11 +14,11 @@ The remaining flats receive directions by a breadth-first search. All cells with
 - A `basin` ID is one plus the outlet's row-major index. The ID is stable only within a fixed raster frame.
 - The `accumulation` count is one plus the sum of incoming counts. Multiplying by the squared cell size gives the upstream plan area.
 - For `order`, a source starts at one. A receiving cell inherits the largest incoming Strahler order, increasing it by one if two or more tributaries share that maximum. Orders use the full graph before the stream threshold is applied.
-- `watershed` returns one for every contributor to the chosen cell including itself, zero for all other measured cells and the usual missing marker elsewhere.
+- `flow watershed` returns one for every contributor to the chosen cell including itself, zero for all other measured cells and the usual missing marker elsewhere.
 
 ## Feature coordinates
 
-`streams` and `trace` write a JSON FeatureCollection with a `gridReference` member. The structure uses GeoJSON geometry names with native map coordinates. Projected and local coordinates are outside the longitude and latitude convention of RFC 7946. Use software that accepts the source coordinate system. Output is bounded to 16 MiB.
+`flow streams` and `flow trace` write a JSON FeatureCollection with a `gridReference` member. The structure uses GeoJSON geometry names with native map coordinates. Projected and local coordinates are outside the longitude and latitude convention of RFC 7946. Use software that accepts the source coordinate system.
 
 Each position is [east, north, filled elevation]. The `from` and `to` fields use one-based row-major cell IDs. `order` is the upstream end's Strahler order. `firstCount` and `lastCount` give endpoint accumulations. `area` is the downstream contributing area including all other reaches that arrive at that junction. `length` is horizontal distance in map units. `drop` is the difference of endpoint elevations on the filled surface.
 

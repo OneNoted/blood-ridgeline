@@ -1,11 +1,11 @@
 # Survey interchange
 
 ```sh
-mise run run -- survey > gannet.json
-mise run run -- survey examples/spur.asc 5 examples/cover.asc > spur.json
+ridgeline atlas island-data -o gannet.json
+ridgeline atlas data examples/spur.asc 5 --cover examples/cover.asc -o spur.json
 ```
 
-A survey combines a registered elevation raster, its derivatives, a filled drainage graph and a relief image in one JSON object. The first example includes the seabed and nine stations of Gannet Reach. For another area give a planar grid, a contour interval and optionally an aligned friction grid. Source filenames and raw TIFF tags are omitted. Each bundle holds at most 65,536 cells and 16 MiB. Crop or coarsen larger inputs.
+A survey combines a registered elevation raster, its derivatives, a filled drainage graph and a relief image in one JSON object. The first example includes the seabed and nine stations of Gannet Reach. For another area give a planar grid, a contour interval and optionally an aligned friction grid. Source filenames and raw TIFF tags are omitted. Each bundle holds at most 65,536 cells. Crop or coarsen larger inputs.
 
 ## Version 1
 
@@ -14,14 +14,14 @@ Use `frame.cols` and `frame.rows` to index the arrays. Cell `(c, r)` has offset 
 | Field | Contents |
 | --- | --- |
 | `version` | Schema number, currently 1 |
-| `frame` | Extent, spacing, reference and height statistics from `info` |
+| `frame` | Extent, spacing, reference and height statistics from `grid info` |
 | `z` | Sampled heights, with the sea masked for Gannet Reach |
 | `friction` | Travel multipliers, or an empty array when absent. Null and zero block travel |
 | `slope`, `aspect` | Degrees of inclination and downslope compass bearing. Undefined bearings and singular fits are null |
 | `filled` | Escape heights after filling depressions |
 | `to` | Index of the receiver. An outlet points to itself |
 | `count`, `order` | Contributing cells including self and Strahler order |
-| `drainage` | Summary from `drain`, including the largest outlet |
+| `drainage` | Summary from `flow report`, including the largest outlet |
 | `relief` | PNG data URL, one RGBA sample per cell |
 | `contours` | A FeatureCollection in grid coordinates. Each position includes height |
 | `interval` | Spacing between contour levels |

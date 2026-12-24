@@ -2,11 +2,11 @@
 
 Run `mise run demo` in the project directory and open `build/gannet.html` in a modern browser. You can move the HTML file to another machine. The built-in survey data, styles and scripts travel with it. Viewing needs JavaScript and canvas support. No server, network connection or package installation is needed to open the result.
 
-To use another survey, run `view` with the same arguments as [survey export](survey.md).
+To use another survey, run `atlas page` with the same arguments as [survey export](survey.md).
 
 ```sh
-mise run run -- view examples/knoll.asc 1 > knoll.html
-mise run run -- view examples/spur.asc 5 examples/cover.asc > spur.html
+ridgeline atlas page examples/knoll.asc 1 -o knoll.html
+ridgeline atlas page examples/spur.asc 5 --cover examples/cover.asc -o spur.html
 ```
 
 Blood reads the planar elevation grid, fits local slopes, fills depressions, follows drainage, traces contours and shades the base image. The browser reads the finished JSON once, renders the map and recalculates selections locally. The HTML includes all measurements, including ones hidden by the current display. Take that into account before sharing a file.
@@ -32,10 +32,10 @@ The **Dry terrain** export keeps original heights outside the pool and masks con
 
 Drag the map to pan. Zoom at the pointer with the wheel or pinch with two fingers. The square-corner button fits the entire view. Focus the map for arrow-key movement, Enter to select a cell, plus and minus to zoom and Home to fit. Escape closes an open menu or cancels point selection. The profile also supports left and right arrows.
 
-The browser uses Dijkstra's algorithm with the same [edge costs](routing.md) as the command line. Equal-cost alternatives may visit different cells. The horizontal profile follows the selected route from cell center to cell center. The separate `profile` command analyzes a straight bilinear section.
+The browser uses Dijkstra's algorithm with the same [edge costs](routing.md) as the command line. Equal-cost alternatives may visit different cells. The horizontal profile follows the selected route from cell center to cell center. The separate `sight profile` command analyzes a straight bilinear section.
 
 ## Take measurements away
 
-The export menu saves the visible canvas as a PNG, the complete survey as JSON, and a route or catchment when its panel is active. The PNG includes the painted overlays and excludes HTML controls, scale and coordinates. For a printable scale use `sheet`. Route coordinates stay in native map units. Catchments use ASCII Grid with one upstream, zero elsewhere and a missing marker for gaps. An ASCII export keeps the grid extent and loses its CRS code.
+The export menu saves the visible canvas as a PNG, the complete survey as JSON, and a route or catchment when its panel is active. The PNG includes the painted overlays and excludes HTML controls, scale and coordinates. For a printable scale use `draw sheet`. Route coordinates stay in native map units. Catchments use ASCII Grid with one upstream, zero elsewhere and a missing marker for gaps. An ASCII export keeps the grid extent and loses its CRS code.
 
 The viewer stores no state after closing. The island uses meters. Other datasets use `u` for the supplied linear unit. An export describes the input terrain model and its chosen assumptions.

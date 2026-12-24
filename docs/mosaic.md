@@ -4,12 +4,12 @@
 
 Use grids with identical cell size and consistent horizontal coordinates. Every origin must differ from the westernmost and southernmost cell edges by whole steps. Matching permits a 10⁻⁸ cell rounding tolerance plus error from the size of the map coordinates. Use [alignment](changes.md) first for different registrations.
 
-Two through sixteen input grids can contain up to 524,288 cells in total. The enclosing grid has the usual limit of 262,144 cells and 4,096 per side. Files with conflicting known coordinate types or EPSG codes are rejected. An untagged tile assumes the same coordinates as the others. The output is ESRI ASCII Grid and carries no coordinate system metadata.
+Join two through sixteen grids. The enclosing grid has the usual limit of 4,096 cells per side. Files with conflicting known coordinate types or EPSG codes are rejected. An untagged tile assumes the same coordinates as the others. The output is ESRI ASCII Grid and carries no coordinate system metadata.
 
 ```sh
-mise run run -- mosaic count examples/west.asc examples/east.asc examples/north.asc > contributions.asc
-mise run run -- mosaic first examples/west.asc examples/east.asc examples/north.asc > priority.asc
-mise run run -- mosaic mean examples/west.asc examples/east.asc examples/north.asc > average.asc
+ridgeline tiles merge --by count examples/west.asc examples/east.asc examples/north.asc -o contributions.asc
+ridgeline tiles merge --by first examples/west.asc examples/east.asc examples/north.asc -o priority.asc
+ridgeline tiles merge --by mean examples/west.asc examples/east.asc examples/north.asc -o average.asc
 ```
 
 Input order sets priority for `first` and `last`. A gap cannot overwrite a measurement, even when it has higher priority. Use `min` or `max` to take the extremes, `mean` to give equal weight to all measured samples and `strict` to fail on any unequal pair. The `count` output includes zeros both inside and outside tile footprints where no measurement exists. Other outputs leave those cells missing.
@@ -17,9 +17,9 @@ Input order sets priority for `first` and `last`. A gap cannot overwrite a measu
 ## Inspect vertical differences
 
 ```sh
-mise run run -- seams examples/west.asc examples/east.asc examples/north.asc
-mise run run -- mosaic level examples/west.asc examples/east.asc examples/north.asc > leveled.asc
-mise run run -- change average.asc leveled.asc
+ridgeline tiles seams examples/west.asc examples/east.asc examples/north.asc
+ridgeline tiles merge --by level examples/west.asc examples/east.asc examples/north.asc -o leveled.asc
+ridgeline change report average.asc leveled.asc
 ```
 
 Files have zero-based IDs in command order. Each measured cell shared by two tiles contributes a height difference, second tile minus first. A shared cell in three tiles gives three pairs. `mean` is the average signed difference of a seam. `rawRms` measures disagreement over all pairs. Both overall RMS fields are null when there are no pairs.

@@ -5,8 +5,8 @@
 Use the [XYZ format](points.md) with one change in meaning. The last column is eye height **above the local ground**. Each pair of horizontal coordinates must match the center of a distinct measured cell. The match tolerates 10⁻⁸ cell in addition to rounding at the supplied map origin. Site IDs are the zero-based order of the observations in the file.
 
 ```sh
-mise run run -- coverage examples/spur.asc examples/lookouts.csv 1 95 > links.asc
-mise run run -- coverage examples/spur.asc examples/lookouts.csv 1 95 possible > upper.asc
+ridgeline sight coverage examples/spur.asc examples/lookouts.csv --target 1 --radius 95 -o links.asc
+ridgeline sight coverage examples/spur.asc examples/lookouts.csv --target 1 --radius 95 --count possible -o upper.asc
 ```
 
 These queries set a target height of one unit above each measured cell and a horizontal radius of 95 units around each site. A target exactly at the radius qualifies. The source cell is visible to itself even at radius zero.
@@ -16,9 +16,9 @@ The first raster counts confirmed links to each target. The second includes link
 ## Select a set
 
 ```sh
-mise run run -- siteplan examples/spur.asc examples/lookouts.csv 1 95 4
-mise run run -- siteplan examples/spur.asc examples/lookouts.csv 1 95 3 --twice --weights examples/demand.asc
-mise run run -- siteplan examples/spur.asc examples/lookouts.csv 1 95 3 --twice --weights examples/demand.asc --map > chosen.asc
+ridgeline sight plan examples/spur.asc examples/lookouts.csv 4 --target 1 --radius 95
+ridgeline sight plan examples/spur.asc examples/lookouts.csv 3 --target 1 --radius 95 --twice --weights examples/demand.asc
+ridgeline sight plan examples/spur.asc examples/lookouts.csv 3 --target 1 --radius 95 --twice --weights examples/demand.asc --map -o chosen.asc
 ```
 
 Choose from one through 16 candidates. The last positional number is the maximum number to select. `choices` lists the optimum for each exact size, beginning at one. `candidates` resolves the IDs to map positions. A set can lose sites as well as gain them when the budget increases.

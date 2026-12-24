@@ -5,9 +5,9 @@ A terrain difference measures what remains after two surveys have been placed on
 ## Put both on the same frame
 
 ```sh
-mise run run -- align examples/knoll.asc examples/resurvey.asc area 1 > old.asc
-mise run run -- align examples/knoll.asc examples/resurvey.asc coverage > overlap.asc
-mise run run -- info overlap.asc
+ridgeline grid align examples/knoll.asc examples/resurvey.asc --by area --least 1 -o old.asc
+ridgeline grid align examples/knoll.asc examples/resurvey.asc --by coverage -o overlap.asc
+ridgeline grid info overlap.asc
 ```
 
 The first grid has 10-unit cells. The repeat observation uses 12-unit cells and an origin shifted by five units on both axes. Both grids have the same midpoint. The template supplies dimensions, cell size and origin. Template gaps have no effect during alignment. The result uses corner registration and an ASCII missing marker.
@@ -22,12 +22,12 @@ All methods operate in a single plane. Conflicting reference codes or geographic
 ## Classify the differences
 
 ```sh
-mise run run -- change old.asc examples/resurvey.asc 0.5
-mise run run -- delta old.asc examples/resurvey.asc 0.5 > detected.asc
-mise run run -- change-png old.asc examples/resurvey.asc 3 0.5 > changes.png
+ridgeline change report old.asc examples/resurvey.asc --deadband 0.5
+ridgeline change grid old.asc examples/resurvey.asc --deadband 0.5 -o detected.asc
+ridgeline change picture old.asc examples/resurvey.asc 3 --deadband 0.5 -o changes.png
 ```
 
-`change` requires equal dimensions and cell sizes, with at most a hundred-millionth of a cell between origins. `paired` counts measured cells on both dates. `beforeOnly`, `afterOnly` and `neither` account for every other cell. Rows run from north to south. Errors use the raw difference of after minus before.
+`change report` requires equal dimensions and cell sizes, with at most a hundred-millionth of a cell between origins. `paired` counts measured cells on both dates. `beforeOnly`, `afterOnly` and `neither` account for every other cell. Rows run from north to south. Errors use the raw difference of after minus before.
 
 | Field in `errors` | Quantity |
 | --- | --- |
@@ -38,4 +38,4 @@ mise run run -- change-png old.asc examples/resurvey.asc 3 0.5 > changes.png
 
 If there are no pairs, `errors` is null. A nonnegative deadband, default zero, marks differences of that magnitude or smaller as stable. Larger positive and negative differences contribute their full absolute magnitudes to fill and cut. Each volume sums height times cell area. Net volume is signed, positive for a net gain. All units must be compatible.
 
-`delta` includes a zero at every stable cell and a gap where either height is missing. A residual may reach ±2 million even though input elevations are limited to ±1 million. Keep that input bound in mind when reading a difference as a new DEM. `change-png` maps stability to ivory, cuts to red and fills to blue. Its positive limit exceeds the deadband. Magnitudes at or above the limit share the same end color. Unpaired cells are transparent.
+`change grid` includes a zero at every stable cell and a gap where either height is missing. A residual may reach ±2 million even though input elevations are limited to ±1 million. Keep that input bound in mind when reading a difference as a new DEM. `change picture` maps stability to ivory, cuts to red and fills to blue. Its positive limit exceeds the deadband. Magnitudes at or above the limit share the same end color. Unpaired cells are transparent.

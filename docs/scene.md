@@ -5,9 +5,9 @@ Run `mise run demo` and open `build/relief.html` in a modern browser. This file 
 ## Make another scene
 
 ```sh
-mise run run -- scene examples/knoll.asc > knoll.html
-mise run run -- scene examples/notch.asc 0 0 4 3 --distance > pass.html
-mise run run -- scene examples/spur.asc 0 0 8 6 --friction examples/cover.asc > spur.html
+ridgeline atlas scene examples/knoll.asc -o knoll.html
+ridgeline atlas scene examples/notch.asc 0,0 4,3 --distance -o pass.html
+ridgeline atlas scene examples/spur.asc 0,0 8,6 --friction examples/cover.asc -o spur.html
 ```
 
 Supply a planar grid. Four optional numbers select an origin and destination by column and row. With endpoints you can apply the [usual travel options](routing.md). The route is computed in Blood before writing the HTML. A disconnected pair fails the command. Change the endpoints at export time or plan a different route in the atlas.
@@ -17,8 +17,8 @@ Supply a planar grid. Four optional numbers select an origin and destination by 
 Open `build/expedition.html` from `mise run demo` or generate a separate trip.
 
 ```sh
-mise run run -- scene --expedition > expedition.html
-mise run run -- scene examples/spur.asc tour loop 0 0 5 1 4 3 8 6 --friction examples/cover.asc > circuit.html
+ridgeline atlas expedition -o expedition.html
+ridgeline atlas scene examples/spur.asc 0,0 5,1 4,3 8,6 --order loop --friction examples/cover.asc -o circuit.html
 ```
 
 The expedition begins at Westhaven, visits every named site on the main island and finishes at Beacon Quay. Oak Holm and Rook Skerry lie across water. The precomputed [open tour](routing.md#several-checkpoints) includes the island cover multipliers.

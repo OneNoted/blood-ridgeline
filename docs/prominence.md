@@ -1,10 +1,10 @@
 # Summits and connecting passes
 
 ```sh
-mise run run -- prominence examples/knoll.asc
-mise run run -- peaks examples/knoll.asc 3 > summits.asc
-mise run run -- island > island.asc
-mise run run -- prominence island.asc 40
+ridgeline surface summits examples/knoll.asc
+ridgeline surface peaks examples/knoll.asc --least 3 -o summits.asc
+ridgeline island grid -o island.asc
+ridgeline surface summits island.asc --least 40
 ```
 
 ## Definition

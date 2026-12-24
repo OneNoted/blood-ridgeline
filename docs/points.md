@@ -3,21 +3,21 @@
 ## Inspect the stations
 
 ```sh
-mise run run -- points examples/transects.csv
-mise run run -- near examples/transects.csv 135 135 4 25
+ridgeline points info examples/transects.csv
+ridgeline points near examples/transects.csv 135,135 --neighbors 4 --radius 25
 ```
 
 The 20 example sites lie along four rough traverses with one extra measurement in the hollow. At (135, 135) the observation numbered 19 sits exactly at the query. The next closest lies just over nine units away. Distances use the supplied planar coordinates. The index is a balanced k-d tree. Each branch splits through a median on the longer axis and stores its extent to prune searches. Equal distances favor the earlier input site, even when it lies across a split.
 
-A reading has an east coordinate, a north coordinate and a measured height, in that order. Use unquoted comma-separated decimal numbers with an optional first line `x,y,z` in any case. Blank lines and outer whitespace are allowed. Every coordinate must be finite and within ±1 billion, every height within ±1 million. The parser accepts up to 32,768 distinct positions, 65,536 lines and 256 bytes per line in a 16 MiB UTF-8 file. Duplicate positions are errors even with equal heights. IDs start at zero and count observations alone. Remove all missing samples before import. A numeric `-9999` is a real measurement here.
+A reading has an east coordinate, a north coordinate and a measured height, in that order. Use unquoted comma-separated decimal numbers with an optional first line `x,y,z` in any case. Blank lines and outer whitespace are allowed. Every coordinate must be finite and within ±1 billion, every height within ±1 million. The parser accepts up to 1,048,576 distinct positions and 256 bytes per line in a 256 MiB UTF-8 file. Duplicate positions are errors even with equal heights. IDs start at zero and count observations alone. Remove all missing samples before import. A numeric `-9999` is a real measurement here.
 
-To make such a file, run `xyz GRID`. It emits all measured cell centers in row order. For a larger survey, crop first to stay within the import limit. The export contains no projection definition. Use points, template and radius in the same planar units.
+To make such a file, run `points export GRID`. It emits all measured cell centers in row order. The export contains no projection definition. Use points, template and radius in the same planar units.
 
 ## Evaluate the sampling plan
 
 ```sh
-mise run run -- assess examples/transects.csv 6 36
-mise run run -- holdouts examples/transects.csv 6 36 > checks.csv
+ridgeline points assess examples/transects.csv --neighbors 6 --radius 36
+ridgeline points holdouts examples/transects.csv --neighbors 6 --radius 36 -o checks.csv
 ```
 
 K limits the number of selected neighbors to 1 through 32. The radius is inclusive and ranges from 0 to 3 billion map units. Each prediction here excludes the observation being checked. The search replaces it with the next eligible neighbor where possible. Each estimator reports its own predicted and unknown counts. The residual is prediction minus observation. `bias` is the mean residual, `mae` the mean absolute value, `rmse` the square root of the mean square and `mad` the unscaled median absolute deviation from the median. `maxAbs` is the largest miss. The CSV puts predictions alongside the original heights and leaves unavailable values empty.
@@ -27,10 +27,10 @@ Compare coverage as well as errors. A method that only works inside well-sampled
 ## Create a model and its support layers
 
 ```sh
-mise run run -- interpolate examples/transects.csv examples/knoll.asc idw 6 36 > ground.asc
-mise run run -- interpolate examples/transects.csv examples/knoll.asc distance 6 36 > nearest.asc
-mise run run -- interpolate examples/transects.csv examples/knoll.asc count 6 36 > neighbors.asc
-mise run run -- view ground.asc 1 > transects.html
+ridgeline points grid examples/transects.csv examples/knoll.asc --by idw --neighbors 6 --radius 36 -o ground.asc
+ridgeline points grid examples/transects.csv examples/knoll.asc --by distance --neighbors 6 --radius 36 -o nearest.asc
+ridgeline points grid examples/transects.csv examples/knoll.asc --by count --neighbors 6 --radius 36 -o neighbors.asc
+ridgeline atlas page ground.asc 1 -o transects.html
 ```
 
 The template supplies its extent, dimensions and spacing. Estimates ignore its mask and values. All height methods return the observed value at an exact match.
