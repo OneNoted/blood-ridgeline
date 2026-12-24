@@ -1,8 +1,8 @@
-# Offline field atlas
+# The offline map
 
 Run `mise run demo` in the project directory and open `build/gannet.html` in a modern browser. You can move the HTML file to another machine. The built-in survey data, styles and scripts travel with it. Viewing needs JavaScript and canvas support. No server, network connection or package installation is needed to open the result.
 
-To use another survey, run `atlas page` with the same arguments as [survey export](survey.md).
+To use another survey, run `atlas page` with the same arguments as [the data export](#the-data-behind-the-map).
 
 ```sh
 ridgeline atlas page examples/knoll.asc 1 -o knoll.html
@@ -39,3 +39,39 @@ The browser uses Dijkstra's algorithm with the same [edge costs](routing.md) as 
 The export menu saves the visible canvas as a PNG, the complete survey as JSON, and a route or catchment when its panel is active. The PNG includes the painted overlays and excludes HTML controls, scale and coordinates. For a printable scale use `draw sheet`. Route coordinates stay in native map units. Catchments use ASCII Grid with one upstream, zero elsewhere and a missing marker for gaps. An ASCII export keeps the grid extent and loses its CRS code.
 
 The viewer stores no state after closing. The island uses meters. Other datasets use `u` for the supplied linear unit. An export describes the input terrain model and its chosen assumptions.
+
+## The data behind the map
+
+```sh
+ridgeline atlas island-data -o gannet.json
+ridgeline atlas data examples/spur.asc 5 --cover examples/cover.asc -o spur.json
+```
+
+A survey combines a registered elevation raster, its derivatives, a filled drainage graph and a relief image in one JSON object. The first example includes the seabed and nine stations of Gannet Reach. For another area give a planar grid, a contour interval and optionally an aligned friction grid. Source filenames and raw TIFF tags are omitted. Each bundle holds at most 65,536 cells. Crop or coarsen larger inputs.
+
+### Version 1
+
+Use `frame.cols` and `frame.rows` to index the arrays. Cell `(c, r)` has offset `i = r * cols + c`. Rows start at the north edge. Its center lies at `west + (c + 0.5) * cell`, `north - (r + 0.5) * cell`. Heights and distances use the same linear units. Missing samples are JSON null. Integers used for cell references are zero-based, including outlets.
+
+| Field | Contents |
+| --- | --- |
+| `version` | Schema number, currently 1 |
+| `frame` | Extent, spacing, reference and height statistics from `grid info` |
+| `z` | Sampled heights, with the sea masked for Gannet Reach |
+| `friction` | Travel multipliers, or an empty array when absent. Null and zero block travel |
+| `slope`, `aspect` | Degrees of inclination and downslope compass bearing. Undefined bearings and singular fits are null |
+| `filled` | Escape heights after filling depressions |
+| `to` | Index of the receiver. An outlet points to itself |
+| `count`, `order` | Contributing cells including self and Strahler order |
+| `drainage` | Summary from `flow report`, including the largest outlet |
+| `relief` | PNG data URL, one RGBA sample per cell |
+| `contours` | A FeatureCollection in grid coordinates. Each position includes height |
+| `interval` | Spacing between contour levels |
+| `spill` | Optional first connecting heights from the exterior. Null where unreachable |
+| `storage` | Optional sampled storage curve with up to 101 stages |
+| `sites` | Station names, kinds and measured cells. Empty for other surveys |
+| `bed` | Gannet Reach only. Heights including offshore soundings |
+
+The two optional storage fields are included when at least one exterior cell is measured. They use four side neighbors and the full `bed` when present. The island curve starts at sea level. Other curves cover the measured range. The D8 drainage graph remains independent of this experiment.
+
+Contour lines for Gannet Reach follow `bed`. On all other surveys they follow `z`. Water always follows the D8 graph on the measured part of `z`. Friction barriers do not interrupt drainage. See [flow rules](drainage.md) and [travel costs](routing.md) for calculation details.

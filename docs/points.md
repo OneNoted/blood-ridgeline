@@ -1,4 +1,4 @@
-# Terrain from irregular observations
+# Terrain from scattered survey points
 
 ## Inspect the stations
 
@@ -44,5 +44,3 @@ The template supplies its extent, dimensions and spacing. Estimates ignore its m
 | `count` | Number of selected observations, capped at K |
 
 A plane needs three or more sites with two-dimensional spread. It uses offsets from the nearest site, normalized by the farthest distance. The determinant of the weighted horizontal covariance must exceed one trillionth of its squared trace. Ill-conditioned fits and predictions outside the supported elevation range give gaps. A plane can extrapolate beyond its observations, especially near an edge. With no neighbors only the count layer has a value, zero.
-
-A single interpolation or assessment has a budget of two million site visits. Reduce the template, K or radius if a dense survey reaches the limit.

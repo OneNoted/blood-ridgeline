@@ -1,4 +1,4 @@
-# Terrain meshes
+# Meshes, 3D models and prints
 
 A mesh connects measured cell centers. The footprint ends half a cell inside the grid extent on each side. The surface on each triangle is linear. Existing drainage, area and route commands use their own raster models. Expect differences, especially at shorelines or inside saddles.
 

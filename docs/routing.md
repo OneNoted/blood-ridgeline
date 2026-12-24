@@ -1,8 +1,27 @@
-# Route model
+# Routes, tours and reach
+
+## Compare routes
+
+```sh
+ridgeline travel route examples/spur.asc 0,3 8,3 -o route.json
+ridgeline travel route examples/spur.asc 0,3 8,3 --distance -o shortest.json
+ridgeline travel route examples/spur.asc 0,3 8,3 --grade 25 -o limited.json
+```
+
+Specify start and end cells as column, row pairs. The shortest horizontal route crosses the spur and climbs 51 units. The terrain model takes the northern pass and climbs 15. It charges horizontal distance plus four units per unit climbed, one per unit descended, and a quadratic grade penalty. `--grade` sets the maximum absolute rise as a percentage of horizontal distance. A diagonal move needs both side cells to be measured. Results describe the raster model only.
+
+```sh
+ridgeline travel route examples/spur.asc 0,3 8,3 --friction examples/cover.asc -o detour.json
+ridgeline travel cost examples/spur.asc 8,3 --reverse -o inbound.asc
+ridgeline travel reach examples/spur.asc 0,3 175 -o reachable.asc
+ridgeline travel corridor examples/spur.asc 0,3 8,3 30 -o corridor.asc
+```
+
+An aligned friction grid provides multipliers of at least one. Zero or missing marks a barrier. Travel costs are directional. Use `--reverse` to measure the cost of reaching a destination. A corridor shows where a trip can pass within the specified extra cost.
 
 Use a planar survey with matching horizontal and vertical units. Each measured cell represents a node at its center. Orthogonal links have length `cellsize`. Diagonal links have length `cellsize × √2` and require both orthogonal side cells to be traversable. Missing terrain cannot be crossed. The optional maximum absolute grade applies to the actual link, including the longer diagonal run.
 
-## Price of a move
+## What a move costs
 
 Let `d` be horizontal length, `h` the signed rise and `m` the arithmetic mean of the friction multipliers at the endpoints. With no friction raster, `m` equals one. Ridgeline minimizes the sum of these link costs.
 
@@ -24,11 +43,12 @@ A* uses the shortest possible combination of diagonal and straight runs on an op
 
 `travel corridor` includes a cell when the sum of the least cost from the start to that cell and from that cell to the goal is at most the optimum plus the requested allowance. The allowance is absolute. A positive allowance may include out-and-back detours. Budget comparisons allow a relative tolerance of one part in a trillion.
 
-## Several checkpoints
+## Visit several places
 
 ```sh
 ridgeline travel matrix examples/spur.asc 0,0 5,1 4,3 8,6 --friction examples/cover.asc
 ridgeline travel tour examples/spur.asc 0,0 5,1 4,3 8,6 --order open --friction examples/cover.asc -o tour.json
+ridgeline travel tour examples/spur.asc 0,0 5,1 4,3 8,6 --order loop -o circuit.json
 ```
 
 Each COLUMN,ROW pair identifies one checkpoint. Use between two and twelve distinct measured, traversable cells. The matrix runs Dijkstra's algorithm once per supplied stop, retaining one predecessor per cell and search. Null matrix entries indicate that the corresponding pair is disconnected. A tour needs all stops connected.

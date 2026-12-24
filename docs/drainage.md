@@ -1,4 +1,25 @@
-# Drainage conventions
+# Streams and watersheds
+
+## Trace a watershed
+
+```sh
+ridgeline flow report examples/kettles.asc
+ridgeline flow layer examples/kettles.asc accumulation -o upstream.asc
+ridgeline flow watershed examples/kettles.asc 2,1 -o catchment.asc
+```
+
+Flow follows the steepest drop on the filled surface, with orthogonal and diagonal distances distinguished. Flats take the fewest eight-neighbor steps to a descending cell or an open boundary. `accumulation` includes the cell itself. The example watershed at (2, 1) contains 17 cells, including the target, out of 35 measured cells.
+
+Other choices for `flow layer` are `direction` (1 east, 2 southeast, 4 south and successive powers of two clockwise, with 0 for an outlet), `basin` (one plus the outlet’s row-major index) and `order` (Strahler order for the full graph). Missing cells stay missing.
+
+## Export channel lines
+
+```sh
+ridgeline flow trace examples/kettles.asc 5,1 -o path.json
+ridgeline flow streams examples/kettles.asc 10 -o streams.json
+```
+
+`trace` follows any measured cell to its outlet. Starting at the outlet returns a Point. `streams` includes links with at least the requested contributors at their upstream end. It splits LineStrings at junctions and changes of Strahler order.
 
 ## Boundaries and ties
 

@@ -29,7 +29,7 @@ ridgeline sun chart ground.asc 105,55 --eye 1.7 --latitude 55 --declination 0 -o
 
 These are geometric scenarios. The island has no real latitude. Here the example chooses 55° north and solar declination zero. Use negative latitudes for the southern hemisphere and declinations in ±24°. Time means local apparent solar time, so noon is solar transit. The model omits clock zones, atmospheric effects, curvature, vegetation and objects outside the input.
 
-The last two optional arguments are sample width in minutes and radius in map units. Width defaults to 10 and must divide 1,440 exactly, from 5 through 60. Each midpoint represents the whole interval. The results count night, direct light, terrain shade and unresolved minutes. Small changes in sampling can shift totals around sunrise, sunset or a ridge crossing.
+`--minutes` sets the time between samples and `--radius` ignores ground farther away. The sampling width defaults to 10 and must divide 1,440 exactly, from 5 through 60. Each midpoint represents the whole interval. The results count night, direct light, terrain shade and unresolved minutes. Small changes in sampling can shift totals around sunrise, sunset or a ridge crossing.
 
 `horizontalHours` adds the sine of the sun altitude times the interval duration for directly lit samples. It assumes unit intensity perpendicular to the beam. `possibleHours` adds the contributions of unresolved intervals. These bounds describe uncertainty from missing terrain within that sampling schedule. Neither value accounts for weather or actual irradiance.
 

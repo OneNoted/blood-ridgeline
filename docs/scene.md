@@ -1,4 +1,4 @@
-# Explore terrain in 3D
+# The 3D scene
 
 Run `mise run demo` and open `build/relief.html` in a modern browser. This file contains the entire Gannet Reach model, its nine named sites and the crossing from Westhaven to Beacon Quay. No server, network connection or graphics library is required. The browser uses its ordinary 2D canvas and a software depth buffer. The separate [field atlas](atlas.md) supports interactive route planning, drainage and water-level experiments.
 
@@ -21,7 +21,7 @@ ridgeline atlas expedition -o expedition.html
 ridgeline atlas scene examples/spur.asc 0,0 5,1 4,3 8,6 --order loop --friction examples/cover.asc -o circuit.html
 ```
 
-The expedition begins at Westhaven, visits every named site on the main island and finishes at Beacon Quay. Oak Holm and Rook Skerry lie across water. The precomputed [open tour](routing.md#several-checkpoints) includes the island cover multipliers.
+The expedition begins at Westhaven, visits every named site on the main island and finishes at Beacon Quay. Oak Holm and Rook Skerry lie across water. The precomputed [open tour](routing.md#visit-several-places) includes the island cover multipliers.
 
 Select a row in **Itinerary** to highlight the stop on the terrain and profile. Each row gives the cumulative horizontal length since departure. The detail below the list gives the length, ascent and cost from the previous visit. Moving over the profile temporarily changes the marker. Leaving the chart brings it back to the selected stop. Choose that row again to clear the selection.
 
