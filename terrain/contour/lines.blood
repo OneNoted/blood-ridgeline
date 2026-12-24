@@ -31,8 +31,8 @@ pub fn Isoline.area(line: Isoline) -> Option<f64> {
     .Some(twice.sum.abs() * 0.5)
 }
 
-priv fn knots(edges: Vec<Edge>) -> Map<u64, Knot> {
-    let knots: Map<u64, Knot> = Map.new()
+priv fn knots(edges: Vec<Edge>) -> Map<Vertex, Knot> {
+    let knots: Map<Vertex, Knot> = Map.new()
     for i in 0..edges.len() {
         for vertex in [edges[i].a, edges[i].b] {
             let knot = knots.get_cloned(vertex) ?? Knot {}
@@ -42,7 +42,7 @@ priv fn knots(edges: Vec<Edge>) -> Map<u64, Knot> {
     knots
 }
 
-priv fn walk(g: Grid, level: f64, edges: Vec<Edge>, knots: Map<u64, Knot>, mut used: Vec<bool>, first: u64, start: u64) -> Isoline {
+priv fn walk(g: Grid, level: f64, edges: Vec<Edge>, knots: Map<Vertex, Knot>, mut used: Vec<bool>, first: u64, start: Vertex) -> Isoline {
     let points: Vec<Point> = [g.crossing_point(level, start)]
     let vertex = start
     let edge = first
@@ -75,7 +75,7 @@ priv fn stitch(g: Grid, level: f64, edges: Vec<Edge>, mut lines: Vec<Isoline>) {
     }
 }
 
-priv fn passes(knots: Map<u64, Knot>, vertex: u64) -> bool { (knots.get_cloned(vertex) ?? Knot {}).degree == 2 }
+priv fn passes(knots: Map<Vertex, Knot>, vertex: Vertex) -> bool { (knots.get_cloned(vertex) ?? Knot {}).degree == 2 }
 
 pub fn Grid.isolines(g: Grid, levels: Levels) -> Vec<Isoline> fails { Refusal } {
     let buckets = g.contour_edges(levels)?

@@ -2,34 +2,42 @@ namespace terrain
 
 const MOST_SEGMENTS: u64 = 4_194_304
 
+@derive(Copy, Eq, Ord, Hash)
+pub enum Along { Center, East, South }
+
+@derive(Copy, Eq, Ord, Hash)
+pub struct Vertex { pub cell: u64, pub along: Along }
+
 @derive(Copy, Eq, Ord)
-pub struct Edge { pub a: u64, pub b: u64 }
+pub struct Edge { pub a: Vertex, pub b: Vertex }
 
-pub fn Edge.between(a: u64, b: u64) -> Edge { Edge { a: std.num.min(a, b), b: std.num.max(a, b) } }
+pub fn Edge.between(a: Vertex, b: Vertex) -> Edge { if a <= b { Edge { a, b } } else { Edge { a: b, b: a } } }
 
-pub fn Edge.other(edge: Edge, end: u64) -> u64 { if edge.a == end { edge.b } else { edge.a } }
+pub fn Edge.other(edge: Edge, end: Vertex) -> Vertex { if edge.a == end { edge.b } else { edge.a } }
 
-const CORNER: u64 = 0
-const EASTWARD: u64 = 1
-const SOUTHWARD: u64 = 2
+priv fn beyond(f: Frame, vertex: Vertex) -> u64 {
+    match vertex.along {
+        .Center => vertex.cell,
+        .East => vertex.cell + 1,
+        .South => vertex.cell + f.cols,
+    }
+}
 
-priv fn crossing(g: Grid, level: f64, cell: u64, along: u64) -> Option<u64> {
-    let next = if along == EASTWARD { cell + 1 } else { cell + g.frame.cols }
+priv fn crossing(g: Grid, level: f64, cell: u64, along: Along) -> Option<Vertex> {
+    let vertex = Vertex { cell, along }
+    let next = beyond(g.frame, vertex)
     let a = g.z[cell] ?? return .None
     let b = g.z[next] ?? return .None
     if (a >= level) == (b >= level) { return .None }
-    .Some(if a == level { cell * 3 + CORNER } else if b == level { next * 3 + CORNER } else { cell * 3 + along })
+    .Some(if a == level { Vertex { cell, along: .Center } } else if b == level { Vertex { cell: next, along: .Center } } else { vertex })
 }
 
-pub fn Grid.crossing_point(g: Grid, level: f64, vertex: u64) -> Point {
-    let cell = vertex / 3
-    let along = vertex % 3
-    let p = g.frame.center(cell)
-    if along == CORNER { return p }
-    let next = if along == EASTWARD { cell + 1 } else { cell + g.frame.cols }
-    let from = g.z[cell] ?? level
-    let share = (level - from) / ((g.z[next] ?? level) - from)
-    if along == EASTWARD { p.x += g.frame.cell * share } else { p.y -= g.frame.cell * share }
+pub fn Grid.crossing_point(g: Grid, level: f64, vertex: Vertex) -> Point {
+    let p = g.frame.center(vertex.cell)
+    if vertex.along is .Center { return p }
+    let from = g.height(vertex.cell)
+    let run = g.frame.cell * ((level - from) / (g.height(beyond(g.frame, vertex)) - from))
+    if vertex.along is .East { p.x += run } else { p.y -= run }
     p
 }
 
@@ -43,22 +51,20 @@ priv fn joins_falling_diagonal(nw: f64, ne: f64, se: f64, sw: f64) -> bool {
 
 priv fn cut_square(mut edges: Vec<Edge>, g: Grid, corner: u64, level: f64) {
     let below = corner + g.frame.cols
-    let north = crossing(g, level, corner, EASTWARD)
-    let east = crossing(g, level, corner + 1, SOUTHWARD)
-    let south = crossing(g, level, below, EASTWARD)
-    let west = crossing(g, level, corner, SOUTHWARD)
-    let ends: Vec<u64> = []
+    let north = crossing(g, level, corner, .East)
+    let east = crossing(g, level, corner + 1, .South)
+    let south = crossing(g, level, below, .East)
+    let west = crossing(g, level, corner, .South)
+    let ends: Vec<Vertex> = []
     for end in [north, east, south, west] { if end is .Some(vertex) { ends.push(vertex) } }
     if ends.len() < 4 {
         for i in 1..ends.len() { if ends[i] != ends[0] { edges.push(Edge.between(ends[0], ends[i])) } }
         return
     }
-    let falling = joins_falling_diagonal(height_above(g, corner, level), height_above(g, corner + 1, level), height_above(g, below + 1, level), height_above(g, below, level))
+    let falling = joins_falling_diagonal(g.height(corner) - level, g.height(corner + 1) - level, g.height(below + 1) - level, g.height(below) - level)
     let pairs: [(u64, u64); 2] = if falling { [(0, 1), (3, 2)] } else { [(0, 3), (1, 2)] }
     for (i, j) in pairs { if ends[i] != ends[j] { edges.push(Edge.between(ends[i], ends[j])) } }
 }
-
-priv fn height_above(g: Grid, cell: u64, level: f64) -> f64 { (g.z[cell] ?? level) - level }
 
 pub fn Grid.contour_edges(g: Grid, levels: Levels) -> Vec<Vec<Edge>> fails { Refusal } {
     let f = g.frame

@@ -2,6 +2,8 @@ namespace terrain
 
 fn edges(g: Grid, text: str) -> Vec<Vec<Edge>> fails { Refusal } { g.contour_edges(kit.levels(text)?)? }
 
+fn on(cell: u64, along: Along) -> Vertex { Vertex { cell, along } }
+
 fn lines(g: Grid, text: str) -> Vec<Isoline> fails { Refusal } { g.isolines(kit.levels(text)?)? }
 
 test "all sixteen signs of a square give the expected number of crossings" {
@@ -15,7 +17,7 @@ test "all sixteen signs of a square give the expected number of crossings" {
 }
 
 test "a saddle joins the corners with the larger product, and a tie always the same way" {
-    let (north, west, east, south): (u64, u64, u64, u64) = (1, 2, 5, 7)
+    let (north, west, east, south) = (on(0, .East), on(0, .South), on(1, .South), on(2, .East))
     for text in ["8 -2 -1 1", "1 -1 -1 1", "3 -1 -45 15", "-2 1 1 -3", "8e-250 -2e-250 -1e-250 1e-250"] {
         assert edges(kit.square(text), "0")?[0] == [Edge.between(north, east), Edge.between(west, south)]
     }
@@ -25,8 +27,8 @@ test "a saddle joins the corners with the larger product, and a tie always the s
 test "a ridge shared by two squares counts once" {
     let g = kit.nine("0 4 0 0 4 0 0 4 0")
     let found = edges(g, "0 4 5")?
-    assert found[0].is_empty() && found[1] == [Edge.between(3, 12), Edge.between(12, 21)] && found[2].is_empty()
-    assert g.crossing_point(4.0, 3) == g.frame.center(1)
+    assert found[0].is_empty() && found[1] == [Edge.between(on(1, .Center), on(4, .Center)), Edge.between(on(4, .Center), on(7, .Center))] && found[2].is_empty()
+    assert g.crossing_point(4.0, on(1, .Center)) == g.frame.center(1)
 }
 
 test "a touched maximum has no line and a missing corner removes the square" {
@@ -37,8 +39,8 @@ test "a touched maximum has no line and a missing corner removes the square" {
 test "neighboring squares share one crossing point" {
     let g = kit.nine("0 3 6 0 3 6 0 3 6")
     let found = edges(g, "1")?
-    let p = g.crossing_point(1.0, 10)
-    assert found[0].len() == 2 && kit.near(p.x, 0.8333333333) && p.y == 1.5 && found[0][0].b == 10 && found[0][1].a == 10
+    let p = g.crossing_point(1.0, on(3, .East))
+    assert found[0].len() == 2 && kit.near(p.x, 0.8333333333) && p.y == 1.5 && found[0][0].b == on(3, .East) && found[0][1].a == on(3, .East)
 }
 
 test "a summit closes a diamond with its length and area" {
