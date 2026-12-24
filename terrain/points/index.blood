@@ -8,7 +8,7 @@ struct Branch { reading: Reading, bounds: Envelope, by_x: bool, lower: Option<u6
 
 pub struct Index { branches: Vec<Branch> = [], root: Option<u64> = .None }
 
-@derive(Copy, Copy, Eq)
+@derive(Copy, Eq)
 pub struct Search { pub limit: Neighbors, pub radius: Reach, pub except: Option<u64> = .None }
 
 @derive(Copy, Eq)

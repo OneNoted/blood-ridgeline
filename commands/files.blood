@@ -28,8 +28,10 @@ pub layer Files.Shelf(shelf: Map<str, std.bytes.Bytes>): Files {
     }
 }
 
-priv fn read_text(name: str) -> str needs { Files } fails { BadFile } {
-    let bytes = Files.read(name)?
+const BYTE_ORDER_MARK: str = "\u{feff}"
+
+priv fn text_of(move bytes: std.bytes.Bytes, name: str) -> str fails { BadFile } {
+    if bytes.view_of().starts_with(BYTE_ORDER_MARK) { bytes.consume(BYTE_ORDER_MARK.len()) }
     try { bytes.into_str()? } catch { std.Malformed { at } => fail BadFile { name: name.clone(), problem: .NotText { at } } }
 }
 
@@ -37,7 +39,7 @@ priv fn parse_grid(move bytes: std.bytes.Bytes, name: str) -> terrain.Grid fails
     if tiff.is_tiff(bytes) {
         return try { tiff.Image.parse(move bytes)?.grid()? } catch { refusal => fail BadContent { name: name.clone(), refusal } }
     }
-    let text = try { bytes.into_str()? } catch { std.Malformed { at } => fail BadFile { name: name.clone(), problem: .NotText { at } } }
+    let text = text_of(move bytes, name)?
     try { terrain.Grid.from_ascii(move text)? } catch { refusal => fail BadContent { name: name.clone(), refusal } }
 }
 
@@ -49,7 +51,7 @@ pub fn read_image(name: str) -> tiff.Image needs { Files } fails { BadFile, BadC
 }
 
 pub fn read_points(name: str) -> points.Survey needs { Files } fails { BadFile, BadContent } {
-    let text = read_text(name)?
+    let text = text_of(Files.read(name)?, name)?
     try { points.Survey.parse(text)? } catch { refusal => fail BadContent { name: name.clone(), refusal } }
 }
 

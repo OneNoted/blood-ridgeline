@@ -4,10 +4,10 @@ const SPUR: str = "ncols 9 nrows 7 xllcorner 100 yllcorner 100 cellsize 20 10 14
 
 fn shelf() -> Map<str, std.bytes.Bytes> {
     let files: Map<str, std.bytes.Bytes> = Map.new()
-    let texts: [(str, str); 6] = [
+    let texts: [(str, str); 7] = [
         ("spur.asc", SPUR), ("flat.asc", "ncols 3 nrows 2 xllcorner 0 yllcorner 0 cellsize 2 1 1 1 1 1 1"),
         ("step.asc", "ncols 3 nrows 2 xllcorner 0 yllcorner 0 cellsize 2 1 2 -9999 1 4 1"), ("bad.asc", "ncols 2 nrows 1 cellsize 1 xllcorner 0 yllcorner 0 1 x"),
-        ("eyes.csv", "1,1,2\n5,3,2"), ("points.csv", "0,0,1\n4,0,5\n0,4,1\n4,4,9"),
+        ("marked.asc", "\u{feff}ncols 1 nrows 1 xllcorner 0 yllcorner 0 cellsize 1 7"), ("eyes.csv", "1,1,2\n5,3,2"), ("points.csv", "0,0,1\n4,0,5\n0,4,1\n4,4,9"),
     ]
     for (name, text) in texts {
         let bytes = std.bytes.Bytes.new()
@@ -98,8 +98,9 @@ fn complaint(line: str) -> str {
     }
 }
 
-test "a bad file is named with its line" {
+test "a bad file is named with its line and a byte order mark is no fault" {
     assert complaint("grid info nowhere.asc") == "nowhere.asc: no such file"
+    assert answer("grid cell marked.asc 0,0")?.contains("\"z\":7.0")
     assert complaint("grid info bad.asc") == "bad.asc: line 1: expected a decimal number"
     assert complaint("sight coverage spur.asc spur.asc") == "spur.asc: line 1: expected three comma-separated numbers"
 }

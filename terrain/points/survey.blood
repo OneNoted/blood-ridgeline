@@ -4,7 +4,7 @@ pub const MAX_READINGS: u64 = 1_048_576
 
 const LONGEST_LINE: u64 = 256
 
-@derive(Copy, Copy, Eq)
+@derive(Copy, Eq)
 pub struct Reading { pub id: u64, pub at: terrain.Point, pub z: f64 }
 
 @derive(Copy, Eq)
