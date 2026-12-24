@@ -76,10 +76,10 @@
 <section class="hero">
   <div class="opening">
     <h1>How high can the sea rise before the path is cut?</h1>
-    <p id="lead">Ridgeline analyses terrain: routes, floods, drainage, sight lines, sun. The island is made up. The answers are computed as you drag.</p>
+    <p id="lead">Ridgeline analyzes terrain: routes, floods, drainage, sight lines, sun. The island is made up. The answers are computed as you drag.</p>
   </div>
   <div id="scene">
-    <canvas tabindex="0" role="img" aria-label="The island of Gannet Reach as a block of land and sea. Drag it or use the arrow keys to turn it."></canvas>
+    <canvas tabindex="0" role="application" aria-label="The island of Gannet Reach as a block of land and sea. Drag it or use the arrow keys to turn it."></canvas>
     <noscript><img class="still" src="still.webp" width="1280" height="800" alt="Gannet Reach, a mountainous island in a block of sea, with a red path from its western summit to its eastern one"></noscript>
     <div class="overlay">
       <span id="break" hidden>cut here</span>
@@ -132,7 +132,7 @@
 
 <section id="ask" class="ask">
   <div id="lab">
-    <canvas tabindex="0" role="img" aria-label="The terrain with the answer painted on it. Drag it or use the arrow keys to turn it."></canvas>
+    <canvas tabindex="0" role="application" aria-label="The terrain with the answer painted on it. Drag it or use the arrow keys to turn it."></canvas>
     <div class="overlay">
       <button id="spot" type="button" aria-label="The place you ask about. Drag it, or use the arrow keys."></button>
     </div>
@@ -179,21 +179,27 @@ blood build -o build/ridgeline</code></pre>
   </div>
   <div class="session">
     <h3>The question at the top, asked again</h3>
-    <pre><code>@SESSION@</code></pre>
-    <p>The guides cover <a href="https://github.com/OneNoted/blood-ridgeline/blob/main/docs/water.md">water</a>, <a href="https://github.com/OneNoted/blood-ridgeline/blob/main/docs/routing.md">routes</a>, <a href="https://github.com/OneNoted/blood-ridgeline/blob/main/docs/sight.md">sight and sun</a>, <a href="https://github.com/OneNoted/blood-ridgeline/blob/main/docs/formats.md">file formats</a> and <a href="https://github.com/OneNoted/blood-ridgeline/tree/main/docs">the rest</a>.</p>
+    <pre><code>$ ridgeline island grid bed <span class="whole">-o gannet.asc</span>
+$ ridgeline travel crossing gannet.asc 51,38 112,49
+{"firstBlocked":112.9,"limiting":[{"col":90,"row":68,"x":12715.0,"y":21545.0,"z":112.9}],"route":{…
+$ ridgeline water dry gannet.asc 113 <span class="whole">-o dry.asc</span>
+$ ridgeline travel route dry.asc 51,38 112,49
+ridgeline: no route under these constraints</code></pre>
+    <p>One cell decides it, at column 90 and row 68. Its height is the level at which the summits part. The route that comes with the answer is GeoJSON, ready for a map.</p>
+    <p>There are guides to <a href="https://github.com/OneNoted/blood-ridgeline/blob/main/docs/water.md">water levels</a>, <a href="https://github.com/OneNoted/blood-ridgeline/blob/main/docs/routing.md">routes</a>, <a href="https://github.com/OneNoted/blood-ridgeline/blob/main/docs/drainage.md">streams</a>, <a href="https://github.com/OneNoted/blood-ridgeline/blob/main/docs/sight.md">sight lines</a>, <a href="https://github.com/OneNoted/blood-ridgeline/blob/main/docs/formats.md">file formats</a> and <a href="https://github.com/OneNoted/blood-ridgeline/blob/main/docs/browser.md">the library for web pages</a>.</p>
   </div>
 </section>
 
 <section id="how" class="how">
   <h2>How it finds the answer</h2>
-  <p><b>The sea comes in from the edge.</b> It reaches a cell only over cells it has already covered, lowest first. So Rim Hollow, 78.7 m above today's sea, stays dry behind its rim until the water stands at 126.6 m.</p>
+  <p><b>The sea comes in from the edge.</b> It reaches a cell only over cells it has already covered, lowest first. So Rim Hollow, 78.7 m above today’s sea, stays dry behind its rim until the water stands at 126.6 m.</p>
   <p><b>The walk is the cheapest one, not the shortest.</b> A meter up costs as much as four along, and steep ground costs more with the square of the grade. Ridgeline searches all dry cells for the lowest total.</p>
   <p><b>The cut is computed, not tried out.</b> One search looks for the way whose lowest point lies highest. When that point goes under, every other way is already gone.</p>
   <p><b>The page and the program are the same code.</b> The engine is written in <a href="https://blood-lang.org">Blood</a> and compiled to WebAssembly for this page. In Blood a function that touches a file, the clock or the network has to say so, and the compiler checks it. The engine has no such function. The command line hands it a disk, this page hands it files in memory.</p>
 </section>
 
 <section class="limits">
-  <h2>What it doesn't do</h2>
+  <h2>What it doesn’t do</h2>
   <ul>
     <li>Water stands still here. There are no waves, tides, currents or hours, so this is no flood forecast.</li>
     <li>Travel costs compare one way with another. They were not measured on walkers.</li>
@@ -204,7 +210,7 @@ blood build -o build/ridgeline</code></pre>
 </section>
 </main>
 <footer>
-  <svg class="skyline" viewBox="0 0 1600 110" preserveAspectRatio="none" aria-hidden="true"><path d="M0 110V110L5 104L15 104L25 104L35 104L45 104L55 104L65 104L75 104L85 103L95 103L105 103L115 101L125 98L135 97L145 97L155 96L165 94L175 92L185 92L195 89L205 87L215 85L225 85L235 84L245 83L255 81L265 77L275 71L285 68L295 65L305 63L315 59L325 55L335 54L345 56L355 61L365 64L375 62L385 58L395 56L405 54L415 50L425 44L435 42L445 32L455 19L465 12L475 12L485 13L495 10L505 7L515 6L525 8L535 11L545 15L555 18L565 22L575 27L585 30L595 35L605 38L615 40L625 42L635 43L645 45L655 49L665 52L675 55L685 58L695 59L705 60L715 59L725 57L735 57L745 58L755 59L765 62L775 63L785 64L795 60L805 59L815 63L825 67L835 65L845 64L855 60L865 57L875 59L885 61L895 62L905 63L915 63L925 61L935 63L945 63L955 61L965 58L975 56L985 55L995 53L1005 53L1015 54L1025 51L1035 49L1045 49L1055 49L1065 47L1075 46L1085 46L1095 43L1105 44L1115 42L1125 41L1135 43L1145 41L1155 41L1165 44L1175 45L1185 47L1195 50L1205 52L1215 54L1225 56L1235 57L1245 59L1255 61L1265 64L1275 70L1285 74L1295 76L1305 78L1315 79L1325 82L1335 88L1345 92L1355 92L1365 96L1375 98L1385 99L1395 101L1405 102L1415 102L1425 103L1435 103L1445 104L1455 104L1465 104L1475 104L1485 104L1495 104L1505 104L1515 104L1525 104L1535 104L1545 104L1555 104L1565 104L1575 104L1585 104L1595 104L1600 104V110Z"/></svg>
+  <svg class="skyline" viewBox="0 0 1600 110" preserveAspectRatio="none" aria-hidden="true"><path d="M0 110V104L5 104L15 104L25 104L35 104L45 104L55 104L65 104L75 104L85 103L95 103L105 103L115 101L125 98L135 97L145 97L155 96L165 94L175 92L185 92L195 89L205 87L215 85L225 85L235 84L245 83L255 81L265 77L275 71L285 68L295 65L305 63L315 59L325 55L335 54L345 56L355 61L365 64L375 62L385 58L395 56L405 54L415 50L425 44L435 42L445 32L455 19L465 12L475 12L485 13L495 10L505 7L515 6L525 8L535 11L545 15L555 18L565 22L575 27L585 30L595 35L605 38L615 40L625 42L635 43L645 45L655 49L665 52L675 55L685 58L695 59L705 60L715 59L725 57L735 57L745 58L755 59L765 62L775 63L785 64L795 60L805 59L815 63L825 67L835 65L845 64L855 60L865 57L875 59L885 61L895 62L905 63L915 63L925 61L935 63L945 63L955 61L965 58L975 56L985 55L995 53L1005 53L1015 54L1025 51L1035 49L1045 49L1055 49L1065 47L1075 46L1085 46L1095 43L1105 44L1115 42L1125 41L1135 43L1145 41L1155 41L1165 44L1175 45L1185 47L1195 50L1205 52L1215 54L1225 56L1235 57L1245 59L1255 61L1265 64L1275 70L1285 74L1295 76L1305 78L1315 79L1325 82L1335 88L1345 92L1355 92L1365 96L1375 98L1385 99L1395 101L1405 102L1415 102L1425 103L1435 103L1445 104L1455 104L1465 104L1475 104L1485 104L1495 104L1505 104L1515 104L1525 104L1535 104L1545 104L1555 104L1565 104L1575 104L1585 104L1595 104L1600 104V110Z"/></svg>
   <div class="under">
     <p>Ridgeline is one of <a href="https://github.com/OneNoted/blood-transfusions-boogaloo">24 projects written in Blood</a>. If you came for the map, <a href="https://onenoted.github.io/blood-nightjar/">Nightjar</a> plans trips by train and ferry. If you came for the island, <a href="https://onenoted.github.io/blood-cartograph/">Cartograph</a> is a sailing game with seven of them.</p>
     <p><a href="https://github.com/OneNoted/blood-ridgeline">Source on GitHub</a></p>

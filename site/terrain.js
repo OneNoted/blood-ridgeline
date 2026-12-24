@@ -137,7 +137,7 @@ export async function openIsland() {
   grid.coast = 0
   return {
     file: "gannet.asc", grid, unit: "m", ends: [[51, 38], [112, 49]], start: 0, land: "land.asc", latitude: 55, bytes, water: "sea",
-    lead: "Ridgeline analyses terrain: routes, floods, drainage, sight lines, sun. The island is made up. The answers are computed as you drag.",
+    lead: "Ridgeline analyzes terrain: routes, floods, drainage, sight lines, sun. The island is made up. The answers are computed as you drag.",
     places: (await places.json()).map(({ name, kind, cell }) => ({ name, kind, cell: [cell.col, cell.row] })),
     waters: [{ name: "Eider Bay", cell: [46, 69] }, { name: "North Sound", cell: [84, 24] }, { name: "The Banks", cell: [134, 106] }],
   }

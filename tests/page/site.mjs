@@ -24,7 +24,7 @@ const files = mkdtempSync(join(tmpdir(), "grids-"))
 const browser = await openBrowser(home)
 
 const texts = (...ids) => ids.map(id => document.getElementById(id).textContent)
-const centre = id => {
+const middle = id => {
   const box = document.getElementById(id).getBoundingClientRect()
   return [box.x + box.width / 2, box.y + box.height / 2]
 }
@@ -64,7 +64,7 @@ try {
   await page.run(setSea, 0)
   await page.until(settled, length)
 
-  await page.drag(await page.run(centre, "flag-a"), [60, 235])
+  await page.drag(await page.run(middle, "flag-a"), [60, 235])
   await page.until(settled, "Already apart")
   await page.run(() => document.getElementById("raise").click())
   await page.until(() => document.getElementById("answer").textContent.endsWith("on foot"))

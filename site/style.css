@@ -52,7 +52,7 @@ button, .button { font: 650 1.0625rem/1 "National Park", system-ui, sans-serif; 
 #scene canvas:active, #lab canvas:active { cursor: grabbing }
 canvas:focus-visible { outline-offset: -6px }
 .still { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain }
-.flat #scene { background: url("still.webp") center / contain no-repeat }
+.flat :is(#scene, #lab) { background: url("still.webp") center / contain no-repeat }
 body:not([data-ready]) .hero :is(.overlay, #gauge, .act) { visibility: hidden }
 .flat :is(.overlay, #gauge, .hero .act) { display: none }
 .opening { position: relative; z-index: 1; padding: 72px var(--edge) 0; pointer-events: none }
@@ -101,7 +101,7 @@ body:not([data-ready]) .hero :is(.overlay, #gauge, .act) { visibility: hidden }
 .reply { position: absolute; z-index: 2; right: calc(var(--edge) + 24px); bottom: 22px; width: min(27.5rem, 40vw) }
 .reply strong, .result strong { display: block; font-weight: 750; font-size: clamp(1.7rem, 2.6vw, 2.4rem); line-height: 1.05 }
 .cut .reply strong { color: var(--route) }
-.reply p + p { margin-top: 12px }
+.reply .act { margin-top: 12px }
 .act { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px }
 #raise, .button { flex: none; padding: 13px 20px 14px; border: 0; border-radius: 5px; background: var(--sea); color: #fff; -webkit-text-stroke: 0; min-width: 8.6em; text-align: center; display: inline-block }
 #raise:hover, .button:hover { background: var(--deep) }
@@ -163,6 +163,7 @@ fieldset label:has(:checked) { color: #f8d982 }
 .cli h3 + p { margin-top: 4px }
 .cli pre { margin-top: 10px; background: #efe8cf }
 .session h3 { margin-top: 6px }
+.session pre { white-space: pre-wrap; overflow-wrap: anywhere }
 .session b { font-weight: 700; color: var(--route) }
 
 .how, .limits { background: var(--snow); padding: 0 var(--edge) clamp(40px, 5vw, 64px) }
