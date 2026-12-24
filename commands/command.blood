@@ -1,7 +1,7 @@
 namespace commands
 
 @derive(cli.Command)
-@cli.Command(name: "ridgeline", version: "ridgeline 0.24.0", about: "Analyse terrain: relief, water, routes, views and maps from elevation grids", after_help: """
+@cli.Command(name: "ridgeline", version: "ridgeline 0.24.0", about: "Analyze terrain: relief, water, routes, views and maps from elevation grids", after_help: """
     GRID is an ESRI ASCII grid or an uncompressed GeoTIFF, and - reads it from standard input.
     Cells are COLUMN,ROW: columns run east from zero, rows run south from zero.
     Results go to standard output, or to a file with -o.
