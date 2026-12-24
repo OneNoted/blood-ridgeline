@@ -1,16 +1,10 @@
 namespace commands
 
 @derive(Copy, Eq)
-pub struct CellName {
-    pub col: u64
-    pub row: u64
-}
+pub struct CellName { pub col: u64, pub row: u64 }
 
 @derive(Copy, Eq)
-pub struct Pair {
-    pub x: f64
-    pub y: f64
-}
+pub struct Pair { pub x: f64, pub y: f64 }
 
 priv fn halves(texts: Vec<str>, expected: str) -> (str, str) fails { cli.ValueError } {
     let text = if texts.is_empty() { "" } else { texts[texts.len() - 1].clone() }

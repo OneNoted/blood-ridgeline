@@ -21,11 +21,7 @@ pub struct Level {
 
 @derive(std.Json)
 @std.Json(rename_all: "camelCase")
-pub struct Hypsometry {
-    pub measured_area: f64
-    pub unknown_area: f64
-    pub levels: Vec<Level>
-}
+pub struct Hypsometry { pub measured_area: f64, pub unknown_area: f64, pub levels: Vec<Level> }
 
 pub fn Levels.of(heights: Vec<f64>) -> Levels fails { Refusal } {
     if heights.is_empty() || heights.len() > MAX_LEVELS { fail .Levels }

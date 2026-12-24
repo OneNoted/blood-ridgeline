@@ -1,18 +1,10 @@
 namespace draw
 
 @derive(Copy, Eq)
-pub struct Color {
-    pub r: f64
-    pub g: f64
-    pub b: f64
-}
+pub struct Color { pub r: f64, pub g: f64, pub b: f64 }
 
 @derive(Copy)
-struct Stop {
-    from: f64
-    width: f64
-    color: Color
-}
+struct Stop { from: f64, width: f64, color: Color }
 
 priv fn rgb(r: f64, g: f64, b: f64) -> Color { Color { r, g, b } }
 
@@ -60,10 +52,7 @@ pub fn Color.paint(color: Color, gain: f64, mut out: std.bytes.Bytes) {
 }
 
 @derive(Copy, Eq)
-pub struct HeightRange {
-    pub low: f64
-    pub high: f64
-}
+pub struct HeightRange { pub low: f64, pub high: f64 }
 
 pub fn HeightRange.of(g: terrain.Grid) -> HeightRange {
     let heights = g.summary()
@@ -75,11 +64,7 @@ pub fn HeightRange.share(range: HeightRange, z: f64) -> f64 {
 }
 
 @derive(Copy, Eq)
-pub struct Sun {
-    east: f64
-    north: f64
-    up: f64
-}
+pub struct Sun { east: f64, north: f64, up: f64 }
 
 pub fn Sun.at(azimuth: terrain.Bearing, altitude: terrain.Altitude) -> Sun {
     let bearing = azimuth / terrain.DEGREES

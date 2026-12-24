@@ -20,20 +20,10 @@ impl std.Show for TileFault {
 }
 
 @derive(Copy, Eq)
-pub struct Tile {
-    pub west: f64
-    pub south: f64
-    pub side: u64
-}
+pub struct Tile { pub west: f64, pub south: f64, pub side: u64 }
 
 @derive(Copy, Eq)
-pub struct Window {
-    pub col: u64
-    pub row: u64
-    pub cols: u64
-    pub rows: u64
-    pub stride: u64 = 1
-}
+pub struct Window { pub col: u64, pub row: u64, pub cols: u64, pub rows: u64, pub stride: u64 = 1 }
 
 @derive(Copy, Eq, std.Json)
 @std.Json(rename_all: "camelCase")

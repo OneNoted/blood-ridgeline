@@ -1,10 +1,6 @@
 namespace terrain
 
-pub struct Crossing {
-    pub first_blocked: Option<f64>
-    pub limits: Vec<u64>
-    pub route: Route
-}
+pub struct Crossing { pub first_blocked: Option<f64>, pub limits: Vec<u64>, pub route: Route }
 
 @derive(std.Json)
 @std.Json(rename_all: "camelCase")

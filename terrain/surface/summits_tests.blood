@@ -51,9 +51,10 @@ fn highest_pass(g: Grid, from: u64) -> Option<f64> {
     best
 }
 
-test "each rise is the drop to the highest pass that leads to higher ground" (seed: u64, mut tape: std.Tape) {
+test "each rise is the drop to the highest pass that leads to higher ground" (seed: u64) {
+    let dice = std.rand.seeded(seed)
     for _ in 0..10 {
-        let g = kit.random(mut tape, 6, 5, 12, 15)
+        let g = kit.random(mut dice, 6, 5, 12, 15)
         for cell in 0..30 { g.z[cell] = g.z[cell].map { move z => z + cell.to_f64() / 64.0 } }
         for summit in g.summits(Rise(0.0)) {
             let pass = highest_pass(g, summit.cell)

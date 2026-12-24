@@ -1,20 +1,11 @@
 namespace terrain
 
 @derive(Copy, Eq)
-struct Wall {
-    cell: u64
-    heading: Direction
-}
+struct Wall { cell: u64, heading: Direction }
 
-pub struct Ring {
-    pub corners: Vec<u64> = []
-    pub area: f64 = 0.0
-}
+pub struct Ring { pub corners: Vec<u64> = [], pub area: f64 = 0.0 }
 
-pub struct Outline {
-    pub rim: Ring = Ring {}
-    pub holes: Vec<Ring> = []
-}
+pub struct Outline { pub rim: Ring = Ring {}, pub holes: Vec<Ring> = [] }
 
 @derive(std.Json)
 pub struct PatchReport {
@@ -71,9 +62,8 @@ priv fn Patches.follow(patches: Patches, part: u64, first: Wall, mut seen: Vec<u
     ring
 }
 
-pub fn Patches.outline(patches: Patches, part: u64) -> Outline {
+priv fn Patches.outline(patches: Patches, part: u64, mut seen: Vec<u64>) -> Outline {
     let outline = Outline {}
-    let seen: Vec<u64> = Vec.filled(patches.owner.len(), 0)
     for cell in patches.list[part].cells {
         for heading in SIDES {
             let outside = patches.frame.neighbor(cell, heading.turned(2))
@@ -83,6 +73,13 @@ pub fn Patches.outline(patches: Patches, part: u64) -> Outline {
         }
     }
     outline
+}
+
+pub fn Patches.outlines(patches: Patches) -> Vec<Outline> {
+    let seen: Vec<u64> = Vec.filled(patches.owner.len(), 0)
+    let outlines: Vec<Outline> = []
+    for part in 0..patches.list.len() { outlines.push(patches.outline(part, mut seen)) }
+    outlines
 }
 
 priv fn centroid(f: Frame, patch: Patch) -> Vec<f64> {
@@ -110,11 +107,12 @@ priv fn Ring.positions(ring: Ring, f: Frame) -> Vec<Vec<f64>> {
 pub fn Grid.outlines(g: Grid, mask: Vec<bool>, target: Option<u64>) -> geojson.Collection<PatchReport> {
     let f = g.frame
     let patches = Patches.of(f, mask)
+    let outlines = patches.outlines()
     let flat = (try f.planar()).is_ok()
     let features: Vec<geojson.Feature<PatchReport>> = []
     for part in 0..patches.list.len() {
         let patch = patches.list[part]
-        let outline = patches.outline(part)
+        let outline = outlines[part]
         let heights = patch.summary(g)
         let properties = PatchReport {
             patch: patch.label(), cells: heights.count, holes: outline.holes.len(),

@@ -70,9 +70,10 @@ test "volumes do not change when ground and levels rise together" {
     for i in 0..3 { assert a[i].fill == b[i].fill && a[i].cut == b[i].cut }
 }
 
-test "fill minus cut is the signed distance to the mean" (seed: u64, mut tape: std.Tape) {
+test "fill minus cut is the signed distance to the mean" (seed: u64) {
+    let dice = std.rand.seeded(seed)
     for _ in 0..20 {
-        let g = kit.random(mut tape, 5, 5, 40, 25)
+        let g = kit.random(mut dice, 5, 5, 40, 25)
         let mean = g.summary()
         for level in g.hypsometry(kit.levels("-3 0 12.5 40 50")?)?.levels {
             let expected = if mean.count == 0 { 0.0 } else { (level.height - mean.mean) * mean.count.to_f64() * 4.0 }

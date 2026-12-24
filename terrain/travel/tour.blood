@@ -6,48 +6,21 @@ pub const MOST_STOPS: u64 = 12
 @std.Json(rename_all: "lowercase")
 pub enum Order { Open, Loop, Fixed }
 
-pub struct Table {
-    pub stops: Vec<u64>
-    searches: Vec<Search> = []
-}
+pub struct Table { pub stops: Vec<u64>, searches: Vec<Search> = [] }
 
 @derive(std.Json)
-pub struct TableReport {
-    stops: Vec<Sample>
-    costs: Vec<Vec<Option<f64>>>
-}
+pub struct TableReport { stops: Vec<Sample>, costs: Vec<Vec<Option<f64>>> }
 
 @derive(Copy, Eq)
-pub struct Visit {
-    pub stop: u64
-    pub vertex: u64
-    pub length: f64
-    pub cost: f64
-    pub ascent: f64
-}
+pub struct Visit { pub stop: u64, pub vertex: u64, pub length: f64, pub cost: f64, pub ascent: f64 }
 
 @derive(Copy, Eq, std.Json)
-pub struct VisitReport {
-    stop: u64
-    vertex: u64
-    col: u64
-    row: u64
-    length: f64
-    cost: f64
-    ascent: f64
-}
+pub struct VisitReport { stop: u64, vertex: u64, col: u64, row: u64, length: f64, cost: f64, ascent: f64 }
 
-pub struct Tour {
-    pub route: Route
-    pub visits: Vec<Visit> = []
-    pub order: Order
-}
+pub struct Tour { pub route: Route, pub visits: Vec<Visit> = [], pub order: Order }
 
 @derive(Copy)
-struct Partial {
-    cost: f64
-    before: u64
-}
+struct Partial { cost: f64, before: u64 }
 
 pub fn Land.table(land: Land, stops: Vec<u64>) -> Table fails { Refusal } {
     if stops.len() < 2 || stops.len() > MOST_STOPS { fail .StopCount }

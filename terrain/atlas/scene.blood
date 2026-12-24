@@ -1,11 +1,7 @@
 namespace atlas
 
 @derive(std.Json)
-pub struct Scene {
-    glb: str
-    sites: Vec<Site>
-    route: Option<geojson.Collection<terrain.RouteReport>>
-}
+pub struct Scene { glb: str, sites: Vec<Site>, route: Option<geojson.Collection<terrain.RouteReport>> }
 
 pub fn Survey.scene(survey: Survey, move route: Option<geojson.Collection<terrain.RouteReport>>) -> Scene fails { terrain.Refusal } {
     let glb = mesh.to_glb(survey.ground(), mesh.Stretch(1.0))?

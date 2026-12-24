@@ -1,0 +1,19 @@
+namespace desk
+
+const HILL: str = "ncols 3 nrows 3 xllcorner 0 yllcorner 0 cellsize 1 0 0 0 0 5 0 0 0 0"
+
+test "a desk answers command lines from the files on it" {
+    let desk = Desk {}
+    desk.put("hill.asc", std.bytes.of_str(HILL))
+    assert desk.run(["grid", "cell", "hill.asc", "1,1"]) is .Done && desk.format == "json"
+    assert desk.answer.to_str()? == "{\"col\":1,\"row\":1,\"x\":1.5,\"y\":1.5,\"z\":5.0}\n"
+    assert desk.run(["mesh", "stl", "hill.asc", "-1"]) is .Done && desk.format == "stl" && desk.answer.len() == 84 + 50 * 32
+}
+
+test "a refused command says why and keeps the files" {
+    let desk = Desk {}
+    desk.put("hill.asc", std.bytes.of_str(HILL))
+    assert desk.run(["grid", "info", "cliff.asc"]) is .Refused && desk.format == "text" && desk.answer.to_str()? == "cliff.asc: no such file"
+    assert desk.run(["grid", "cell", "hill.asc", "9,9"]) is .Refused && desk.answer.to_str()? == "cell 9,9 is outside the 3 by 3 grid"
+    assert desk.run(["surface", "summits", "hill.asc"]) is .Done && desk.run(["--help"]) is .Help && desk.answer.to_str()?.contains("Usage: ridgeline")
+}

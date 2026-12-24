@@ -5,10 +5,7 @@ pub type Share = f64 where self >= 0.0 && self <= 1.0
 @derive(Copy, Eq)
 pub enum Alignment { Nearest, Linear, Area { least: Share }, Coverage }
 
-struct Overlap {
-    start: u64
-    shares: Vec<f64> = []
-}
+struct Overlap { start: u64, shares: Vec<f64> = [] }
 
 priv fn overlaps(from: f64, size: f64, count: u64, to: f64, step: f64, wanted: u64) -> Vec<Overlap> {
     let origin = cells_between(from, to, size)
@@ -32,10 +29,7 @@ priv fn overlaps(from: f64, size: f64, count: u64, to: f64, step: f64, wanted: u
 }
 
 @derive(Copy)
-struct Footprint {
-    measured: f64
-    height: f64
-}
+struct Footprint { measured: f64, height: f64 }
 
 priv fn footprint(g: Grid, across: Overlap, up: Overlap) -> Footprint {
     let height = Total {}

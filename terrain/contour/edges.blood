@@ -3,10 +3,7 @@ namespace terrain
 const MOST_SEGMENTS: u64 = 4_194_304
 
 @derive(Copy, Eq, Ord)
-pub struct Edge {
-    pub a: u64
-    pub b: u64
-}
+pub struct Edge { pub a: u64, pub b: u64 }
 
 pub fn Edge.between(a: u64, b: u64) -> Edge { Edge { a: std.num.min(a, b), b: std.num.max(a, b) } }
 

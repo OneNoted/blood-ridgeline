@@ -85,7 +85,7 @@ priv fn Partner.name(partner: Partner) -> str {
 impl std.Show for Refusal {
     fn show(refusal: Refusal, mut out: str) {
         out.push(match refusal {
-            .Size { cols, rows } => "a grid of $cols by $rows cells is empty, longer than $MAX_SIDE on a side or larger than $MAX_CELLS cells",
+            .Size { cols, rows } => "a grid of $cols by $rows cells is empty or longer than $MAX_SIDE cells on a side",
             .Spacing(cell) => "a cell size of $cell is outside 0.00001 to 1000000",
             .Extent => "coordinates must stay within one billion units of zero",
             .Angular => "expected a planar grid with linear map units",

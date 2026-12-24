@@ -5,13 +5,7 @@ pub type Altitude = f64 where self >= 0.0 && self <= 90.0
 pub type Bearings = u64 where self >= 4 && self <= 720
 
 @derive(Copy, Eq, std.Json)
-pub struct Crest {
-    pub angle: f64
-    pub d: f64
-    pub z: f64
-    pub x: f64 = 0.0
-    pub y: f64 = 0.0
-}
+pub struct Crest { pub angle: f64, pub d: f64, pub z: f64, pub x: f64 = 0.0, pub y: f64 = 0.0 }
 
 @derive(Eq, std.Json)
 pub struct Horizon {
@@ -23,10 +17,7 @@ pub struct Horizon {
 
 @derive(std.Json)
 @std.Json(rename_all: "camelCase")
-pub struct Skyline {
-    pub sky_view: Option<f64>
-    pub rays: Vec<Horizon>
-}
+pub struct Skyline { pub sky_view: Option<f64>, pub rays: Vec<Horizon> }
 
 priv fn time_to_edge(index: f64, count: u64, velocity: f64) -> f64 {
     if velocity < 0.0 { return -index / velocity }

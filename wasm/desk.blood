@@ -1,0 +1,46 @@
+namespace desk
+
+pub struct Desk {
+    files: Map<str, std.bytes.Bytes> = Map.new()
+    pub format: str = "text"
+    pub answer: std.bytes.Bytes = std.bytes.Bytes.new()
+}
+
+@derive(Copy, Eq, std.Enum)
+pub enum Outcome { Done, Help, Refused }
+
+pub fn Desk.put(mut desk: Desk, name: str, bytes: [u8]) {
+    let copy = std.bytes.Bytes.with_capacity(bytes.len())
+    copy.push_bytes(bytes)
+    desk.files.insert(name.clone(), move copy)
+}
+
+priv fn Desk.say(mut desk: Desk, text: str) {
+    desk.format = "text"
+    desk.answer = std.bytes.Bytes.new()
+    desk.answer.push_str(text)
+}
+
+pub fn Desk.run(mut desk: Desk, words: Vec<str>) -> Outcome {
+    let request = try { cli.parse<commands.Ridgeline>(words)? } catch {
+        usage => {
+            desk.say(usage.message)
+            return if usage.code == 0 { .Help } else { .Refused }
+        },
+    }
+    let files = std.mem.take(mut desk.files)
+    let refused: Option<str> = .None
+    try {
+        let document = provide { commands.Files.Shelf(files) } { request.command.run()? }
+        desk.format = document.format.name()
+        desk.answer = document.bytes
+    } catch {
+        commands.BadFile { name, problem } => refused = .Some("$name: $problem"),
+        commands.BadContent { name, refusal } => refused = .Some("$name: $refusal"),
+        refusal => refused = .Some("$refusal"),
+    }
+    desk.files = move files
+    let .Some(why) = refused else { return .Done }
+    desk.say(why)
+    .Refused
+}

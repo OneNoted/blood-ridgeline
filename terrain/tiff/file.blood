@@ -92,19 +92,9 @@ impl std.Show for Fault {
 pub enum Order { Little, Big }
 
 @derive(Copy, Eq)
-pub struct Field {
-    tag: u64
-    kind: u64
-    count: u64
-    at: u64
-}
+pub struct Field { tag: u64, kind: u64, count: u64, at: u64 }
 
-pub struct File {
-    bytes: std.bytes.Bytes
-    order: Order
-    directory: u64
-    fields: Vec<Field> = []
-}
+pub struct File { bytes: std.bytes.Bytes, order: Order, directory: u64, fields: Vec<Field> = [] }
 
 priv fn field_width(kind: u64) -> u64 fails { terrain.Refusal } {
     match kind {

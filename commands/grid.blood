@@ -107,9 +107,4 @@ pub fn GridCommand.run(command: GridCommand) -> Document needs { Files } fails {
 }
 
 @derive(Copy, std.Json)
-struct Reading {
-    x: f64
-    y: f64
-    method: terrain.Sampling
-    z: Option<f64>
-}
+struct Reading { x: f64, y: f64, method: terrain.Sampling, z: Option<f64> }

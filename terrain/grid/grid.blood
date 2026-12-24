@@ -5,19 +5,10 @@ pub const MAX_HEIGHT: f64 = 1_000_000.0
 pub type Height = f64 where self >= -1_000_000.0 && self <= 1_000_000.0
 
 @derive(Eq)
-pub struct Grid {
-    pub frame: Frame
-    pub z: Vec<Option<f64>> = []
-}
+pub struct Grid { pub frame: Frame, pub z: Vec<Option<f64>> = [] }
 
 @derive(Copy, Eq, std.Json)
-pub struct Sample {
-    pub col: u64
-    pub row: u64
-    pub x: f64
-    pub y: f64
-    pub z: Option<f64>
-}
+pub struct Sample { pub col: u64, pub row: u64, pub x: f64, pub y: f64, pub z: Option<f64> }
 
 @derive(std.Json)
 pub struct Info {

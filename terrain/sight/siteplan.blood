@@ -4,34 +4,15 @@ namespace terrain
 pub enum Redundancy { Once, Twice }
 
 @derive(Copy, Eq)
-pub struct Choice {
-    pub chosen: u64 = 0
-    pub confirmed: u64 = 0
-    pub possible: u64 = 0
-}
+pub struct Choice { pub chosen: u64 = 0, pub confirmed: u64 = 0, pub possible: u64 = 0 }
 
-pub struct Plan {
-    pub demand: u64
-    pub redundancy: Redundancy
-    pub choices: Vec<Choice>
-}
+pub struct Plan { pub demand: u64, pub redundancy: Redundancy, pub choices: Vec<Choice> }
 
 @derive(Copy, Eq, std.Json)
-struct CandidateReport {
-    id: u64
-    col: u64
-    row: u64
-    eye: f64
-    x: f64
-    y: f64
-}
+struct CandidateReport { id: u64, col: u64, row: u64, eye: f64, x: f64, y: f64 }
 
 @derive(std.Json)
-struct ChoiceReport {
-    confirmed: u64
-    possible: u64
-    sites: Vec<u64>
-}
+struct ChoiceReport { confirmed: u64, possible: u64, sites: Vec<u64> }
 
 @derive(std.Json)
 pub struct PlanReport {

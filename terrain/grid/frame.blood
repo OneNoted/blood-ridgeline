@@ -1,13 +1,9 @@
 namespace terrain
 
-pub const MAX_CELLS: u64 = 4_194_304
 pub const MAX_SIDE: u64 = 4096
 
 @derive(Copy, Eq, std.Json)
-pub struct Point {
-    pub x: f64
-    pub y: f64
-}
+pub struct Point { pub x: f64, pub y: f64 }
 
 @derive(Copy, Eq)
 pub struct Frame {
@@ -20,7 +16,7 @@ pub struct Frame {
 }
 
 pub fn check_size(cols: u64, rows: u64) fails { Refusal } {
-    if cols == 0 || rows == 0 || cols > MAX_SIDE || rows > MAX_SIDE || cols * rows > MAX_CELLS { fail .Size { cols, rows } }
+    if cols == 0 || rows == 0 || cols > MAX_SIDE || rows > MAX_SIDE { fail .Size { cols, rows } }
 }
 
 priv fn on_map(edge: f64) -> bool { edge.abs() <= 1e9 }

@@ -2,11 +2,7 @@ namespace ridgeline
 
 const HILL: str = "ncols 3\nnrows 3\nxllcorner 0\nyllcorner 0\ncellsize 1\n0 0 0\n0 5 0\n0 0 0\n"
 
-struct Outcome {
-    status: u8
-    out: str
-    err: str
-}
+struct Outcome { status: u8, out: str, err: str }
 
 fn attempt(line: str) -> Outcome needs { std.sys.Fs, std.sys.Stdio, std.sys.Stdio.CaptureControl } fails { std.Malformed } {
     std.sys.Stdio.Capture.clear_stdout()

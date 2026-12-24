@@ -1,10 +1,7 @@
 namespace terrain
 
 @derive(Copy, Eq)
-pub struct Total {
-    pub sum: f64 = 0.0
-    error: f64 = 0.0
-}
+pub struct Total { pub sum: f64 = 0.0, error: f64 = 0.0 }
 
 pub fn Total.add(mut t: Total, amount: f64) {
     let corrected = amount - t.error

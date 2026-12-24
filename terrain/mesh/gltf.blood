@@ -24,28 +24,18 @@ struct Attributes {
 }
 
 @derive(Copy, std.Json)
-struct Primitive {
-    attributes: Attributes
-    indices: u64
-    material: u64
-}
+struct Primitive { attributes: Attributes, indices: u64, material: u64 }
 
 @derive(std.Json)
 struct Shape { primitives: Vec<Primitive> }
 
 @derive(Copy, std.Json)
 @std.Json(rename_all: "camelCase")
-struct Roughness {
-    metallic_factor: u64
-    roughness_factor: u64
-}
+struct Roughness { metallic_factor: u64, roughness_factor: u64 }
 
 @derive(Copy, std.Json)
 @std.Json(rename_all: "camelCase")
-struct Material {
-    double_sided: bool
-    pbr_metallic_roughness: Roughness
-}
+struct Material { double_sided: bool, pbr_metallic_roughness: Roughness }
 
 @derive(Copy, std.Json)
 @std.Json(rename_all: "camelCase")

@@ -17,22 +17,11 @@ pub struct Fit {
 }
 
 @derive(Copy, Eq, std.Json)
-struct TileReport {
-    id: u64
-    anchor: u64
-    add: f64
-}
+struct TileReport { id: u64, anchor: u64, add: f64 }
 
 @derive(Copy, Eq, std.Json)
 @std.Json(rename_all: "camelCase")
-struct SeamReport {
-    first: u64
-    second: u64
-    pairs: u64
-    mean: f64
-    corrected_mean: f64
-    residual_rms: f64
-}
+struct SeamReport { first: u64, second: u64, pairs: u64, mean: f64, corrected_mean: f64, residual_rms: f64 }
 
 @derive(std.Json)
 @std.Json(rename_all: "camelCase")

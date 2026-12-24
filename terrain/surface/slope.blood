@@ -3,17 +3,10 @@ namespace terrain
 pub const DEGREES: f64 = 57.29577951308232
 
 @derive(Copy, Eq)
-pub struct Gradient {
-    pub east: f64
-    pub north: f64
-}
+pub struct Gradient { pub east: f64, pub north: f64 }
 
 @derive(Copy, Eq)
-pub struct Texture {
-    pub tpi: f64
-    pub ruggedness: f64
-    pub relief: f64
-}
+pub struct Texture { pub tpi: f64, pub ruggedness: f64, pub relief: f64 }
 
 @derive(Copy, Eq)
 pub struct Surface {

@@ -14,11 +14,7 @@ pub struct Place {
     pub dy: f64
 }
 
-pub struct Caption {
-    pub text: str
-    pub x: u64
-    pub y: u64
-}
+pub struct Caption { pub text: str, pub x: u64, pub y: u64 }
 
 pub struct Survey {
     pub land: terrain.Grid
@@ -32,11 +28,7 @@ pub struct Survey {
 }
 
 @derive(std.Json)
-pub struct Site {
-    name: str
-    kind: PlaceKind
-    cell: terrain.Sample
-}
+pub struct Site { name: str, kind: PlaceKind, cell: terrain.Sample }
 
 pub fn Survey.ground(survey: Survey) -> terrain.Grid { if survey.bed is .Some(bed) { bed.clone() } else { survey.land.clone() } }
 

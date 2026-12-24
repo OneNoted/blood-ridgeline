@@ -9,17 +9,10 @@ const UNDEFINED: u64 = 0
 const USER_DEFINED: u64 = 32767
 
 @derive(Copy, Eq)
-struct GeoKeys {
-    crs: terrain.Reference = .Local
-    point: bool = false
-}
+struct GeoKeys { crs: terrain.Reference = .Local, point: bool = false }
 
 @derive(Copy)
-struct Codes {
-    model: u64 = UNDEFINED
-    projected: Option<u16> = .None
-    geographic: Option<u16> = .None
-}
+struct Codes { model: u64 = UNDEFINED, projected: Option<u16> = .None, geographic: Option<u16> = .None }
 
 priv fn code(key: u64, value: u64) -> Option<u16> fails { terrain.Refusal } {
     if value == USER_DEFINED { return .None }

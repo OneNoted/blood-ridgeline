@@ -4,52 +4,23 @@ pub type Reach = f64 where self >= 0.0 && self <= 3_000_000_000.0
 pub type Neighbors = u64 where self >= 1 && self <= 32
 
 @derive(Eq)
-struct Branch {
-    reading: Reading
-    bounds: Envelope
-    by_x: bool
-    lower: Option<u64>
-    upper: Option<u64>
-}
+struct Branch { reading: Reading, bounds: Envelope, by_x: bool, lower: Option<u64>, upper: Option<u64> }
 
-pub struct Index {
-    branches: Vec<Branch> = []
-    root: Option<u64> = .None
-}
+pub struct Index { branches: Vec<Branch> = [], root: Option<u64> = .None }
 
 @derive(Copy, Copy, Eq)
-pub struct Search {
-    pub limit: Neighbors
-    pub radius: Reach
-    pub except: Option<u64> = .None
-}
+pub struct Search { pub limit: Neighbors, pub radius: Reach, pub except: Option<u64> = .None }
 
 @derive(Copy, Eq)
-pub struct Hit {
-    pub reading: Reading
-    pub distance: f64
-}
+pub struct Hit { pub reading: Reading, pub distance: f64 }
 
-pub struct Found {
-    pub hits: Vec<Hit> = []
-    pub visits: u64 = 0
-}
+pub struct Found { pub hits: Vec<Hit> = [], pub visits: u64 = 0 }
 
 @derive(Copy, Eq, std.Json)
-struct NeighborReport {
-    id: u64
-    distance: f64
-    x: f64
-    y: f64
-    z: f64
-}
+struct NeighborReport { id: u64, distance: f64, x: f64, y: f64, z: f64 }
 
 @derive(std.Json)
-pub struct NearbyReport {
-    x: f64
-    y: f64
-    neighbors: Vec<NeighborReport>
-}
+pub struct NearbyReport { x: f64, y: f64, neighbors: Vec<NeighborReport> }
 
 priv fn grow(mut index: Index, move readings: Vec<Reading>) -> Option<u64> {
     if readings.is_empty() { return .None }

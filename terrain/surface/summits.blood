@@ -3,31 +3,15 @@ namespace terrain
 pub type Rise = f64 where self >= 0.0 && self <= 2_000_000.0
 
 @derive(Copy, Eq)
-pub struct Pass {
-    pub saddle: u64
-    pub parent: u64
-    pub rise: f64
-}
+pub struct Pass { pub saddle: u64, pub parent: u64, pub rise: f64 }
 
 @derive(Copy, Eq)
-pub struct Summit {
-    pub cell: u64
-    pub pass: Option<Pass> = .None
-}
+pub struct Summit { pub cell: u64, pub pass: Option<Pass> = .None }
 
 @derive(Eq, std.Json)
-pub struct SummitReport {
-    peak: Sample
-    rise: Option<f64>
-    parent: Option<Sample>
-    saddle: Option<Sample>
-}
+pub struct SummitReport { peak: Sample, rise: Option<f64>, parent: Option<Sample>, saddle: Option<Sample> }
 
-struct Ridges {
-    root: Vec<Option<u64>>
-    saddle: Vec<Option<u64>>
-    parent: Vec<Option<u64>>
-}
+struct Ridges { root: Vec<Option<u64>>, saddle: Vec<Option<u64>>, parent: Vec<Option<u64>> }
 
 priv fn Ridges.summit(mut ridges: Ridges, from: u64) -> u64 {
     let at = from

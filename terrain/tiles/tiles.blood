@@ -3,16 +3,9 @@ namespace tiles
 pub const MAX_TILES: u64 = 16
 
 @derive(Copy, Eq)
-struct Corner {
-    left: u64
-    top: u64
-}
+struct Corner { left: u64, top: u64 }
 
-pub struct Tiles {
-    pub grids: Vec<terrain.Grid>
-    pub frame: terrain.Frame
-    corners: Vec<Corner> = []
-}
+pub struct Tiles { pub grids: Vec<terrain.Grid>, pub frame: terrain.Frame, corners: Vec<Corner> = [] }
 
 @derive(Copy, Eq, cli.Value)
 pub enum Policy { First, Last, Min, Max, Mean, Strict, Count, Level }

@@ -1,12 +1,7 @@
 namespace terrain
 
 @derive(Copy, Eq, std.Json)
-pub struct Station {
-    pub d: f64
-    pub x: f64
-    pub y: f64
-    pub z: Option<f64>
-}
+pub struct Station { pub d: f64, pub x: f64, pub y: f64, pub z: Option<f64> }
 
 @derive(std.Json)
 pub struct Profile {

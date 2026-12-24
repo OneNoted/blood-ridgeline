@@ -3,12 +3,7 @@ namespace terrain
 pub type Volume = f64 where self > 0.0 && self <= 1e30
 
 @derive(Copy)
-struct Rising {
-    cells: u64 = 0
-    stage: f64 = 0.0
-    lowest: f64 = std.f64.INFINITY
-    depth: Total = Total {}
-}
+struct Rising { cells: u64 = 0, stage: f64 = 0.0, lowest: f64 = std.f64.INFINITY, depth: Total = Total {} }
 
 @derive(Copy, Eq, std.Json)
 @std.Json(rename_all: "camelCase")
@@ -22,10 +17,7 @@ pub struct Stage {
 }
 
 @derive(std.Json)
-pub struct Storage {
-    pub reachable: u64
-    pub stages: Vec<Stage>
-}
+pub struct Storage { pub reachable: u64, pub stages: Vec<Stage> }
 
 @derive(Copy, Eq, std.Json)
 @std.Json(rename_all: "lowercase")

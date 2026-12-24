@@ -31,10 +31,7 @@ pub struct Layout {
 }
 
 @derive(Copy, Eq, Ord)
-struct Extent {
-    start: u64
-    end: u64
-}
+struct Extent { start: u64, end: u64 }
 
 priv fn Samples.from_tags(format: u64, bits: u64) -> Samples fails { terrain.Refusal } {
     match (format, bits) {

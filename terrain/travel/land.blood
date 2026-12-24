@@ -10,10 +10,7 @@ pub struct Land {
 }
 
 @derive(Copy, Eq)
-struct Step {
-    to: u64
-    cost: f64
-}
+struct Step { to: u64, cost: f64 }
 
 pub fn Land.new(move grid: Grid) -> Land fails { Refusal } {
     grid.frame.planar()?

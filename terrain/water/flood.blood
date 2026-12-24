@@ -1,10 +1,7 @@
 namespace terrain
 
 @derive(Copy, Eq, Ord)
-struct Front {
-    cost: f64
-    cell: u64
-}
+struct Front { cost: f64, cell: u64 }
 
 struct Frontier { heap: std.BinaryHeap<std.Reverse<Front>> }
 
@@ -17,10 +14,7 @@ pub fn Frontier.next(mut open: Frontier) -> Option<Front> {
     .Some(first.value)
 }
 
-pub struct Flood {
-    pub level: Grid
-    pub order: Vec<u64> = []
-}
+pub struct Flood { pub level: Grid, pub order: Vec<u64> = [] }
 
 @derive(Eq, std.Json)
 @std.Json(rename_all: "camelCase")

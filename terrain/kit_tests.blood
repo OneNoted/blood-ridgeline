@@ -3,11 +3,7 @@ namespace kit
 pub fn heights(text: str) -> Vec<Option<f64>> { [terrain.finite(word) for word in text.split_whitespace()] }
 
 @derive(Copy)
-pub struct Spot {
-    cell: f64 = 1.0
-    west: f64 = 0.0
-    south: f64 = 0.0
-}
+pub struct Spot { cell: f64 = 1.0, west: f64 = 0.0, south: f64 = 0.0 }
 
 pub fn grid(cols: u64, text: str, at: Spot = Spot {}) -> terrain.Grid {
     let z = heights(text)
@@ -41,9 +37,9 @@ pub fn angular(g: terrain.Grid) -> terrain.Grid {
     terrain.Grid { frame: terrain.Frame { crs: .Geographic(.Some(terrain.WGS84)), ..g.frame }, z: g.z.clone() }
 }
 
-pub fn random(mut tape: std.Tape, cols: u64, rows: u64, top: u64, gaps: u64) -> terrain.Grid {
+pub fn random(mut dice: std.rand.Rng, cols: u64, rows: u64, top: u64, gaps: u64) -> terrain.Grid {
     let z: Vec<Option<f64>> = []
-    for _ in 0..cols * rows { z.push(if tape.pick(100) < gaps { .None } else { .Some(tape.pick(top + 1).to_f64()) }) }
+    for _ in 0..cols * rows { z.push(if dice.below(100) < gaps { .None } else { .Some(dice.below(top + 1).to_f64()) }) }
     terrain.Grid { frame: terrain.Frame { cols, rows, west: 0.0, south: 0.0, cell: 2.0 }, z }
 }
 

@@ -1,12 +1,7 @@
 namespace terrain
 
 @derive(Copy, Eq, std.Json)
-pub struct Residuals {
-    pub mae: f64
-    pub rmse: f64
-    pub median: f64
-    pub mad: f64
-}
+pub struct Residuals { pub mae: f64, pub rmse: f64, pub median: f64, pub mad: f64 }
 
 priv fn median(ordered: Vec<f64>) -> f64 {
     let middle = ordered.len() / 2

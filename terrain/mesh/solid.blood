@@ -4,18 +4,10 @@ pub type Stretch = f64 where self >= 0.001 && self <= 1000.0
 pub type Floor = f64 where self >= -2_000_000.0 && self <= 2_000_000.0
 
 @derive(Copy, Eq)
-pub struct Corner {
-    pub x: f64
-    pub y: f64
-    pub z: f64
-}
+pub struct Corner { pub x: f64, pub y: f64, pub z: f64 }
 
 @derive(Eq)
-struct Facet {
-    a: Corner
-    b: Corner
-    c: Corner
-}
+struct Facet { a: Corner, b: Corner, c: Corner }
 
 pub struct Solid {
     facets: Vec<Facet> = []

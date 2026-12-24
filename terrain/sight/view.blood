@@ -6,11 +6,7 @@ pub type Range = f64 where self >= 0.0 && self <= 3_000_000_000.0
 pub const ANY_RANGE: Range = 3_000_000_000.0
 
 @derive(Copy, Eq)
-pub struct Lookout {
-    pub cell: u64
-    pub eye: Above
-    priv ground: f64
-}
+pub struct Lookout { pub cell: u64, pub eye: Above, priv ground: f64 }
 
 @derive(Copy, Eq)
 pub struct Sight {

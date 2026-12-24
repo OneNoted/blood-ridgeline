@@ -2,11 +2,7 @@ namespace terrain
 
 pub const MOST_LOOKOUTS: u64 = 16
 
-pub struct Coverage {
-    pub lookouts: Vec<Lookout>
-    pub confirmed: Vec<u64>
-    pub possible: Vec<u64>
-}
+pub struct Coverage { pub lookouts: Vec<Lookout>, pub confirmed: Vec<u64>, pub possible: Vec<u64> }
 
 @derive(Copy, Eq, cli.Value)
 pub enum Certainty { Confirmed, Possible }

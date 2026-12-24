@@ -79,11 +79,12 @@ test "observers and targets must be measured" {
     assert (try sight(g, 0, 1, 1.0, 1.0)) is .Err(.Unmeasured(_)) && (try viewshed(g, 1, 1.0, 1.0, 8.0)) is .Err(.Unmeasured(_))
 }
 
-test "with equal heights above the ground, seeing is mutual" (seed: u64, mut tape: std.Tape) {
+test "with equal heights above the ground, seeing is mutual" (seed: u64) {
+    let dice = std.rand.seeded(seed)
     for _ in 0..10 {
-        let g = kit.random(mut tape, 6, 6, 9, 5)
+        let g = kit.random(mut dice, 6, 6, 9, 5)
         for _ in 0..20 {
-            let (a, b) = (tape.pick(36), tape.pick(36))
+            let (a, b) = (dice.below(36), dice.below(36))
             if g.z[a] is .None || g.z[b] is .None { continue }
             let there = sight(g, a, b, 1.5, 1.5)?
             let back = sight(g, b, a, 1.5, 1.5)?
@@ -161,13 +162,14 @@ test "missing cells carry no demand and weights are whole numbers" {
     assert (try g.demand(Grid { frame: g.frame, z: kit.heights("- 0.5 4 9") })) is .Err(.Demand)
 }
 
-test "a plan counts exactly what a direct count finds" (seed: u64, mut tape: std.Tape) {
+test "a plan counts exactly what a direct count finds" (seed: u64) {
+    let dice = std.rand.seeded(seed)
     for _ in 0..20 {
         let masks: Vec<u64> = []
         let demand: Vec<u64> = []
         for _ in 0..12 {
-            masks.push(tape.pick(8))
-            demand.push(tape.pick(5))
+            masks.push(dice.below(8))
+            demand.push(dice.below(5))
         }
         for redundancy in [Redundancy.Once, .Twice] {
             for choice in trio(masks, masks)?.plan(demand, 3, redundancy)?.choices {

@@ -1,11 +1,7 @@
 namespace mesh
 
 @derive(Copy, Eq)
-pub struct Triangle {
-    pub a: u64
-    pub b: u64
-    pub c: u64
-}
+pub struct Triangle { pub a: u64, pub b: u64, pub c: u64 }
 
 pub struct Mesh {
     pub frame: terrain.Frame
@@ -19,12 +15,7 @@ pub struct Mesh {
 }
 
 @derive(Copy, Eq)
-pub struct Areas {
-    pub slope: f64
-    pub plan: f64
-    pub integral: f64
-    pub perimeter: f64
-}
+pub struct Areas { pub slope: f64, pub plan: f64, pub integral: f64, pub perimeter: f64 }
 
 @derive(std.Json)
 @std.Json(rename_all: "camelCase")

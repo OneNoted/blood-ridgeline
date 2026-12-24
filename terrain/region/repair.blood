@@ -4,10 +4,7 @@ pub const LARGEST_REPAIR: u64 = 4096
 
 const MOST_STEPS: u64 = 768
 
-pub struct Repair {
-    pub grid: Grid
-    pub report: RepairReport
-}
+pub struct Repair { pub grid: Grid, pub report: RepairReport }
 
 @derive(Copy, Eq, std.Json)
 @std.Json(rename_all: "camelCase")
@@ -19,15 +16,9 @@ pub struct RepairReport {
     pub max_defect: f64 = 0.0
 }
 
-struct Unknown {
-    around: [Option<u64>; 4]
-    rim: f64
-}
+struct Unknown { around: [Option<u64>; 4], rim: f64 }
 
-struct Membrane {
-    rim: Summary = Summary {}
-    unknowns: Vec<Unknown> = []
-}
+struct Membrane { rim: Summary = Summary {}, unknowns: Vec<Unknown> = [] }
 
 priv fn membrane(grid: Grid, patch: Patch, place: Vec<u64>) -> Membrane {
     let system = Membrane {}

@@ -3,10 +3,7 @@ namespace terrain
 @derive(Copy, Eq, std.Enum)
 pub enum GapKind { Small, Large, Edge }
 
-pub struct Gaps {
-    pub patches: Patches
-    pub kinds: Vec<GapKind> = []
-}
+pub struct Gaps { pub patches: Patches, pub kinds: Vec<GapKind> = [] }
 
 @derive(Copy, Eq, std.Json)
 @std.Json(rename_all: "camelCase")

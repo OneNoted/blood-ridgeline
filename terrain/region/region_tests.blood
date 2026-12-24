@@ -38,7 +38,7 @@ test "empty ground has no patches and a band needs two limits in order" {
     assert (try Band.of(1.0, 1.0)) is .Err(.Band) && (try Band.of(0.0, std.f64.NAN)) is .Err(.Band)
 }
 
-fn shape(cols: u64, text: str) -> Outline fails { Refusal } { parts(kit.grid(cols, text), 1.0, 2.0)?.outline(0) }
+fn shape(cols: u64, text: str) -> Outline fails { Refusal } { parts(kit.grid(cols, text), 1.0, 2.0)?.outlines()[0].clone() }
 
 test "a rectangle keeps just its four corners" {
     let outline = shape(3, "1 1 1 1 1 1")?
@@ -73,14 +73,15 @@ test "nothing selected gives no features and angular grids no lengths" {
     assert text.contains("\"area\":null") && text.contains("\"perimeter\":null")
 }
 
-test "rings enclose exactly the cells of their patch" (seed: u64, mut tape: std.Tape) {
+test "rings enclose exactly the cells of their patch" (seed: u64) {
+    let dice = std.rand.seeded(seed)
     for _ in 0..20 {
-        let g = kit.random(mut tape, 8, 7, 1, 10)
+        let g = kit.random(mut dice, 8, 7, 1, 10)
         let patches = parts(g, 1.0, 2.0)?
+        let outlines = patches.outlines()
         for part in 0..patches.list.len() {
-            let outline = patches.outline(part)
-            let area = outline.rim.area
-            for hole in outline.holes { area += hole.area }
+            let area = outlines[part].rim.area
+            for hole in outlines[part].holes { area += hole.area }
             assert area == patches.list[part].cells.len().to_f64()
         }
     }
@@ -153,9 +154,10 @@ test "an empty frame stays empty and repair sizes are limited" {
     for size in [0u64, 4097] { assert (try gappy().repair(size)) is .Err(.RepairSize) }
 }
 
-test "estimates never leave the range of their rim" (seed: u64, mut tape: std.Tape) {
+test "estimates never leave the range of their rim" (seed: u64) {
+    let dice = std.rand.seeded(seed)
     for _ in 0..10 {
-        let g = kit.random(mut tape, 9, 8, 100, 35)
+        let g = kit.random(mut dice, 9, 8, 100, 35)
         let repair = g.repair(40)?
         let range = g.summary()
         for z in repair.estimates(g).heights() { assert z >= range.minimum && z <= range.maximum }

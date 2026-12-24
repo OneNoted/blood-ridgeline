@@ -1,13 +1,7 @@
 namespace terrain
 
 @derive(Copy, Eq)
-pub struct Section {
-    pub col: f64
-    pub row: f64
-    pub dx: f64
-    pub dy: f64
-    pub length: f64
-}
+pub struct Section { pub col: f64, pub row: f64, pub dx: f64, pub dy: f64, pub length: f64 }
 
 @derive(Copy)
 struct Walk {
@@ -20,20 +14,10 @@ struct Walk {
 }
 
 @derive(Copy, Eq)
-struct Arc {
-    left: f64
-    middle: f64
-    right: f64
-}
+struct Arc { left: f64, middle: f64, right: f64 }
 
 @derive(Copy)
-struct Span {
-    start: f64
-    end: f64
-    left: Option<f64>
-    middle: Option<f64>
-    right: Option<f64>
-}
+struct Span { start: f64, end: f64, left: Option<f64>, middle: Option<f64>, right: Option<f64> }
 
 pub fn Frame.section(f: Frame, from: u64, to: u64) -> Section {
     let col = f.col(from).to_f64()

@@ -1,24 +1,11 @@
 namespace commands
 
 @derive(Copy, Eq)
-pub enum Problem {
-    Missing
-    Denied
-    Folder
-    Unreadable
-    TooLarge
-    NotText { at: u64 }
-}
+pub enum Problem { Missing, Denied, Folder, Unreadable, TooLarge, NotText { at: u64 } }
 
-pub struct BadFile {
-    pub name: str
-    pub problem: Problem
-}
+pub struct BadFile { pub name: str, pub problem: Problem }
 
-pub struct BadContent {
-    pub name: str
-    pub refusal: terrain.Refusal
-}
+pub struct BadContent { pub name: str, pub refusal: terrain.Refusal }
 
 impl std.Show for Problem {
     fn show(problem: Problem, mut out: str) {

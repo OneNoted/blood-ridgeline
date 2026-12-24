@@ -6,20 +6,10 @@ const WIDEST: f64 = 6.0
 const SLACK: f64 = 1e-12
 
 @derive(Copy, Eq, std.Json)
-pub struct Position {
-    pub longitude: f64
-    pub latitude: f64
-}
+pub struct Position { pub longitude: f64, pub latitude: f64 }
 
 @derive(Copy, Eq)
-pub struct TangentPlane {
-    pub origin: Position
-    k: f64
-    sin: f64
-    cos: f64
-    radius: f64
-    height: f64
-}
+pub struct TangentPlane { pub origin: Position, k: f64, sin: f64, cos: f64, radius: f64, height: f64 }
 
 priv fn position(frame: terrain.Frame, cell: u64) -> Position {
     let p = frame.center(cell)

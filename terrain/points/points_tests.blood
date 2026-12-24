@@ -43,12 +43,13 @@ test "a search skips whole branches that lie too far away" {
     assert found.visits < 16 && found.hits[0].reading.id == 0 && found.hits[2].reading.id == 2
 }
 
-test "the index finds the same neighbors as a full sort" (seed: u64, mut tape: std.Tape) {
+test "the index finds the same neighbors as a full sort" (seed: u64) {
+    let dice = std.rand.seeded(seed)
     for _ in 0..10 {
         let readings: Vec<Reading> = []
-        for id in 0..1 + tape.pick(60) { readings.push(Reading { id, at: at(tape.pick(12).to_f64(), tape.pick(12).to_f64()), z: 0.0 }) }
-        let p = at(tape.pick(14).to_f64() - 1.0, tape.pick(14).to_f64() - 1.0)
-        let search = within(1 + tape.pick(32), tape.pick(12).to_f64())
+        for id in 0..1 + dice.below(60) { readings.push(Reading { id, at: at(dice.below(12).to_f64(), dice.below(12).to_f64()), z: 0.0 }) }
+        let p = at(dice.below(14).to_f64() - 1.0, dice.below(14).to_f64() - 1.0)
+        let search = within(1 + dice.below(32), dice.below(12).to_f64())
         let all = [Hit { reading, distance: (reading.at.x - p.x).hypot(reading.at.y - p.y) } for reading in readings]
         all.retain { hit => hit.distance <= search.radius }
         all.sort_by { a, b => a.distance.cmp(b.distance).then(a.reading.id.cmp(b.reading.id)) }

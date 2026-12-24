@@ -3,10 +3,7 @@ namespace terrain
 pub type Deadband = f64 where self >= 0.0 && self <= 2_000_000.0
 
 @derive(Copy, Eq)
-pub struct Earthwork {
-    pub cells: u64 = 0
-    pub volume: Total = Total {}
-}
+pub struct Earthwork { pub cells: u64 = 0, pub volume: Total = Total {} }
 
 pub struct Change {
     pub raw: Grid
@@ -21,19 +18,10 @@ pub struct Change {
 }
 
 @derive(Copy, Eq, std.Json)
-struct EarthworkReport {
-    cells: u64
-    area: f64
-    volume: f64
-}
+struct EarthworkReport { cells: u64, area: f64, volume: f64 }
 
 @derive(std.Json)
-struct ChangeErrors {
-    min: Sample
-    max: Sample
-    mean: f64
-    @std.Json(flatten) residuals: Residuals
-}
+struct ChangeErrors { min: Sample, max: Sample, mean: f64, @std.Json(flatten) residuals: Residuals }
 
 @derive(std.Json)
 @std.Json(rename_all: "camelCase")

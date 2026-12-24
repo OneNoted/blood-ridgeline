@@ -20,14 +20,7 @@ pub fn noise(x: f64, y: f64, scale: f64) -> f64 {
 }
 
 @derive(Copy)
-pub struct Hill {
-    rise: f64
-    x: f64
-    y: f64
-    width: f64
-    height: f64
-    skew: f64
-}
+pub struct Hill { rise: f64, x: f64, y: f64, width: f64, height: f64, skew: f64 }
 
 pub fn dome(x: f64, y: f64, width: f64, height: f64, skew: f64) -> f64 {
     let u = x / width

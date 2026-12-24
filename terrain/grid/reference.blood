@@ -2,11 +2,7 @@ namespace terrain
 
 @derive(Copy, Eq, std.Json)
 @std.Json(tag: "model", rename_all: "lowercase")
-pub enum Reference {
-    Local
-    Projected { epsg: Option<u16> }
-    Geographic { epsg: Option<u16> }
-}
+pub enum Reference { Local, Projected { epsg: Option<u16> }, Geographic { epsg: Option<u16> } }
 
 pub const WGS84: u16 = 4326
 pub const MAX_EPSG: u16 = 32766

@@ -1,0 +1,7 @@
+Package {
+    name: "ridgeline.wasm"
+    version: "0.24.0"
+    caps: []
+    deps: [Dep { name: "commands", source: .Path { path: "../commands" } }, Dep { name: "terrain", source: .Path { path: "../terrain" } }]
+    ffi: Ffi { symbols: ["desk_*"] }
+}

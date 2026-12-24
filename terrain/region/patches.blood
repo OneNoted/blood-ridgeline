@@ -1,21 +1,11 @@
 namespace terrain
 
 @derive(Copy, Eq)
-pub struct Band {
-    priv low: f64
-    priv high: f64
-}
+pub struct Band { priv low: f64, priv high: f64 }
 
-pub struct Patch {
-    pub cells: Vec<u64>
-    pub sides: u64 = 0
-}
+pub struct Patch { pub cells: Vec<u64>, pub sides: u64 = 0 }
 
-pub struct Patches {
-    pub frame: Frame
-    pub owner: Vec<Option<u64>>
-    pub list: Vec<Patch> = []
-}
+pub struct Patches { pub frame: Frame, pub owner: Vec<Option<u64>>, pub list: Vec<Patch> = [] }
 
 pub fn Band.of(low: f64, high: f64) -> Band fails { Refusal } {
     if !(low < high) || !low.is_finite() || !high.is_finite() { fail .Band }

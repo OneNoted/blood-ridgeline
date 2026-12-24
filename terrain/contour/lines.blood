@@ -1,24 +1,12 @@
 namespace terrain
 
-pub struct Isoline {
-    pub level: f64
-    pub points: Vec<Point>
-    pub closed: bool
-}
+pub struct Isoline { pub level: f64, pub points: Vec<Point>, pub closed: bool }
 
 @derive(Copy, Eq)
-struct Knot {
-    degree: u64 = 0
-    links: u64 = 0
-}
+struct Knot { degree: u64 = 0, links: u64 = 0 }
 
 @derive(Copy, Eq, std.Json)
-pub struct IsolineReport {
-    level: f64
-    closed: bool
-    length: Option<f64>
-    area: Option<f64>
-}
+pub struct IsolineReport { level: f64, closed: bool, length: Option<f64>, area: Option<f64> }
 
 @derive(Copy, Eq, std.Json)
 pub struct SegmentReport { level: f64 }

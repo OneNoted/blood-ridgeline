@@ -18,10 +18,7 @@ pub struct SunStudy {
 pub enum Light { Lit, Shade, Unknown, Night }
 
 @derive(Copy, Eq)
-pub struct SunPosition {
-    pub azimuth: f64
-    pub altitude: f64
-}
+pub struct SunPosition { pub azimuth: f64, pub altitude: f64 }
 
 @derive(Copy, Eq, std.Json)
 pub struct SunSample {
@@ -32,12 +29,7 @@ pub struct SunSample {
     pub state: Light = .Night
 }
 
-pub struct SunDay {
-    pub study: SunStudy
-    pub hours: f64
-    pub uncertain: f64
-    pub samples: Vec<SunSample>
-}
+pub struct SunDay { pub study: SunStudy, pub hours: f64, pub uncertain: f64, pub samples: Vec<SunSample> }
 
 @derive(std.Json)
 @std.Json(rename_all: "camelCase")

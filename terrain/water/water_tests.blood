@@ -47,9 +47,10 @@ fn lowest_escape(g: Grid, from: u64) -> f64 {
     height(reach[from])
 }
 
-test "the filled height is the lowest pass to open ground" (seed: u64, mut tape: std.Tape) {
+test "the filled height is the lowest pass to open ground" (seed: u64) {
+    let dice = std.rand.seeded(seed)
     for _ in 0..5 {
-        let g = kit.random(mut tape, 6, 6, 9, 8)
+        let g = kit.random(mut dice, 6, 6, 9, 8)
         let filled = g.filled()
         for cell in 0..36 { assert filled.z[cell] == (if g.z[cell] is .Some(_) { Option.Some(lowest_escape(g, cell)) } else { Option<f64>.None }) }
     }
@@ -85,9 +86,10 @@ test "a watershed agrees with the count of its cell and keeps holes" {
     assert (try flow.watershed(3)) is .Err(.Unmeasured(_))
 }
 
-test "water always runs down to an open outlet and only grows" (seed: u64, mut tape: std.Tape) {
+test "water always runs down to an open outlet and only grows" (seed: u64) {
+    let dice = std.rand.seeded(seed)
     for _ in 0..10 {
-        let g = kit.random(mut tape, 8, 7, 6, 10)
+        let g = kit.random(mut dice, 8, 7, 6, 10)
         let flow = g.flow()?
         for start in 0..g.z.len() {
             let at = start

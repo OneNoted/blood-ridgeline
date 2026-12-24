@@ -95,12 +95,13 @@ test "leveling refuses to push a height out of range" {
     assert (try merge([tile(0.0, 0.0, "0 1000000 0 -"), tile(2.0, 0.0, "0 45 - -")], .Level)) is .Err(.LeveledAway(1))
 }
 
-test "leveling recovers the offsets of tiles cut from one ground" (seed: u64, mut tape: std.Tape) {
+test "leveling recovers the offsets of tiles cut from one ground" (seed: u64) {
+    let dice = std.rand.seeded(seed)
     for _ in 0..10 {
-        let ground = kit.random(mut tape, 12, 6, 90, 10)
+        let ground = kit.random(mut dice, 12, 6, 90, 10)
         let grids: Vec<terrain.Grid> = []
         for i in 0..4 {
-            let lift = tape.pick(40).to_f64() - 20.0
+            let lift = dice.below(40).to_f64() - 20.0
             grids.push(ground.crop(i * 2, i % 2, 6, 5)?.map { z => z + lift })
         }
         let tiles = Tiles.arrange(move grids)?

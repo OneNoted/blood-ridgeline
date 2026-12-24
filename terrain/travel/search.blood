@@ -3,17 +3,9 @@ namespace terrain
 pub type Budget = f64 where self >= 0.0 && self <= 1e32
 
 @derive(Copy)
-struct Aim {
-    goal: Option<u64> = .None
-    budget: Option<f64> = .None
-    backwards: bool = false
-}
+struct Aim { goal: Option<u64> = .None, budget: Option<f64> = .None, backwards: bool = false }
 
-struct Search {
-    cost: Vec<Option<f64>>
-    parent: Vec<Option<u64>>
-    expanded: u64 = 0
-}
+struct Search { cost: Vec<Option<f64>>, parent: Vec<Option<u64>>, expanded: u64 = 0 }
 
 priv fn affordable(cost: f64, budget: Option<f64>) -> bool {
     let .Some(limit) = budget else { return true }

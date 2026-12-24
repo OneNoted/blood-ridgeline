@@ -18,26 +18,13 @@ pub struct Holdout {
 
 @derive(Copy, Eq, std.Json)
 @std.Json(rename_all: "camelCase")
-struct ErrorReport {
-    bias: f64
-    @std.Json(flatten) residuals: terrain.Residuals
-    max_abs: f64
-}
+struct ErrorReport { bias: f64, @std.Json(flatten) residuals: terrain.Residuals, max_abs: f64 }
 
 @derive(Eq, std.Json)
-struct Score {
-    predicted: u64
-    unknown: u64
-    errors: Option<ErrorReport>
-}
+struct Score { predicted: u64, unknown: u64, errors: Option<ErrorReport> }
 
 @derive(Eq, std.Json)
-pub struct Assessment {
-    observations: u64
-    nearest: Score
-    idw: Score
-    plane: Score
-}
+pub struct Assessment { observations: u64, nearest: Score, idw: Score, plane: Score }
 
 priv fn inverse_square(hits: Vec<Hit>) -> f64 {
     let total = terrain.Total {}

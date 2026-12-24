@@ -1,0 +1,38 @@
+namespace desk
+
+priv fn with_desk(id: u64, act: (mut Desk) -> u32) -> u32 {
+    let .Some(desk) = std.hot.try_box_take<Desk>(id) else { return 0 }
+    let answer = act(mut desk)
+    std.hot.box_put(id, move desk)
+    answer
+}
+
+priv fn copy(from: [u8], mut out: [u8]) -> u32 {
+    if out.len() >= from.len() { let _ = std.slice.copy_bytes(mut out, from) }
+    from.len().to_u32()
+}
+
+@export("desk_new")
+pub fn desk_new() -> u64 { std.hot.box_new(Desk {}) }
+
+@export("desk_put")
+pub fn desk_put(id: u64, name: [u8], bytes: [u8]) -> u32 {
+    with_desk(id) { mut desk =>
+        desk.put(std.text.from_utf8_lossy(name), bytes)
+        1
+    }
+}
+
+@export("desk_run")
+pub fn desk_run(id: u64, words: [u8]) -> u32 {
+    with_desk(id) { mut desk => desk.run(std.text.from_utf8_lossy(words).split("\n")).index().to_u32() }
+}
+
+@export("desk_format")
+pub fn desk_format(id: u64, mut out: [u8]) -> u32 { with_desk(id) { mut desk => copy(desk.format, mut out) } }
+
+@export("desk_answer")
+pub fn desk_answer(id: u64, mut out: [u8]) -> u32 { with_desk(id) { mut desk => copy(desk.answer, mut out) } }
+
+@export("desk_drop")
+pub fn desk_drop(id: u64) -> u32 { if std.hot.try_box_drop<Desk>(id) { 1 } else { 0 } }

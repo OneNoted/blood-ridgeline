@@ -1,10 +1,6 @@
 namespace draw
 
-pub struct Picture {
-    pub cols: u64
-    pub rows: u64
-    pub rgba: std.bytes.Bytes = std.bytes.Bytes.new()
-}
+pub struct Picture { pub cols: u64, pub rows: u64, pub rgba: std.bytes.Bytes = std.bytes.Bytes.new() }
 
 pub fn Picture.blank(f: terrain.Frame) -> Picture {
     Picture { cols: f.cols, rows: f.rows, rgba: std.bytes.Bytes.with_capacity(4 * f.len()) }

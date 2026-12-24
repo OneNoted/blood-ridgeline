@@ -1,10 +1,7 @@
 namespace terrain
 
 @derive(Copy, Eq)
-pub struct Hop {
-    pub to: u64
-    pub toward: Direction
-}
+pub struct Hop { pub to: u64, pub toward: Direction }
 
 @derive(Copy, Eq)
 pub struct Channel {
@@ -14,11 +11,7 @@ pub struct Channel {
     pub outlet: u64
 }
 
-pub struct Flow {
-    pub filled: Grid
-    pub channels: Vec<Option<Channel>>
-    pub downstream: Vec<u64> = []
-}
+pub struct Flow { pub filled: Grid, pub channels: Vec<Option<Channel>>, pub downstream: Vec<u64> = [] }
 
 @derive(Copy, Eq, cli.Value)
 pub enum FlowLayer { Direction, Accumulation, Basin, Order }

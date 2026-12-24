@@ -67,9 +67,10 @@ test "a crossing of four lines ends all of them" {
     for line in found { assert line.points.len() == 2 && !line.closed && (line.points[0] == g.frame.center(4) || line.points[1] == g.frame.center(4)) }
 }
 
-test "stitching neither loses nor repeats a segment" (seed: u64, mut tape: std.Tape) {
+test "stitching neither loses nor repeats a segment" (seed: u64) {
+    let dice = std.rand.seeded(seed)
     for _ in 0..10 {
-        let g = kit.random(mut tape, 7, 7, 9, 5).map { z => z + 0.25 }
+        let g = kit.random(mut dice, 7, 7, 9, 5).map { z => z + 0.25 }
         let segments = edges(g, "3")?
         let steps: u64 = 0
         for line in lines(g, "3")? { steps += line.points.len() - 1 }

@@ -1,6 +1,6 @@
 namespace terrain
 
-pub const MAX_BYTES: u64 = 67_108_864
+pub const MAX_BYTES: u64 = 268_435_456
 
 const GAP: str = "-9999999"
 const LONGEST_FIELD: u64 = 64
@@ -36,11 +36,7 @@ impl std.Show for AsciiFault {
     }
 }
 
-struct Words {
-    text: str
-    at: u64 = 0
-    line: u64 = 1
-}
+struct Words { text: str, at: u64 = 0, line: u64 = 1 }
 
 priv fn Words.next(mut words: Words) -> Option<str> fails { Refusal } {
     let bytes: [u8] = words.text
@@ -60,10 +56,7 @@ priv fn Words.next(mut words: Words) -> Option<str> fails { Refusal } {
 }
 
 @derive(Copy)
-struct Origin {
-    at: f64
-    centered: bool
-}
+struct Origin { at: f64, centered: bool }
 
 struct Header {
     cols: Option<u64> = .None
