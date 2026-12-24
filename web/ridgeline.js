@@ -2,10 +2,10 @@ const encoder = new TextEncoder()
 const decoder = new TextDecoder()
 
 export async function openDesk(source) {
-  const { instance } = source instanceof Response || source instanceof Promise
-    ? await WebAssembly.instantiateStreaming(source)
-    : await WebAssembly.instantiate(source)
-  const e = instance.exports
+  const module = source instanceof WebAssembly.Module ? source
+    : source instanceof Response || source instanceof Promise ? await WebAssembly.compileStreaming(source)
+      : await WebAssembly.compile(source)
+  const { exports: e } = await WebAssembly.instantiate(module)
   e.__wasm_call_ctors?.()
   const id = e.desk_new()
 
