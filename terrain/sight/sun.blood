@@ -54,7 +54,7 @@ pub fn SunStudy.position(study: SunStudy, minute: f64) -> SunPosition {
     let north = latitude.cos() * declination.sin() - latitude.sin() * declination.cos() * hour.cos()
     let up = latitude.sin() * declination.sin() + latitude.cos() * declination.cos() * hour.cos()
     let azimuth = east.atan2(north) * DEGREES
-    if azimuth < 0.0 { azimuth += 360.0 }
+    if azimuth <= 0.0 { azimuth += 360.0 }
     if azimuth >= 360.0 { azimuth = 0.0 }
     SunPosition { azimuth, altitude: snapped(up.atan2(east.hypot(north)) * DEGREES, 1e-12) }
 }

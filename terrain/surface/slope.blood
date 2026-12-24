@@ -75,7 +75,7 @@ pub fn Gradient.slope(g: Gradient) -> f64 { g.east.hypot(g.north).atan() * DEGRE
 pub fn Gradient.aspect(g: Gradient) -> Option<f64> {
     if g.east == 0.0 && g.north == 0.0 { return .None }
     let angle = (-g.east).atan2(-g.north) * DEGREES
-    if angle < 0.0 { angle += 360.0 }
+    if angle <= 0.0 { angle += 360.0 }
     .Some(if angle == 360.0 { 0.0 } else { angle })
 }
 

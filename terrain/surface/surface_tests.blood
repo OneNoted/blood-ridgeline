@@ -42,6 +42,7 @@ test "three cells fix a plane and a lone cell stays undefined" {
 test "aspect turns clockwise from north" {
     let slopes: [str; 4] = ["0 0 0 1 1 1 2 2 2", "2 1 0 2 1 0 2 1 0", "2 2 2 1 1 1 0 0 0", "0 1 2 0 1 2 0 1 2"]
     for i in 0..4 { assert kit.near(slope_of(kit.nine(slopes[i]).surface(4)).aspect() ?? -1.0, i.to_f64() * 90.0) }
+    assert std.json.encode(slope_of(kit.nine(slopes[0]).surface(4)).aspect()) == "0.0"
 }
 
 test "slopes need planar coordinates" {

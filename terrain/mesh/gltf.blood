@@ -116,7 +116,7 @@ pub fn Mesh.model(move mesh: Mesh, g: terrain.Grid, stretch: Stretch) -> Model f
     for cell in 0..g.z.len() {
         let p = local(g.frame, cell)
         let height = stored(((g.z[cell] ?? model.base) - model.base) * stretch)
-        model.corners.push(Corner { x: stored(p.x), y: height, z: -stored(p.y) })
+        model.corners.push(Corner { x: stored(p.x), y: height, z: 0.0 - stored(p.y) })
     }
     for face in model.mesh.faces {
         let outward = normal(model.corners[face.a], model.corners[face.b], model.corners[face.c])
