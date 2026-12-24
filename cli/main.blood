@@ -11,7 +11,7 @@ priv fn deliver(document: commands.Document, output: Option<str>) -> u8 needs { 
     try {
         if output is .Some(path) { save(path, document.bytes)? }
         else if !document.format.is_text() && std.sys.Stdio.is_tty(STDOUT) {
-            return complain("${document.format.name()} is binary, write it to a file with -o")
+            return complain("the result is a binary ${document.format.name()}, write it to a file with -o")
         } else { let _ = std.sys.Stdio.write_out_or_broken_pipe(document.bytes)? }
         0
     } catch { std.sys.IoError { path, kind } => complain("cannot write $path: $kind") }

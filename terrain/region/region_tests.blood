@@ -73,7 +73,7 @@ test "nothing selected gives no features and angular grids no lengths" {
     assert text.contains("\"area\":null") && text.contains("\"perimeter\":null")
 }
 
-test "rings enclose exactly the cells of their patch" (mut tape: std.Tape) {
+test "rings enclose exactly the cells of their patch" (seed: u64, mut tape: std.Tape) {
     for _ in 0..20 {
         let g = kit.random(mut tape, 8, 7, 1, 10)
         let patches = parts(g, 1.0, 2.0)?
@@ -153,7 +153,7 @@ test "an empty frame stays empty and repair sizes are limited" {
     for size in [0u64, 4097] { assert (try gappy().repair(size)) is .Err(.RepairSize) }
 }
 
-test "estimates never leave the range of their rim" (mut tape: std.Tape) {
+test "estimates never leave the range of their rim" (seed: u64, mut tape: std.Tape) {
     for _ in 0..10 {
         let g = kit.random(mut tape, 9, 8, 100, 35)
         let repair = g.repair(40)?

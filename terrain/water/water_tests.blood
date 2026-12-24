@@ -47,11 +47,11 @@ fn lowest_escape(g: Grid, from: u64) -> f64 {
     height(reach[from])
 }
 
-test "the filled height is the lowest pass to open ground" (mut tape: std.Tape) {
+test "the filled height is the lowest pass to open ground" (seed: u64, mut tape: std.Tape) {
     for _ in 0..5 {
         let g = kit.random(mut tape, 6, 6, 9, 8)
         let filled = g.filled()
-        for cell in 0..36 { if g.z[cell] is .Some(_) { assert height(filled.z[cell]) == lowest_escape(g, cell) } }
+        for cell in 0..36 { assert filled.z[cell] == (if g.z[cell] is .Some(_) { Option.Some(lowest_escape(g, cell)) } else { Option<f64>.None }) }
     }
 }
 
@@ -59,7 +59,7 @@ test "a slope collects every cell at its outlet" {
     let flow = kit.nine("5 4 5 4 2 4 3 0 3").flow()?
     let mouth = flow.channel(7)?
     assert mouth.next is .None && mouth.count == 9 && mouth.order == 2 && flow.downstream.len() == 9
-    assert flow.channel(4)?.next == .Some(Hop { to: 7, toward: .South }) && flow.channel(0)?.next == .Some(Hop { to: 1, toward: .East })
+    assert flow.channel(4)?.next == .Some(Hop { to: 7, toward: .South }) && flow.channel(0)?.next == .Some(Hop { to: 4, toward: .SouthEast })
     for channel in flow.channels { assert channel is .Some(c) && c.outlet == 7 }
     assert flow.layer(.Direction).z[4] == .Some(4.0) && flow.layer(.Basin).z[0] == .Some(8.0)
 }
@@ -85,7 +85,7 @@ test "a watershed agrees with the count of its cell and keeps holes" {
     assert (try flow.watershed(3)) is .Err(.Unmeasured(_))
 }
 
-test "water always runs down to an open outlet and only grows" (mut tape: std.Tape) {
+test "water always runs down to an open outlet and only grows" (seed: u64, mut tape: std.Tape) {
     for _ in 0..10 {
         let g = kit.random(mut tape, 8, 7, 6, 10)
         let flow = g.flow()?

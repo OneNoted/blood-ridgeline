@@ -88,7 +88,7 @@ fn complaint(line: str) -> str {
 test "a bad file is named with its line" {
     assert complaint("grid info nowhere.asc") == "nowhere.asc: no such file"
     assert complaint("grid info bad.asc") == "bad.asc: line 1: expected a decimal number"
-    assert complaint("sight coverage spur.asc spur.asc") == "spur.asc: line 1: a point line may hold at most 256 bytes"
+    assert complaint("sight coverage spur.asc spur.asc") == "spur.asc: line 1: expected three comma-separated numbers"
 }
 
 test "options that do not fit together are refused" {

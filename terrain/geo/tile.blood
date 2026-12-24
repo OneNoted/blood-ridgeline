@@ -5,8 +5,6 @@ const FINE: u64 = 3601
 const OVERVIEW: u64 = 401
 const GAP: i16 = -32768
 
-pub const MAX_TILE_BYTES: u64 = FINE * FINE * 2
-
 @derive(Copy, Eq)
 pub enum TileFault { Size, Name, Corner, Window }
 

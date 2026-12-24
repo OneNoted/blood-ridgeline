@@ -53,7 +53,7 @@ test "binary data never reaches a terminal" {
         std.sys.write_text("hill.asc", HILL)?
         std.sys.Stdio.Capture.set_tty(true)
         let shown = attempt("draw relief hill.asc")?
-        assert shown.status == 2 && shown.out == "" && shown.err == "ridgeline: Png is binary, write it to a file with -o\n"
+        assert shown.status == 2 && shown.out == "" && shown.err == "ridgeline: the result is a binary png, write it to a file with -o\n"
         assert attempt("grid info hill.asc")?.status == 0
     }
 }

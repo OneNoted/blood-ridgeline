@@ -51,7 +51,7 @@ test "exact half coverage survives a repeating scale ratio" {
     assert result.z[0] == .Some(4.0) && result.z[5] is .None
 }
 
-test "area averages conserve the volume of a covered survey" (mut tape: std.Tape) {
+test "area averages conserve the volume of a covered survey" (seed: u64, mut tape: std.Tape) {
     for _ in 0..10 {
         let g = kit.random(mut tape, 6, 4, 50, 0)
         let coarse = g.aligned(frame(5, 5, 3.0, -1.0, -2.0), area(0.0))?

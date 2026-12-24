@@ -71,7 +71,7 @@ test "terrain that cannot be printed is refused" {
     for scale in [0.0f64, 1001.0] { assert Stretch.check(scale) is .None }
 }
 
-test "a printed relief holds the volume under its triangles" (mut tape: std.Tape) {
+test "a printed relief holds the volume under its triangles" (seed: u64, mut tape: std.Tape) {
     for _ in 0..10 {
         let g = kit.random(mut tape, 6, 6, 20, 0).map { z => z + 1.0 }
         assert (solid(g, 0.0, 1.0)?.report().volume - Mesh.over(g)?.areas(g).integral).abs() < 1e-6

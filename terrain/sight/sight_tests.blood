@@ -79,7 +79,7 @@ test "observers and targets must be measured" {
     assert (try sight(g, 0, 1, 1.0, 1.0)) is .Err(.Unmeasured(_)) && (try viewshed(g, 1, 1.0, 1.0, 8.0)) is .Err(.Unmeasured(_))
 }
 
-test "with equal heights above the ground, seeing is mutual" (mut tape: std.Tape) {
+test "with equal heights above the ground, seeing is mutual" (seed: u64, mut tape: std.Tape) {
     for _ in 0..10 {
         let g = kit.random(mut tape, 6, 6, 9, 5)
         for _ in 0..20 {
@@ -161,7 +161,7 @@ test "missing cells carry no demand and weights are whole numbers" {
     assert (try g.demand(Grid { frame: g.frame, z: kit.heights("- 0.5 4 9") })) is .Err(.Demand)
 }
 
-test "a plan counts exactly what a direct count finds" (mut tape: std.Tape) {
+test "a plan counts exactly what a direct count finds" (seed: u64, mut tape: std.Tape) {
     for _ in 0..20 {
         let masks: Vec<u64> = []
         let demand: Vec<u64> = []

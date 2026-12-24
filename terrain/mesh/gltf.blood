@@ -23,7 +23,7 @@ struct Attributes {
     @std.Json(rename: "COLOR_0") color: u64
 }
 
-@derive(std.Json)
+@derive(Copy, std.Json)
 struct Primitive {
     attributes: Attributes
     indices: u64
@@ -40,7 +40,7 @@ struct Roughness {
     roughness_factor: u64
 }
 
-@derive(std.Json)
+@derive(Copy, std.Json)
 @std.Json(rename_all: "camelCase")
 struct Material {
     double_sided: bool

@@ -57,7 +57,7 @@ test "a route to its own start is a point" {
     assert route.cells == [3] && route.cost == 0.0 && route.ground == 0.0 && std.json.encode(plane.route_report(route)).contains("\"Point\"")
 }
 
-test "the estimate never exceeds a step plus the estimate from there" (mut tape: std.Tape) {
+test "the estimate never exceeds a step plus the estimate from there" (seed: u64, mut tape: std.Tape) {
     for _ in 0..10 {
         let hills = land(kit.random(mut tape, 4, 4, 12, 10))?
         for goal in 0..16 {
@@ -88,7 +88,7 @@ fn relaxed(land: Land, start: u64) -> Vec<Option<f64>> {
     costs
 }
 
-test "routes cost as much as relaxing every step until nothing changes" (mut tape: std.Tape) {
+test "routes cost as much as relaxing every step until nothing changes" (seed: u64, mut tape: std.Tape) {
     for round in 0..8 {
         let g = kit.random(mut tape, 6, 5, 10, 14)
         let hills = land(g, Habits { flat: round % 2 == 1, steepest: if round % 4 > 1 { .Some(150.0) } else { .None } })?
@@ -195,7 +195,7 @@ test "a tour of twelve stops finds the straight way" {
     assert tour.route.cost == 11.0 && tour.visits.len() == 12 && tour.visits[11].vertex == 11
 }
 
-test "no other order of the stops is cheaper" (mut tape: std.Tape) {
+test "no other order of the stops is cheaper" (seed: u64, mut tape: std.Tape) {
     let hills = land(kit.random(mut tape, 6, 6, 9, 0))?
     let stops: Vec<u64> = [0, 9, 17, 26, 35]
     let best = hills.tour(stops, .Open)?.route.cost
@@ -234,7 +234,7 @@ test "a low end stays dry until the sill opens" {
     assert lock.crossing(8, 9, .Some(8))?.first_blocked == .Some(1.0)
 }
 
-test "the last crossing holds just below its stage and is cut at it" (mut tape: std.Tape) {
+test "the last crossing holds just below its stage and is cut at it" (seed: u64, mut tape: std.Tape) {
     for _ in 0..10 {
         let g = kit.random(mut tape, 6, 5, 12, 5)
         let hills = land(g)?

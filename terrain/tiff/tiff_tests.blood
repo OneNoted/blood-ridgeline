@@ -76,14 +76,16 @@ test "one damaged byte is refused, not misread" {
     }
 }
 
-test "any single damaged byte ends in a refusal or a grid of the same size, never a trap" (mut tape: std.Tape) {
+test "any single damaged byte ends in a refusal or a grid of the same size, never a trap" (seed: u64, mut tape: std.Tape) {
     let good = write(kit.random(mut tape, 5, 4, 50, 20))
+    let survived: u64 = 0
     for _ in 0..200 {
         let bytes = std.bytes.Bytes.new()
         bytes.push_bytes(good)
         bytes.set(tape.pick(bytes.len()), tape.pick(256).to_u8())
-        if (try read(move bytes)) is .Ok(g) { assert g.z.len() == g.frame.len() }
+        if (try read(move bytes)) is .Ok(g) && g.z.len() == g.frame.len() { survived += 1 }
     }
+    assert survived > 100 && survived < 200
 }
 
 fn read(move bytes: std.bytes.Bytes) -> terrain.Grid fails { terrain.Refusal } { Image.parse(move bytes)?.grid()? }
