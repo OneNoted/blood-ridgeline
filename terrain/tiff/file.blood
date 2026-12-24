@@ -60,7 +60,8 @@ pub enum Fault {
     Model
     Doubles(u64)
     Transform
-    Spacing
+    Scale
+    Oblong
     Vertical
     Placed
 }
@@ -91,7 +92,8 @@ impl std.Show for Fault {
             .Model => "incompatible GeoTIFF coordinate model and reference codes",
             .Doubles(tag) => "expected finite doubles in TIFF tag $tag",
             .Transform => "transform matrices are unsupported",
-            .Spacing => "expected positive square cells",
+            .Scale => "expected cells with a positive width and height",
+            .Oblong => "the cells are not square, even them out with grid square",
             .Vertical => "vertical scaling and offsets are unsupported",
             .Placed => "explicit placement requires an unregistered TIFF",
         })

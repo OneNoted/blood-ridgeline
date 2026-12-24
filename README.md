@@ -6,7 +6,7 @@ Ridgeline is a terrain analysis tool for elevation grids: it plans walking route
 
 [![A block of sea with a mountainous island in it. A red path runs along the last dry ridge between two summits, and a staff beside it shows the water at 100 meters.](docs/ridgeline.webp)](https://onenoted.github.io/blood-ridgeline/)
 
-How high can the sea rise before the path is cut? [Raise it and see](https://onenoted.github.io/blood-ridgeline/), on this made-up island or on an elevation grid of your own.
+How high can the sea rise before the path is cut? [Raise it and see](https://onenoted.github.io/blood-ridgeline/), on this made-up island or on an elevation grid of your own. Tiles from Copernicus DEM, USGS 3DEP and swissALTI3D open as they come.
 
 ## What you can do with it
 
@@ -89,7 +89,7 @@ The tests compare the clever algorithms with slow and obvious ones on random gri
 
 - Water stands still. There are no waves, tides, currents or hours, so this is no flood forecast.
 - Travel costs compare one way with another. They were not measured on walkers.
-- GeoTIFFs must have one band and square cells, and a grid may have 4,096 cells per side. BigTIFF and rotated rasters are refused.
+- A grid may have 4,096 cells per side. GeoTIFFs must have one band. BigTIFF and rotated rasters are refused.
 - Slopes, routes, water and sight need a grid in meters or another length. [Project](docs/projection.md) a grid in degrees first.
 - Blood is pre-alpha, and Ridgeline moves with it.
 

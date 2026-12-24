@@ -94,6 +94,12 @@ test "coarsening averages measured cells and keeps empty blocks missing" {
     assert (try kit.plane().coarsen(2)) is .Err(.CoarsenFactor)
 }
 
+test "trimming keeps the northwest and whole blocks" {
+    let g = kit.grid(5, "1 2 3 4 9 5 6 7 8 9 9 9 9 9 9", cell: 2.0, west: 10.0, south: 20.0).trimmed(2)?
+    assert g.z == kit.heights("1 2 3 4 5 6 7 8") && g.frame.west == 10.0 && g.frame.south == 22.0 && g.coarsen(2)?.z == kit.heights("3.5 5.5")
+    assert (try g.trimmed(5)) is .Err(.Crop) && (try g.trimmed(0)) is .Err(.CoarsenFactor)
+}
+
 test "bilinear samples follow a plane and hold their value at the outer edge" {
     let g = kit.plane()
     assert g.height_at(Point { x: -3.0, y: 9.0 }, .Linear)? == .Some(10.0)

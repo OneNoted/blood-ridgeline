@@ -40,6 +40,7 @@ pub enum GridCommand {
     Coarsen {
         source: Source
         @cli.Command(positional: true, help: "Old cells along each side of a new one") factor: u64
+        @cli.Command(help: "Leave out eastern columns and southern rows that do not fill a block") trim: bool
     }
     @cli.Command(help: "Resample onto the frame of another grid")
     Align {
@@ -58,6 +59,8 @@ pub enum GridCommand {
     }
     @cli.Command(help: "Describe how a TIFF stores its samples")
     Layout { @cli.Command(positional: true, help: "TIFF file") file: str }
+    @cli.Command(help: "Resample a GeoTIFF with oblong cells to square ones")
+    Square { @cli.Command(positional: true, help: "GeoTIFF file") file: str }
     @cli.Command(help: "Give an unregistered TIFF a position")
     Place {
         @cli.Command(positional: true, help: "TIFF file") file: str
@@ -88,7 +91,10 @@ pub fn GridCommand.run(command: GridCommand) -> Document needs { Files } fails {
         .Sample { source, at, by } => json(Reading { x: at.x, y: at.y, method: by, z: source.read()?.height_at(at.point(), by)? }),
         .Crop { source, at, cols, rows } => raster(source.read()?.crop(at.col, at.row, cols, rows)?),
         .Refine { source, factor } => raster(source.read()?.refine(factor)?),
-        .Coarsen { source, factor } => raster(source.read()?.coarsen(factor)?),
+        .Coarsen { source, factor, trim } => {
+            let grid = source.read()?
+            raster(if trim { grid.trimmed(factor)?.coarsen(factor)? } else { grid.coarsen(factor)? })
+        },
         .Align { source, template, by, least } => {
             let how = alignment(by, least)?
             raster(source.read()?.aligned(read_grid(template)?.frame, how)?)
@@ -102,6 +108,7 @@ pub fn GridCommand.run(command: GridCommand) -> Document needs { Files } fails {
             binary(.Tiff, tiff.write(grid))
         },
         .Layout(file) => json(read_image(file)?.layout()),
+        .Square(file) => binary(.Tiff, tiff.write(read_image(file)?.squared()?)),
         .Place { file, corner, cell } => raster(read_image(file)?.placed(corner.point(), cell)?),
     }
 }

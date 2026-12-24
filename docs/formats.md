@@ -38,7 +38,7 @@ ridgeline grid ascii examples/notch.asc -o normalized.asc
 
 The default bilinear sample at (440, 150) is 56.5. A missing neighbor with positive weight makes the result null. Values extend from the first and last centers out to the map edges. Nearest sampling on a boundary favors the eastern or southern cell.
 
-Crops take a starting column, row, width and height. Refinement divides the cell size by the given integer and uses bilinear interpolation at new centers. Coarsening averages measured heights within each block. Its factor must divide both dimensions. Output grids use lower-left corner registration and `-9999999` for gaps, leaving `-9999` available as a measured value.
+Crops take a starting column, row, width and height. Refinement divides the cell size by the given integer and uses bilinear interpolation at new centers. Coarsening averages measured heights within each block. Its factor must divide both dimensions, or `--trim` leaves out the eastern columns and southern rows that do not fill a block. Output grids use lower-left corner registration and `-9999999` for gaps, leaving `-9999` available as a measured value.
 
 To put two surveys with different cells on one frame, see [repeated surveys](changes.md).
 
@@ -63,4 +63,6 @@ The reader expects a square ModelPixelScale and one ModelTiepoint. It accounts f
 
 Use `grid layout FILE.tif` to inspect byte order, sample encoding, compression, the size of strips or tiles and the presence of map tags before interpreting elevations. It validates one classic single-band image with a top-left origin and disjoint ranges for its blocks and metadata. The diagnostic also works on rasters without coordinates.
 
-BigTIFF, JPEG and LERC are refused, and so are cells that are wider than tall, as in Copernicus tiles north of 50 degrees. GDAL writes a file that fits: `gdalwarp -tr 0.0002777777777777778 0.0002777777777777778 in.tif out.tif`.
+BigTIFF, JPEG and LERC are refused.
+
+Every command expects square cells. Copernicus tiles north of 50 degrees have cells that span more longitude than latitude. `grid square FILE.tif -o square.tif` resamples such a file at the finer of its two spacings with bilinear interpolation and keeps its coordinate reference.

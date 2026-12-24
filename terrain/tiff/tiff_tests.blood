@@ -298,6 +298,17 @@ test "a tile left out is a gap when the file declares one" {
     assert (try Image.parse(move bytes)) is .Err(.Tiff(.Blocks))
 }
 
+test "oblong cells are evened out on request" {
+    let image = survey(false)?
+    image.file.bytes.put_u64_le(158, 1.0f64.to_bits())
+    assert (try image.grid()) is .Err(.Tiff(.Oblong))
+    let even = image.squared()?
+    assert even.frame.cols == 4 && even.frame.rows == 2 && even.frame.cell == 1.0
+    assert even.frame.west == 99.0 && even.frame.east() == 103.0 && even.frame.north() == 202.0 && even.frame.south == 200.0
+    assert even.z == kit.heights("- - - 5 7 7.5 8.5 9") && even.frame.crs == .Projected(.Some(32630))
+    assert survey(false)?.squared()? == survey(false)?.grid()?
+}
+
 test "smaller copies after the image are skipped and a second image is refused" {
     for (kind, fine) in [(1u64, true), (4, true), (0, false)] {
         let bytes = strips(false)

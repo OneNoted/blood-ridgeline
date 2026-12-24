@@ -72,19 +72,19 @@ priv fn geo_keys(file: File) -> GeoKeys fails { terrain.Refusal } {
     GeoKeys { crs: codes.reference()?, point }
 }
 
-priv fn registered_frame(image: Image) -> terrain.Frame fails { terrain.Refusal } {
-    let file = image.file
+@derive(Copy, Eq)
+struct Registration { crs: terrain.Reference, west: f64, across: f64, down: f64, tie_row: f64, tie_y: f64 }
+
+priv fn registration(file: File) -> Registration fails { terrain.Refusal } {
     if file.has(TRANSFORM) { fail .Tiff(.Transform) }
     let keys = geo_keys(file)?
     let scale = file.doubles(PIXEL_SCALE, 3)?
     let tie = file.doubles(TIEPOINT, 6)?
-    let cell = scale[0]
-    if !(cell > 0.0) || (cell - scale[1]).abs() > cell * 1e-9 { fail .Tiff(.Spacing) }
+    let (across, down) = (scale[0], scale[1])
+    if !(across > 0.0 && down > 0.0) { fail .Tiff(.Scale) }
     if (scale[2] != 0.0 && scale[2] != 1.0) || tie[2] != 0.0 || tie[5] != 0.0 { fail .Tiff(.Vertical) }
     let shift = if keys.point { 0.5 } else { 0.0 }
-    terrain.Frame {
-        cols: image.cols, rows: image.rows, cell, crs: keys.crs,
-        west: tie[3] - (tie[0] + shift) * cell,
-        south: tie[4] + (tie[1] + shift - image.rows.to_f64()) * cell,
-    }
+    Registration { crs: keys.crs, across, down, west: tie[3] - (tie[0] + shift) * across, tie_row: tie[1] + shift, tie_y: tie[4] }
 }
+
+priv fn south_after(at: Registration, rows: f64) -> f64 { at.tie_y + (at.tie_row - rows) * at.down }

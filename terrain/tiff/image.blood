@@ -193,7 +193,28 @@ priv fn decode(image: Image, frame: terrain.Frame) -> terrain.Grid fails { terra
     grid
 }
 
-pub fn Image.grid(image: Image) -> terrain.Grid fails { terrain.Refusal } { decode(image, registered_frame(image)?)? }
+pub fn Image.grid(image: Image) -> terrain.Grid fails { terrain.Refusal } {
+    let at = registration(image.file)?
+    if (at.across - at.down).abs() > at.across * 1e-9 { fail .Tiff(.Oblong) }
+    decode(image, terrain.Frame { cols: image.cols, rows: image.rows, west: at.west, south: south_after(at, image.rows.to_f64()), cell: at.across, crs: at.crs })?
+}
+
+pub fn Image.squared(image: Image) -> terrain.Grid fails { terrain.Refusal } {
+    let at = registration(image.file)?
+    let cell = at.across.min(at.down)
+    let (wide, tall) = (at.across / cell, at.down / cell)
+    let cols = (image.cols.to_f64() * wide + 1e-6).min(1e9).to_u64()
+    let rows = (image.rows.to_f64() * tall + 1e-6).min(1e9).to_u64()
+    let frame = terrain.Frame { cols, rows, west: at.west, south: south_after(at, rows.to_f64() / tall), cell, crs: at.crs }
+    frame.check()?
+    let source = decode(image, terrain.Frame { cols: image.cols, rows: image.rows, west: 0.0, south: 0.0, cell: 1.0 })?
+    let even = terrain.Grid { frame }
+    for row in 0..rows {
+        let y = (row.to_f64() + 0.5) / tall - 0.5
+        for col in 0..cols { even.z.push(source.bilinear((col.to_f64() + 0.5) / wide - 0.5, y)) }
+    }
+    even
+}
 
 pub fn Image.placed(image: Image, corner: terrain.Point, cell: f64) -> terrain.Grid fails { terrain.Refusal } {
     for tag in [PIXEL_SCALE, TIEPOINT, TRANSFORM, GEO_KEYS] { if image.file.has(tag) { fail .Tiff(.Placed) } }

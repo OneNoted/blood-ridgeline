@@ -108,6 +108,12 @@ priv fn block_mean(g: Grid, first: u64, factor: u64) -> Option<f64> {
     if count == 0 { .None } else { .Some(mean) }
 }
 
+pub fn Grid.trimmed(g: Grid, factor: u64) -> Grid fails { Refusal } {
+    let f = g.frame
+    if factor == 0 { fail .CoarsenFactor }
+    g.crop(0, 0, f.cols - f.cols % factor, f.rows - f.rows % factor)?
+}
+
 pub fn Grid.coarsen(g: Grid, factor: u64) -> Grid fails { Refusal } {
     let f = g.frame
     if factor == 0 || f.cols % factor != 0 || f.rows % factor != 0 { fail .CoarsenFactor }
