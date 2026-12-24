@@ -1,0 +1,157 @@
+namespace terrain
+
+pub const MAX_BYTES: u64 = 67_108_864
+
+const GAP: str = "-9999999"
+const LONGEST_FIELD: u64 = 64
+
+@derive(Eq)
+pub enum AsciiFault {
+    Control
+    LongField
+    NotNumber
+    NotCount
+    Repeated(str)
+    Incomplete
+    MixedCorners
+    Height
+    TooFew { expected: u64, found: u64 }
+    TooMany { expected: u64 }
+}
+
+impl std.Show for AsciiFault {
+    fn show(fault: AsciiFault, mut out: str) {
+        out.push(match fault {
+            .Control => "invalid whitespace",
+            .LongField => "field exceeds $LONGEST_FIELD bytes",
+            .NotNumber => "expected a decimal number",
+            .NotCount => "expected an unsigned integer",
+            .Repeated(name) => "duplicate $name header",
+            .Incomplete => "incomplete ASCII grid header",
+            .MixedCorners => "use two corner coordinates or two center coordinates",
+            .Height => "elevation outside -1000000..1000000",
+            .TooFew { expected, found } => "expected $expected elevations, found $found",
+            .TooMany { expected } => "unexpected data after $expected elevations",
+        })
+    }
+}
+
+struct Words {
+    text: str
+    at: u64 = 0
+    line: u64 = 1
+}
+
+priv fn Words.next(mut words: Words) -> Option<str> fails { Refusal } {
+    let bytes: [u8] = words.text
+    while words.at < bytes.len() && bytes[words.at] <= ' ' {
+        match bytes[words.at] {
+            '\n' => words.line += 1,
+            ' ' | '\t' | '\r' => {},
+            _ => fail .Ascii { line: words.line, fault: .Control },
+        }
+        words.at += 1
+    }
+    let start = words.at
+    while words.at < bytes.len() && bytes[words.at] > ' ' { words.at += 1 }
+    if words.at == start { return .None }
+    if words.at - start > LONGEST_FIELD { fail .Ascii { line: words.line, fault: .LongField } }
+    .Some(words.text[start..words.at].clone())
+}
+
+@derive(Copy)
+struct Origin {
+    at: f64
+    centered: bool
+}
+
+struct Header {
+    cols: Option<u64> = .None
+    rows: Option<u64> = .None
+    west: Option<Origin> = .None
+    south: Option<Origin> = .None
+    cell: Option<f64> = .None
+    gap: Option<f64> = .None
+}
+
+pub fn finite(text: str) -> Option<f64> {
+    let .Ok(value) = (try std.num.parse_f64(text)) else { return .None }
+    if value.is_finite() { .Some(value) } else { .None }
+}
+
+priv fn number(text: str) -> f64 fails { AsciiFault } { finite(text) ?? fail .NotNumber }
+
+priv fn whole(text: str) -> u64 fails { AsciiFault } { std.num.parse_u64(text) ?? fail .NotCount }
+
+priv fn once<T: Copy>(mut slot: Option<T>, name: str, value: T) fails { AsciiFault } {
+    if slot is .Some(_) { fail .Repeated(name.clone()) }
+    slot = .Some(value)
+}
+
+priv fn Header.set(mut h: Header, name: str, value: str) fails { AsciiFault } {
+    match name {
+        "ncols" => once(mut h.cols, name, whole(value)?)?,
+        "nrows" => once(mut h.rows, name, whole(value)?)?,
+        "xllcorner" | "xllcenter" => once(mut h.west, name, Origin { at: number(value)?, centered: name.ends_with("center") })?,
+        "yllcorner" | "yllcenter" => once(mut h.south, name, Origin { at: number(value)?, centered: name.ends_with("center") })?,
+        "cellsize" => once(mut h.cell, name, number(value)?)?,
+        _ => once(mut h.gap, name, number(value)?)?,
+    }
+}
+
+const NAMES: [str; 8] = ["ncols", "nrows", "xllcorner", "xllcenter", "yllcorner", "yllcenter", "cellsize", "nodata_value"]
+
+priv fn Header.frame(h: Header) -> Frame fails { AsciiFault } {
+    let .Some(cols) = h.cols else { fail .Incomplete }
+    let .Some(rows) = h.rows else { fail .Incomplete }
+    let .Some(west) = h.west else { fail .Incomplete }
+    let .Some(south) = h.south else { fail .Incomplete }
+    let .Some(cell) = h.cell else { fail .Incomplete }
+    if west.centered != south.centered { fail .MixedCorners }
+    let shift = if west.centered { cell * 0.5 } else { 0.0 }
+    Frame { cols, rows, west: west.at - shift, south: south.at - shift, cell }
+}
+
+pub fn Grid.from_ascii(text: str) -> Grid fails { Refusal } {
+    if text.len() > MAX_BYTES { fail .LargeFile }
+    let words = Words { text: text.clone() }
+    let header = Header {}
+    let word = words.next()?
+    while word is .Some(raw) {
+        let name = std.text.ascii_lower_str(raw)
+        if !NAMES.any({ known => known == name }) { break }
+        let value = words.next()? ?? ""
+        try { header.set(name, value)? } catch { fault => fail .Ascii { line: words.line, fault } }
+        word = words.next()?
+    }
+    let frame = try { header.frame()? } catch { fault => fail .Ascii { line: words.line, fault } }
+    frame.check()?
+    let gap = header.gap ?? -9999.0
+    let grid = Grid { frame }
+    for found in 0..frame.len() {
+        let .Some(raw) = word else { fail .Ascii { line: words.line, fault: .TooFew { expected: frame.len(), found } } }
+        let .Some(value) = finite(raw) else { fail .Ascii { line: words.line, fault: .NotNumber } }
+        if value == gap { grid.z.push(.None) }
+        else if value.abs() <= MAX_HEIGHT { grid.z.push(.Some(value)) }
+        else { fail .Ascii { line: words.line, fault: .Height } }
+        word = words.next()?
+    }
+    if word is .Some(_) { fail .Ascii { line: words.line, fault: .TooMany { expected: frame.len() } } }
+    grid
+}
+
+pub fn Grid.to_ascii(g: Grid) -> str {
+    let f = g.frame
+    let text = "ncols ${f.cols}\nnrows ${f.rows}\nxllcorner "
+    text.push_f64_shortest_compact(f.west)
+    text.push("\nyllcorner ")
+    text.push_f64_shortest_compact(f.south)
+    text.push("\ncellsize ")
+    text.push_f64_shortest_compact(f.cell)
+    text.push("\nNODATA_value $GAP")
+    for cell in 0..g.z.len() {
+        text.push(if f.col(cell) == 0 { "\n" } else { " " })
+        if g.z[cell] is .Some(height) { text.push_f64_shortest_compact(height) } else { text.push(GAP) }
+    }
+    text
+}

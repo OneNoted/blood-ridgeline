@@ -1,0 +1,66 @@
+namespace atlas
+
+pub const MOST_CELLS: u64 = 65_536
+
+@derive(std.Json)
+pub struct Bundle {
+    version: u64
+    frame: terrain.Info
+    interval: f64
+    sites: Vec<Site>
+    z: Vec<Option<f64>>
+    friction: Vec<Option<f64>>
+    @std.Json(omit_empty) bed: Vec<Option<f64>>
+    slope: Vec<Option<f64>>
+    aspect: Vec<Option<f64>>
+    relief: str
+    drainage: terrain.FlowReport
+    filled: Vec<Option<f64>>
+    to: Vec<Option<u64>>
+    count: Vec<Option<u64>>
+    order: Vec<Option<u64>>
+    @std.Json(omit_empty) spill: Vec<Option<f64>>
+    @std.Json(omit_empty) storage: Option<terrain.Storage>
+    contours: geojson.Collection<terrain.IsolineReport>
+}
+
+pub fn hundredths(low: f64, high: f64) -> Vec<f64> {
+    let levels: Vec<f64> = [low]
+    for i in 1..100 {
+        let level = low + (high - low) * i.to_f64() / 100.0
+        if level > levels[levels.len() - 1] && level < high { levels.push(level) }
+    }
+    if high > low { levels.push(high) }
+    levels
+}
+
+pub fn Survey.bundle(survey: Survey, interval: f64) -> Bundle fails { terrain.Refusal } {
+    let land = survey.land
+    land.frame.planar()?
+    if land.z.len() > MOST_CELLS { fail .LargeAtlas }
+    if land.heights().is_empty() { fail .NoHeights }
+    let ground = survey.ground()
+    let lines = if ground.regular_levels(interval)? is .Some(levels) { ground.isolines(levels)? } else { [] }
+    let flow = land.flow()?
+    let flooded = !ground.inlets().is_empty()
+    let spill: Vec<Option<f64>> = []
+    let storage: Option<terrain.Storage> = .None
+    if flooded {
+        let flood = ground.connected_water(.None)?
+        let heights = ground.summary()
+        let low = if survey.bed is .Some(_) { 0.0 } else { heights.minimum }
+        storage = .Some(flood.storage(ground, terrain.Levels.of(hundredths(low, heights.maximum))?))
+        spill = flood.level.z
+    }
+    let to: Vec<Option<u64>> = []
+    for cell in 0..flow.channels.len() { to.push(flow.channels[cell].map { move c => c.next.map_or(cell) { move hop => hop.to } }) }
+    Bundle {
+        version: 1, frame: land.info(), interval, sites: survey.sites(), z: land.z.clone(),
+        friction: if survey.friction is .Some(cover) { cover.z.clone() } else { [] },
+        bed: if survey.bed is .Some(bed) { bed.z.clone() } else { [] },
+        slope: land.layer(.Slope)?.z, aspect: land.layer(.Aspect)?.z,
+        relief: draw.map(land, survey.bed).data_url(), drainage: flow.report(land), filled: flow.filled.z.clone(), to,
+        count: [c.map { move c => c.count } for c in flow.channels], order: [c.map { move c => c.order } for c in flow.channels],
+        spill, storage, contours: ground.contour_report(lines),
+    }
+}

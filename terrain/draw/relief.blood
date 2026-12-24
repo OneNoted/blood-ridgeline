@@ -1,0 +1,64 @@
+namespace draw
+
+pub const HIGHEST_CHANGE: f64 = 2_000_000.0
+
+priv fn lit(g: terrain.Grid, cell: u64, sun: Sun, ambient: f64, direct: f64) -> f64 {
+    if g.surface(cell).gradient is .Some(slope) { ambient + direct * sun.on(slope) } else { 1.0 }
+}
+
+pub fn relief(g: terrain.Grid, range: HeightRange) -> Picture fails { terrain.Refusal } {
+    g.frame.planar()?
+    let sun = Sun.at(terrain.Bearing(315.0), terrain.Altitude(45.0))
+    let picture = Picture.blank(g.frame)
+    for cell in 0..g.z.len() {
+        if g.z[cell] is .Some(z) { picture.paint(height_color(range.share(z)), lit(g, cell, sun, 0.56, 0.57)) } else { picture.skip() }
+    }
+    picture
+}
+
+pub fn map(land: terrain.Grid, bed: Option<terrain.Grid>) -> Picture {
+    let sun = Sun.at(terrain.Bearing(315.0), terrain.Altitude(42.0))
+    let range = HeightRange.of(land)
+    let picture = Picture.blank(land.frame)
+    for cell in 0..land.z.len() {
+        if land.z[cell] is .Some(z) { picture.paint(land_color(range.share(z)), lit(land, cell, sun, 0.52, 0.73)) }
+        else if bed is .Some(floor) && floor.z[cell] is .Some(depth) { picture.paint(sea_color(-depth), 1.0) }
+        else { picture.skip() }
+    }
+    picture
+}
+
+pub fn Picture.to_ppm(picture: Picture) -> std.bytes.Bytes {
+    let out = std.bytes.Bytes.new()
+    out.push_str("P6\n${picture.cols} ${picture.rows}\n255\n")
+    for i in 0..picture.cols * picture.rows { out.push_bytes(picture.rgba.view_range(4 * i, 4 * i + 3)) }
+    out
+}
+
+pub fn hillshade(g: terrain.Grid, sun: Sun) -> std.bytes.Bytes fails { terrain.Refusal } {
+    g.frame.planar()?
+    let out = std.bytes.Bytes.new()
+    out.push_str("P5\n${g.frame.cols} ${g.frame.rows}\n255\n")
+    for cell in 0..g.z.len() {
+        out.push_byte(if g.surface(cell).gradient is .Some(slope) { (1.0 + 254.0 * sun.on(slope)).round().to_u8() } else { 0 })
+    }
+    out
+}
+
+pub fn change(change: terrain.Change, limit: f64) -> Picture fails { terrain.Refusal } {
+    let still: f64 = change.deadband
+    if !(limit > still && limit <= HIGHEST_CHANGE) { fail .ColorLimit }
+    let neutral = Color { r: 248.0, g: 245.0, b: 229.0 }
+    let loss = Color { r: 181.0, g: 56.0, b: 30.0 }
+    let gain = Color { r: 24.0, g: 87.0, b: 148.0 }
+    let picture = Picture.blank(change.raw.frame)
+    for rise in change.raw.z {
+        let .Some(z) = rise else {
+            picture.skip()
+            continue
+        }
+        let share = (z.abs().clamp(still, limit) - still) / (limit - still)
+        picture.paint(neutral.toward(if z < 0.0 { loss } else { gain }, share), 1.0)
+    }
+    picture
+}

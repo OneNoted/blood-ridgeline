@@ -1,0 +1,70 @@
+namespace terrain
+
+pub struct Crossing {
+    pub first_blocked: Option<f64>
+    pub limits: Vec<u64>
+    pub route: Route
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct CrossingReport {
+    first_blocked: Option<f64>
+    limiting: Vec<Sample>
+    route: geojson.Collection<RouteReport>
+}
+
+priv fn Flood.closes(flood: Flood, cell: u64) -> f64 { flood.level.z[cell] ?? std.f64.INFINITY }
+
+priv fn supports(f: Frame, a: u64, b: u64) -> [u64; 2] { [f.row(a) * f.cols + f.col(b), f.row(b) * f.cols + f.col(a)] }
+
+priv fn widest(land: Land, flood: Flood, start: u64, goal: u64) -> f64 fails { Refusal } {
+    for end in [start, goal] { if !land.open(end) { fail .Impassable(land.grid.sample(end)) } }
+    let f = land.grid.frame
+    let best: Vec<Option<f64>> = Vec.filled(f.len(), .None)
+    let open = frontier()
+    best[start] = .Some(flood.closes(start))
+    open.offer(start, -flood.closes(start))
+    while open.next() is .Some(front) {
+        let cell = front.cell
+        let level = -front.cost
+        if cell == goal { return level }
+        if best[cell] != .Some(level) { continue }
+        for toward in AROUND {
+            let .Some(step) = land.step(cell, toward, false) else { continue }
+            let holds = level.min(flood.closes(step.to))
+            for side in supports(f, cell, step.to) { holds = holds.min(flood.closes(side)) }
+            if best[step.to] is .Some(known) && known >= holds { continue }
+            best[step.to] = .Some(holds)
+            open.offer(step.to, -holds)
+        }
+    }
+    fail .NoRoute
+}
+
+priv fn limiting(f: Frame, flood: Flood, path: Vec<u64>, stage: f64) -> Vec<u64> {
+    let used = Vec.filled(f.len(), false)
+    for i in 0..path.len() {
+        used[path[i]] = true
+        if i > 0 { for side in supports(f, path[i - 1], path[i]) { used[side] = true } }
+    }
+    [cell for cell in 0..used.len() if used[cell] && flood.level.z[cell] == .Some(stage)]
+}
+
+pub fn Land.crossing(land: Land, start: u64, goal: u64, source: Option<u64>) -> Crossing fails { Refusal } {
+    let flood = land.grid.connected_water(source)?
+    let stage = widest(land, flood, start, goal)?
+    let dry = land.clone()
+    for cell in 0..dry.grid.z.len() { if flood.closes(cell) < stage { dry.grid.z[cell] = .None } }
+    let route = dry.route(start, goal)?
+    let limits = limiting(land.grid.frame, flood, route.cells, stage)
+    Crossing { first_blocked: if stage.is_finite() { .Some(stage) } else { .None }, limits, route: move route }
+}
+
+pub fn Land.crossing_report(land: Land, crossing: Crossing) -> CrossingReport {
+    CrossingReport {
+        first_blocked: crossing.first_blocked,
+        limiting: [land.grid.sample(cell) for cell in crossing.limits],
+        route: land.route_report(crossing.route),
+    }
+}

@@ -1,0 +1,135 @@
+namespace terrain
+
+fn header(rest: str) -> str { "ncols 2 nrows 1 cellsize 3 xllcorner 1 yllcorner 2 $rest" }
+
+test "rows run north to south and cell coordinates are centers" {
+    let g = kit.plane()
+    let f = g.frame
+    assert f.center(0) == Point { x: -4.0, y: 10.0 } && f.center(5) == Point { x: 0.0, y: 8.0 }
+    assert f.east() == 1.0 && f.north() == 11.0 && f.at(0, 1)? == 3 && g.z[3] == .Some(6.0)
+    assert (try f.at(3, 0)) is .Err(.Outside { .. }) && (try f.at(0, 2)) is .Err(.Outside { .. })
+}
+
+test "an ASCII header may mix case, order and line breaks and use cell centers" {
+    let g = Grid.from_ascii("YLLCENTER 10\r\nNROWS 2\r\n nCols 2\tcellsize 0.5\n Xllcenter  -2.25\nNODATA_VALUE 5e1\n50 -2.5e+0  1\n4.5")?
+    assert g.frame.west == -2.5 && g.frame.south == 9.75 && g.z == kit.heights("- -2.5 1 4.5")
+    let s = g.summary()
+    assert s.count == 3 && s.minimum == -2.5 && s.maximum == 4.5 && s.lowest == 1 && s.highest == 3
+    assert kit.near(s.mean, 1.0) && kit.near(s.deviation(), 2.8577380332)
+}
+
+test "statistics use a stable population deviation and the first of equal extremes" {
+    let s = kit.grid(4, "999999 999999.001 999999 999999.001").summary()
+    assert kit.near(s.mean, 999999.0005) && kit.near(s.deviation(), 0.0005) && s.highest == 1 && s.lowest == 0
+}
+
+test "the default marker and a declared one stay apart" {
+    let start = "ncols 1 nrows 2 cellsize 1 xllcorner 0 yllcorner 0\n"
+    let empty = Grid.from_ascii("$start-9999 -9999")?
+    assert empty.info().min is .None && empty.info().valid == 0 && empty.sample(1).z is .None
+    assert Grid.from_ascii("${start}NODATA_value 5\n5 -9999")?.z == kit.heights("- -9999")
+}
+
+test "damaged ASCII grids say what is wrong" {
+    let cases: [(str, AsciiFault); 12] = [
+        ("", .Incomplete), ("1 2", .Incomplete), ("ncols 2 nrows 1 xllcorner 1 yllcorner 2 3 4", .Incomplete),
+        ("ncols 2 nrows 1 xllcorner 1 yllcenter 2 cellsize 2 3 4", .MixedCorners),
+        (header("1"), .TooFew { expected: 2, found: 1 }), (header("1 2 3"), .TooMany { expected: 2 }),
+        (header("1 2x"), .NotNumber), (header("1 NaN"), .NotNumber), (header("1 1e500"), .NotNumber), (header("1 -1000001"), .Height),
+        (header("ncols 2 1 2"), .Repeated("ncols")), (header("4 \0"), .Control),
+    ]
+    for (text, fault) in cases {
+        let refused = (try Grid.from_ascii(text))
+        assert refused is .Err(.Ascii { line: _, fault: found }) && found == fault
+    }
+    for text in [header("xllcenter 1 1 2"), header("NODATA_value -1 NODATA_value -1 1 2"), header("NODATA_value"), header("0".replace("0", "123456789 ".replace(" ", "0123456789").replace("0", "00000000")))] {
+        assert (try Grid.from_ascii(text)).is_err()
+    }
+}
+
+test "impossible frames are refused" {
+    assert (try Grid.from_ascii("ncols 0 nrows 1 xllcorner 0 yllcorner 0 cellsize 1 3")) is .Err(.Size { .. })
+    assert (try Grid.from_ascii("ncols 4096 nrows 4096 xllcorner 0 yllcorner 0 cellsize 1")) is .Err(.Size { .. })
+    assert (try Grid.from_ascii("ncols 2 nrows 1 xllcorner 1 yllcorner 2 cellsize 0 3 4")) is .Err(.Spacing(_))
+    assert (try Grid.from_ascii("ncols 2 nrows 1 xllcorner 1e10 yllcorner 2 cellsize 1 3 4")) is .Err(.Extent)
+}
+
+test "writing and reading a grid keeps every height" {
+    for text in ["-9999 - 1.23456e-240", "0.1 -0.30000000000000004 999999.9999999999"] {
+        let g = kit.grid(3, text, west: -1e-100)
+        assert Grid.from_ascii(g.to_ascii())? == g
+    }
+}
+
+test "random grids survive a round trip through text" (mut tape: std.Tape) {
+    for _ in 0..20 {
+        let g = kit.random(mut tape, 1 + tape.pick(9), 1 + tape.pick(9), 1000, 20)
+        let scaled = g.map { z => z / 7.0 - 50.0 }
+        assert Grid.from_ascii(scaled.to_ascii())? == scaled
+    }
+}
+
+test "a crop keeps the southern edge of its last row" {
+    let g = kit.plane().crop(1, 0, 2, 1)?
+    assert g.frame.west == -3.0 && g.frame.south == 9.0 && g.z == kit.heights("14 16")
+    for (cols, rows) in [(1u64, 2u64), (0, 1)] { assert (try kit.plane().crop(0, 1, cols, rows)) is .Err(.Crop) }
+}
+
+test "refining by an odd factor keeps all original centers and the footprint" {
+    let g = kit.plane()
+    let fine = g.refine(3)?
+    assert fine.frame.cols == 9 && fine.frame.rows == 6
+    assert kit.near(fine.frame.east(), g.frame.east()) && kit.near(fine.frame.north(), g.frame.north())
+    for cell in 0..6 {
+        let z = fine.z[(3 * g.frame.row(cell) + 1) * 9 + 3 * g.frame.col(cell) + 1] ?? 0.0
+        assert kit.near(z, g.z[cell] ?? -1.0)
+    }
+    assert g.refine(1)? == g && (try g.refine(0)) is .Err(.Factor) && (try g.refine(1000000000)) is .Err(.Factor)
+}
+
+test "coarsening averages measured cells and keeps empty blocks missing" {
+    let pooled = kit.grid(4, "1 2 - - - 6 - -").coarsen(2)?
+    assert pooled.frame.cell == 2.0 && pooled.z == kit.heights("3 -")
+    assert (try kit.plane().coarsen(2)) is .Err(.Factor)
+}
+
+test "bilinear samples follow a plane and hold their value at the outer edge" {
+    let g = kit.plane()
+    assert g.height_at(Point { x: -3.0, y: 9.0 }, .Linear)? == .Some(10.0)
+    assert g.height_at(Point { x: -3.0, y: 9.0 }, .Nearest)? == .Some(8.0)
+    assert g.height_at(Point { x: -5.0, y: 11.0 }, .Linear)? == .Some(12.0)
+    assert g.height_at(Point { x: 1.0, y: 7.0 }, .Nearest)? == .Some(10.0)
+    assert g.height_at(Point { x: 1.0, y: 8.5 }, .Linear)? == .Some(11.5)
+    assert (try g.height_at(Point { x: 1.1, y: 8.5 }, .Linear)) is .Err(.OffMap(_))
+}
+
+test "a missing neighbor without weight cannot hide a measured center" {
+    let g = kit.grid(2, "1 - 2 3", cell: 0.1, west: 100000.0, south: 9.0)
+    assert g.height_at(g.frame.center(0), .Linear)? == .Some(1.0) && g.height_at(g.frame.center(3), .Linear)? == .Some(3.0)
+    assert g.height_at(Point { x: 100000.1, y: 9.1 }, .Linear)? is .None
+    assert (g.height_at(Point { x: 100000.05, y: 9.1 }, .Linear)? ?? 0.0) > 1.49
+}
+
+test "one-cell strips interpolate along their only axis" {
+    let g = kit.grid(1, "4 2 -2")
+    assert g.height_at(Point { x: 0.01, y: 1.25 }, .Linear)? == .Some(1.0)
+    assert g.height_at(Point { x: 0.95, y: 2.85 }, .Linear)? == .Some(4.0)
+}
+
+test "the eight directions run clockwise and never wrap around a row" {
+    let f = kit.nine("0 1 2 3 4 5 6 7 8").frame
+    let ring: [u64; 8] = [5, 8, 7, 6, 3, 0, 1, 2]
+    for i in 0..8 {
+        assert f.neighbor(4, AROUND[i]) == .Some(ring[i])
+        assert f.neighbor(ring[i], AROUND[i].opposite()) == .Some(4)
+    }
+    assert f.neighbor(0, .NorthEast) is .None && f.neighbor(2, .SouthEast) is .None
+    assert f.neighbor(6, .SouthWest) is .None && f.neighbor(8, .East) is .None
+}
+
+test "known references spread to local grids and cannot disagree" {
+    let utm: Reference = .Projected(.Some(3006))
+    assert Reference.Local.joined(utm)? == utm && utm.joined(.Local)? == utm && utm.joined(.Projected(.None))? == utm
+    assert (try utm.joined(.Projected(.Some(32632)))) is .Err(.References)
+    assert (try utm.joined(.Geographic(.None))) is .Err(.References)
+}

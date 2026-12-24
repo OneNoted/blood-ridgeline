@@ -1,0 +1,62 @@
+namespace terrain
+
+fn summits(cols: u64, text: str, least: f64 = 0.0) -> Vec<Summit> { kit.block(cols, text).summits(Rise(least)) }
+
+fn pass(s: Summit) -> Pass { s.pass ?? Pass { saddle: 99, parent: 99, rise: -1.0 } }
+
+test "a ridge with three tops joins from the highest saddle first" {
+    let found = summits(5, "8 3 7 5 6")
+    assert found.len() == 3 && found[0] == Summit { cell: 0 }
+    assert found[1].cell == 2 && pass(found[1]) == Pass { saddle: 1, parent: 0, rise: 4.0 }
+    assert found[2].cell == 4 && pass(found[2]) == Pass { saddle: 3, parent: 2, rise: 1.0 }
+    assert summits(5, "8 3 7 5 6", 4.0).len() == 2
+}
+
+test "all joins at one height choose the final dominant summit" {
+    let found = summits(5, "8 3 7 3 9")
+    assert found.len() == 3 && found[0].cell == 4 && pass(found[1]).parent == 4 && pass(found[2]).parent == 4
+}
+
+test "a plateau has one summit and the first of equal summits wins" {
+    let found = summits(6, "8 8 3 8 8 5")
+    assert found.len() == 2 && found[0] == Summit { cell: 0 }
+    assert found[1].cell == 3 && pass(found[1]).rise == 5.0 && pass(found[1]).parent == 0
+}
+
+test "land masses that touch at a corner keep their own summits" {
+    let g = kit.block(2, "-2 - - -4")
+    let found = g.summits(Rise(10.0))
+    assert found.len() == 2 && found[0].pass is .None && found[1].pass is .None
+    assert g.peaks(found).z == kit.heights("1 - - 1")
+}
+
+test "the highest pass can be away from the straight line" {
+    let found = summits(3, "8 1 7 6 5 6")
+    assert found.len() == 2 && pass(found[1]).saddle == 4 && pass(found[1]).rise == 2.0
+}
+
+test "empty terrain has no summits" { assert summits(2, "- -").is_empty() }
+
+fn highest_pass(g: Grid, from: u64) -> Option<f64> {
+    let best: Option<f64> = .None
+    let start = g.z[from] ?? 0.0
+    for level in 0..=start.to_u64() {
+        let mask = [if z is .Some(height) { height >= level.to_f64() } else { false } for z in g.z]
+        let patches = Patches.of(g.frame, mask)
+        let part = patches.owner[from] ?? 0
+        for cell in patches.list[part].cells { if (g.z[cell] ?? 0.0) > start { best = .Some(level.to_f64()) } }
+    }
+    best
+}
+
+test "each rise is the drop to the highest level that connects higher ground" (mut tape: std.Tape) {
+    for _ in 0..10 {
+        let g = kit.random(mut tape, 6, 5, 12, 15)
+        for summit in g.summits(Rise(0.0)) {
+            let top = g.z[summit.cell] ?? 0.0
+            let level = highest_pass(g, summit.cell)
+            if level is .Some(height) && summit.pass is .Some(way) { assert way.rise <= top - height || way.rise == top - height }
+            if summit.pass is .None { assert level is .None }
+        }
+    }
+}

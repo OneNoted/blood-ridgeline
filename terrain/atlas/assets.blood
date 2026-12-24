@@ -1,0 +1,2350 @@
+namespace atlas
+
+priv const PANEL_HTML: str = r###"<svg xmlns="http://www.w3.org/2000/svg" class="icons" aria-hidden="true">
+  <symbol id="i-focus" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/><path d="M12 1v6m0 10v6M1 12h6m10 0h6"/><circle cx="12" cy="12" r="1"/></symbol>
+  <symbol id="i-route" viewBox="0 0 24 24"><circle cx="5" cy="18" r="3"/><circle cx="19" cy="6" r="3"/><path d="M8 18h9a3 3 0 0 0 0-6H7a3 3 0 0 1 0-6h9"/></symbol>
+  <symbol id="i-water" viewBox="0 0 24 24"><path d="M12 2C10 6 5 10 5 15a7 7 0 0 0 14 0c0-5-5-9-7-13Z M9 15a3 3 0 0 0 3 3"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-export" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="m2 8 10-5 10 5-10 5Zm0 4 10 5 10-5M2 16l10 5 10-5"/></symbol>
+  <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5M9 20H4v-5m16 0v5h-5"/></symbol>
+  <symbol id="i-swap" viewBox="0 0 24 24"><path d="M8 20V4L4 8m12-4v16l4-4"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="m3 17 7-7 4 4 7-7m0 0v6m0-6h-6"/></symbol>
+  <symbol id="i-lower" viewBox="0 0 24 24"><path d="m3 7 7 7 4-4 7 7m0 0v-6m0 6h-6"/></symbol>
+  <symbol id="i-reset" viewBox="0 0 24 24"><path d="M4 11a8 8 0 1 1 1 6M4 5v6h6"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="m10 6 6 6-6 6"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+</svg>
+<header>
+  <div class="identity">
+    <svg viewBox="0 0 44 44" class="seal" aria-hidden="true">
+      <path d="M22 2C33 2 42 11 42 22s-9 20-20 20S2 33 2 22 11 2 22 2Z" />
+      <path d="M5 24c3-8 9-8 12-13s9-5 14-1 6 6 8 10M5 29c4-7 8-7 13-13 6-8 13-2 16 3 2 3 2 5 5 6" />
+      <path d="M8 33c3-6 9-6 14-13 4-6 9 1 10 4 1 4 3 5 5 6M12 36c3-5 8-5 12-11 2-3 4 1 5 3 1 3 3 5 5 6M18 38c3-3 6-3 8-7 1 2 2 4 4 5" />
+    </svg>
+    <div><h1 id="area">Terrain survey</h1><p id="subtitle"></p></div>
+  </div>
+  <nav aria-label="Map tools">
+    <button id="inspect" aria-pressed="false"><svg><use href="#i-focus"/></svg>Inspect</button>
+    <button id="route" aria-pressed="true"><svg><use href="#i-route"/></svg>Route</button>
+    <button id="water" aria-pressed="false"><svg><use href="#i-water"/></svg>Water</button>
+  </nav>
+  <div class="files pop">
+    <button id="export" aria-expanded="false" aria-controls="downloads">
+      <svg><use href="#i-export"/></svg>Export<svg class="caret"><use href="#i-down"/></svg>
+    </button>
+    <div id="downloads" class="popover" hidden>
+      <button id="save-map">Map image <span>PNG</span></button>
+      <button id="save-route">Route geometry <span>JSON</span></button>
+      <button id="save-basin">Catchment mask <span>ASC</span></button>
+      <button id="save-dry" hidden>Dry terrain <span>ASC</span></button>
+      <button id="save-data">Survey layers <span>JSON</span></button>
+    </div>
+  </div>
+</header>
+<main>
+  <section id="map" aria-label="Terrain map">
+    <canvas id="surface" tabindex="0" role="application" aria-label="Survey map. Arrow keys move a cell. Enter selects. Plus or minus zoom. Home resets the view."></canvas>
+    <div class="layers pop">
+      <button id="layers" aria-expanded="false" aria-controls="options">
+        <svg><use href="#i-layers"/></svg>Layers<svg class="caret"><use href="#i-down"/></svg>
+      </button>
+      <div id="options" class="popover" hidden>
+        <label for="base">Surface</label>
+        <select id="base"><option value="relief">Shaded relief</option><option value="slope">Slope</option><option value="height">Elevation</option><option value="cover">Travel cover</option></select>
+        <div id="color-key" hidden><div id="ramp"></div><div class="pair"><span id="low"></span><span id="high"></span></div></div>
+        <label class="check"><input id="contour-check" type="checkbox" checked>Contours <span id="spacing"></span></label>
+        <label class="check"><input id="stream-check" type="checkbox" checked>Streams</label>
+        <label for="threshold" class="pair">Upstream cells <output id="minimum"></output></label>
+        <input id="threshold" type="range" min="1" max="200" value="70">
+        <label class="check" id="labels-control"><input id="labels" type="checkbox" checked>Place names</label>
+      </div>
+    </div>
+    <div class="compass" aria-hidden="true">N<svg viewBox="0 0 30 40"><path fill="#183c39" d="M15 1 2 37l13-8 13 8Z"/><path fill="#fffdf3" d="M15 4v24l11 6Z"/></svg></div>
+    <div class="zoom">
+      <button id="plus" aria-label="Zoom in" title="Zoom in"><svg><use href="#i-plus"/></svg></button>
+      <button id="minus" aria-label="Zoom out" title="Zoom out"><svg><use href="#i-minus"/></svg></button>
+      <button id="fit" aria-label="Fit map" title="Fit map"><svg><use href="#i-fit"/></svg></button>
+    </div>
+    <div id="scale"><span id="unit-bar"></span><i></i></div>
+    <output id="readout"></output>
+    <div id="notice" role="status" hidden></div>
+  </section>
+  <aside aria-label="Survey tools">
+    <div id="water-switch" hidden>
+      <button id="catchments" aria-pressed="true">Catchment</button>
+      <button id="inundation" aria-pressed="false">Water level</button>
+    </div>
+    <section id="route-panel">
+      <div class="title-row"><h2>Route planner</h2><button class="quiet" id="reset"><svg><use href="#i-reset"/></svg>Reset</button></div>
+      <div id="endpoints">
+        <div class="ends">
+          <div class="endpoint">
+            <button id="pick-start" aria-pressed="false" aria-label="Pick origin on map" title="Pick origin on map">A</button>
+            <select id="start" aria-label="Origin"></select>
+          </div>
+          <div class="endpoint">
+            <button id="pick-end" aria-pressed="false" aria-label="Pick destination on map" title="Pick destination on map">B</button>
+            <select id="end" aria-label="Destination"></select>
+          </div>
+        </div>
+        <button id="swap" title="Reverse route" aria-label="Reverse route"><svg><use href="#i-swap"/></svg></button>
+      </div>
+      <p class="hint" id="pick-hint">Choose a station or select two points on the map.</p>
+      <div class="parameters">
+        <label>Travel model
+          <select id="cost"><option value="cover">Terrain + cover</option><option value="terrain">Terrain</option><option value="distance">Distance only</option></select>
+        </label>
+        <label>Max grade
+          <select id="limit"><option value="">Any</option><option>15%</option><option>25%</option><option>40%</option><option>60%</option><option>80%</option><option>100%</option></select>
+        </label>
+      </div>
+      <button id="route-level" hidden></button>
+      <p id="no-path" role="status" hidden></p>
+      <div id="results">
+        <div class="stats" aria-live="polite">
+          <div><span>Distance</span><strong id="length"></strong></div>
+          <div><span><svg><use href="#i-up"/></svg>Ascent</span><strong id="gain"></strong></div>
+          <div><span><svg><use href="#i-lower"/></svg>Descent</span><strong id="loss"></strong></div>
+        </div>
+        <div class="title-row"><h3>Elevation profile</h3><span id="profile-info"></span></div>
+        <canvas id="profile" tabindex="0" aria-label="Route elevation profile. Use arrows to explore." role="img"></canvas>
+        <dl class="facts">
+          <div><dt>Ground distance</dt><dd id="ground"></dd></div>
+          <div><dt>Steepest grade</dt><dd id="grade"></dd></div>
+          <div><dt>Travel cost</dt><dd id="price"></dd></div>
+        </dl>
+      </div>
+    </section>
+    <section id="inspect-panel" hidden>
+      <div class="title-row"><h2>Field notes</h2><button class="quiet" id="summit">Highest point<svg><use href="#i-next"/></svg></button></div>
+      <p class="hint">Select any measured cell to read its terrain.</p>
+      <div id="station"></div><h4 id="altitude"></h4>
+      <dl class="facts" id="reading"></dl>
+      <div class="actions"><button id="from">Start here</button><button id="via">End here</button></div>
+      <button class="wide" id="drain">Trace drainage<svg><use href="#i-next"/></svg></button>
+      <h3>Survey extent</h3>
+      <dl class="facts" id="extent"></dl>
+    </section>
+    <section id="water-panel" hidden>
+      <div class="title-row"><h2>Catchment</h2><button class="quiet" id="largest">Largest<svg><use href="#i-next"/></svg></button></div>
+      <p class="hint">Select a cell to map everything draining into it.</p>
+      <div id="pour"></div><h4 id="area-size"></h4>
+      <div class="key"><i></i>Upstream area<i></i>To outlet</div>
+      <dl class="facts" id="basin-data"></dl>
+      <button class="wide" id="outlet">Move to outlet<svg><use href="#i-next"/></svg></button>
+      <p class="note">Each cell drains to one of eight neighbors on the filled surface. Stored volume is the space between the original and filled heights inside the selection.</p>
+    </section>
+    <section id="level-panel" hidden>
+      <div class="title-row"><h2>Water level</h2><button class="quiet" id="reset-level"><svg><use href="#i-reset"/></svg>Reset</button></div>
+      <p class="hint">Select a cell to find the first stage that reaches it from the survey edge.</p>
+      <label id="level-label" for="level-value">Stage <span id="level-unit"></span></label>
+      <div class="stage-controls">
+        <input id="level-range" type="range" min="0" max="1000" value="0" aria-label="Water level">
+        <input id="level-value" type="number" step="any" inputmode="decimal">
+      </div>
+      <div id="wet-key" class="key"><i></i>Connected<i></i>Isolated low ground</div>
+      <h3>Connected area</h3>
+      <canvas id="curve" role="img" aria-label="Connected area at increasing water levels"></canvas>
+      <dl class="facts" id="stage-data" aria-live="polite"></dl>
+      <button class="wide" id="apply-stage">Route on dry ground<svg><use href="#i-next"/></svg></button>
+      <button class="wide" id="test-ridge">Try the ridge crossing<svg><use href="#i-next"/></svg></button>
+      <p class="note">Water can cross shared cell sides at or below this level. The calculation assumes an unlimited supply and a static surface.</p>
+    </section>
+    <footer><span id="measure"></span><span id="grid-ref"></span></footer>
+  </aside>
+</main>"###
+
+priv const FIELD_CSS: str = r###":root {
+  --ink: #193c36;
+  --quiet: #5d7169;
+  --line: #d7ded6;
+  --paper: #fcfcf8;
+  --red: #b94126;
+  --sea: #1c6070;
+  --serif: Georgia, "Liberation Serif", serif;
+  --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  --shade: 0 2px 6px #12362d12, 0 0 0 1px #112c2912;
+  color: var(--ink);
+  font: 14px/1.45 "Helvetica Neue", Arial, sans-serif;
+  background: var(--paper);
+  font-variant-numeric: tabular-nums;
+}
+* { box-sizing: border-box }
+body, p, h1, h2, h3, h4, dl, dd { margin: 0 }
+body { display: flex; flex-direction: column; height: 100vh; height: 100dvh }
+[hidden], .icons { display: none !important }
+button, select, input { font: inherit; color: inherit; cursor: pointer; accent-color: var(--ink) }
+button {
+  background: none;
+  border: none;
+  border-radius: 6px;
+  padding: 0;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+button:hover { background: #e8eee8 }
+button:disabled { opacity: .44; cursor: default }
+:focus-visible { outline: 3px solid #197991; outline-offset: 3px }
+button svg, .stats svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+svg.caret { height: 14px; width: 14px }
+[aria-expanded=true] .caret { transform: rotate(180deg) }
+header {
+  background: var(--paper);
+  min-height: 74px;
+  display: grid;
+  align-items: center;
+  grid-template-columns: 1fr auto 1fr;
+  padding: 0 24px;
+  border-bottom: 1px solid var(--line);
+  position: relative;
+  z-index: 3;
+}
+.identity, nav, .pair, .title-row, .key, .check, .actions, .endpoint, #endpoints, footer { display: flex; align-items: center }
+.identity { gap: 12px }
+.seal { width: 44px; height: 44px; stroke: var(--ink); stroke-width: 1.65; stroke-linecap: round; fill: none }
+h1, h2, h4 { font: 400 28px/1.08 var(--serif); letter-spacing: -.035em }
+h1 { font-size: 25px }
+#subtitle { color: var(--quiet); font-size: 11px; margin-top: 2px; letter-spacing: .03em }
+nav { gap: 4px }
+nav button { padding: 10px 16px; color: var(--quiet); font-size: 14px }
+nav [aria-pressed=true] { color: var(--ink); background: #e1ece1 }
+.files { justify-self: end }
+.pop { position: relative }
+#export, #layers { padding: 10px 14px; font-size: 13px }
+#export { color: white; background: var(--ink) }
+#export:hover { background: #29584c }
+.popover, .zoom, #layers {
+  background: var(--paper);
+  box-shadow: var(--shade);
+  border-radius: 8px;
+}
+.popover { position: absolute; z-index: 2; top: calc(100% + 8px); box-shadow: 0 8px 26px #152b2926, var(--shade) }
+#downloads { right: 0; width: 230px; padding: 6px }
+#downloads button { width: 100%; padding: 10px 12px; justify-content: space-between; font-weight: 500 }
+#downloads span { color: var(--quiet); font: 11px var(--mono) }
+main { min-height: 0; display: grid; flex: 1; grid-template-columns: minmax(0, 1fr) clamp(348px, 28vw, 398px) }
+#map { position: relative; overflow: hidden; min-height: 0; background: #cedfdc; isolation: isolate }
+canvas { display: block; width: 100%; touch-action: none }
+#surface { height: 100%; position: absolute; cursor: crosshair; outline-offset: -3px }
+#surface.moving { cursor: grabbing }
+.layers { position: absolute; top: 20px; left: 20px; z-index: 2 }
+#layers:hover, .zoom button:hover { background: #f1f6ef }
+#options {
+  width: 226px;
+  padding: 16px;
+  max-height: min(390px, calc(100dvh - 180px));
+  overflow: auto;
+  font-size: 13px;
+}
+.check { gap: 8px; padding: 9px 0; font-size: 13px; font-weight: 500; color: var(--ink) }
+.check input { margin: 0; width: 16px; height: 16px }
+.check span { margin-left: auto; font-size: 12px; color: var(--quiet) }
+#base { margin-bottom: 5px }
+#color-key { font: 11px var(--mono); margin: 8px 0 4px }
+#ramp { height: 7px; border-radius: 2px; margin-bottom: 5px }
+#threshold { display: block; margin: 6px 0; width: 100% }
+.pair, .title-row, footer { justify-content: space-between }
+.compass {
+  position: absolute;
+  top: 20px;
+  right: 23px;
+  display: grid;
+  text-align: center;
+  font: bold 13px var(--serif);
+  color: #173c36;
+  filter: drop-shadow(0 1px 2px #fffef9aa);
+  pointer-events: none;
+}
+.compass svg { width: 27px; height: 40px; margin-top: 2px }
+.zoom { position: absolute; bottom: 23px; right: 19px; display: grid; overflow: hidden }
+.zoom button { width: 38px; height: 38px; border-radius: 0 }
+.zoom button + button { border-top: 1px solid var(--line) }
+#scale, #readout, #notice { position: absolute; pointer-events: none }
+#scale { bottom: 23px; left: 22px; text-align: center; font-size: 12px; font-weight: bold; text-shadow: 0 1px 3px #fff }
+#scale i { display: block; border: 2px solid currentColor; border-top: 0; margin-top: 1px; height: 6px }
+#readout, #notice { left: 50%; transform: translateX(-50%); background: #11312de8; border-radius: 6px; color: #fff; white-space: nowrap }
+#readout { bottom: 19px; padding: 7px 11px; font: 12px var(--mono) }
+#readout:empty { display: none }
+#notice { top: 21px; padding: 9px 15px; font-size: 13px }
+aside {
+  background: var(--paper);
+  border-left: 1px solid #16382a22;
+  padding: 27px 25px 0;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  scrollbar-width: thin;
+}
+aside section { padding-bottom: 16px }
+h3 { font-weight: 600; font-size: 15px; letter-spacing: -.015em }
+.quiet { color: var(--quiet); font-size: 12px; font-weight: 500; gap: 4px; padding: 5px }
+.quiet svg { width: 15px; height: 15px }
+#endpoints { margin: 21px 0 0; gap: 10px }
+.ends { flex: 1; min-width: 0; display: grid; gap: 10px; position: relative }
+.ends::before { content: ""; height: 30px; border-left: 1px dashed var(--red); position: absolute; left: 12px; top: 32px }
+.endpoint { gap: 10px; min-width: 0 }
+.endpoint button {
+  background: var(--red);
+  color: #fff;
+  border-radius: 50%;
+  font-size: 12px;
+  width: 25px;
+  height: 25px;
+  flex: none;
+  position: relative;
+}
+.endpoint button:hover, .endpoint button[aria-pressed=true] { box-shadow: 0 0 0 4px #b8432233 }
+.endpoint select { margin: 0; min-width: 0 }
+#swap { border: 1px solid var(--line); width: 33px; height: 36px }
+label { font-weight: 600; font-size: 12px; color: var(--quiet) }
+select {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  height: 41px;
+  padding: 0 27px 0 12px;
+  border: 1px solid #ced8d0;
+  border-radius: 6px;
+  background: white;
+  font: 500 14px/1.3 "Helvetica Neue", Arial, sans-serif;
+  color: var(--ink);
+  appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, #496259 50%), linear-gradient(135deg, #496259 50%, transparent 50%);
+  background-size: 5px 5px;
+  background-position: calc(100% - 17px) 51%, calc(100% - 12px) 51%;
+  background-repeat: no-repeat;
+}
+select:hover, .actions button:hover, #swap:hover { border-color: var(--quiet) }
+.hint { color: var(--quiet); font-size: 12.5px; margin: 12px 0 18px }
+.parameters { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(96px, 1fr); gap: 12px }
+.parameters select { font-size: 13px; height: 38px }
+.stats {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr 1fr;
+  gap: 8px;
+  border-block: 1px solid var(--line);
+  padding: 19px 0;
+  margin: 22px 0 21px;
+}
+.stats span { font-size: 12px; color: var(--quiet); display: flex; align-items: center; gap: 5px }
+.stats svg { width: 14px; height: 14px }
+.stats strong { display: block; font-size: 23px; font-weight: 500; margin-top: 3px; white-space: nowrap; letter-spacing: -.04em }
+.stats small, h4 small { font-size: 14px; margin-left: 3px; letter-spacing: 0 }
+#profile { height: 149px; cursor: crosshair; margin: 8px 0 11px }
+#profile-info { font: 11px var(--mono); color: var(--red) }
+.facts > div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 9px 0; font-size: 13px; border-top: 1px solid var(--line) }
+dt { color: var(--quiet) }
+dd { font-weight: 600; text-align: right }
+#no-path, .note { margin: 22px 0; font-size: 13px; line-height: 1.6; color: var(--quiet) }
+#no-path { border-left: 3px solid var(--red); padding-left: 12px }
+#station, #pour { margin-top: 22px; padding-top: 20px; border-top: 1px solid var(--line); font-weight: 600 }
+h4 { font-size: 40px; margin: 8px 0 24px }
+.actions { margin: 22px 0 9px; gap: 10px }
+.actions button, .wide { flex: 1; padding: 10px; border: 1px solid var(--line); font-size: 13px }
+.wide { width: 100%; margin-bottom: 24px; color: var(--paper); background: var(--ink) }
+.wide:hover { background: #2f574e }
+#extent { margin-top: 11px }
+.key { gap: 6px; font-size: 12px; margin-bottom: 20px }
+.key i { width: 13px; height: 13px; background: #b3dfec; border: 1px solid #1c7183 }
+.key i + i { margin-left: 14px; height: 3px; background: #004eaa; border: 0 }
+#outlet { margin: 16px 0 0 }
+footer { margin-top: auto; padding: 16px 0; border-top: 1px solid var(--line); color: var(--quiet); font: 11px var(--mono) }
+#water-switch { display: flex; padding: 3px; border-radius: 8px; background: #e8eee8; margin-bottom: 20px; font-size: 13px }
+#water-switch button { flex: 1; padding: 8px; color: var(--quiet) }
+#water-switch [aria-pressed=true] { color: var(--ink); background: white; box-shadow: var(--shade) }
+.stage-controls { display: flex; gap: 12px; align-items: center; margin: 4px 0 12px }
+#level-range { min-width: 0; flex: 1; margin: 0; accent-color: #16687b }
+#level-value { width: 103px; height: 37px; border: 1px solid var(--line); border-radius: 5px; background: white; padding: 5px 8px }
+#wet-key i { background: #5daec7; border-color: #2a687f }
+#wet-key i + i { background: #f0bf5c; border: 1px solid #a17326; height: 13px }
+#curve { height: 132px; margin: 6px 0 12px; cursor: crosshair }
+#apply-stage, #test-ridge { margin: 14px 0 0 }
+#test-ridge { color: var(--ink); background: transparent; margin-top: 8px }
+#test-ridge:hover { background: #e8eee8 }
+#route-level { padding: 8px 11px; margin-top: 14px; background: #dcedef; color: #155469; font-size: 12px }
+#route-level::after { content: "×"; font-size: 18px; line-height: 1 }
+@media (max-height: 790px) and (min-width: 791px) {
+  header { min-height: 64px }
+  aside { padding-top: 20px }
+  #endpoints { margin-top: 15px }
+  .stats { margin: 17px 0; padding: 12px 0 }
+  #profile { height: 123px }
+  .facts > div { padding: 7px 0 }
+  .hint { margin: 9px 0 14px }
+}
+@media (max-width: 1020px) {
+  aside { padding-inline: 20px }
+  header { padding: 0 16px }
+  nav button { padding-inline: 11px }
+  .identity { gap: 8px }
+  .seal { width: 34px }
+  h1 { font-size: 22px }
+  #readout { bottom: 63px; font-size: 11px }
+}
+@media (max-width: 790px) {
+  body { display: block; height: auto }
+  header { grid-template-columns: 1fr auto; padding: 11px 16px 9px; gap: 10px }
+  nav { grid-row: 2; grid-column: 1/-1 }
+  nav button { flex: 1; padding: 8px; font-size: 13px }
+  #export { padding: 9px 12px }
+  main { display: block }
+  #map { height: clamp(312px, 47svh, 510px) }
+  .layers { top: 11px; left: 11px }
+  #layers { padding: 8px 10px; font-size: 12px }
+  #layers svg { width: 15px }
+  #options { max-height: clamp(246px, calc(47svh - 66px), 435px) }
+  .compass { right: 15px; top: 10px; font-size: 11px }
+  .compass svg { width: 20px; height: 30px }
+  .zoom { bottom: 13px; right: 12px }
+  .zoom button { width: 35px; height: 35px }
+  #scale { left: 15px; bottom: 13px; font-size: 11px }
+  #readout { left: auto; right: 55px; bottom: 11px; transform: none; font-size: 10px; padding: 5px 7px }
+  #notice { top: auto; bottom: 46px; font-size: 12px; white-space: normal; text-align: center; width: max-content; max-width: 67% }
+  aside { overflow: visible; border: 0; padding: 21px 20px 0 }
+  aside section { margin-inline: auto; width: min(100%, 520px) }
+  .stats { margin: 17px 0; padding: 14px 0 }
+  #endpoints { margin-top: 16px }
+  #profile { height: 138px }
+  .hint { margin: 9px 0 15px }
+}
+@media (max-width: 380px) {
+  .seal { width: 28px }
+  h1 { font-size: 20px }
+  #subtitle { font-size: 10px }
+  #export { font-size: 12px; gap: 4px; padding-inline: 8px }
+  nav button { gap: 6px; padding-inline: 5px }
+  .stats strong { font-size: 19px }
+  .parameters { grid-template-columns: minmax(0, 1.65fr) 91px }
+  select { padding-left: 8px }
+  aside { padding-inline: 15px }
+  #readout { display: none }
+}"###
+
+priv const MODEL_JS: str = r###"function terrainModel(data) {
+  const { frame, z, friction, to, count, filled } = data
+  const { cols, rows, cell, west, north } = frame
+  const offset = (x, y) => x < 0 || y < 0 || x >= cols || y >= rows ? -1 : y * cols + x
+  const col = i => i % cols
+  const row = i => Math.floor(i / cols)
+  const measured = i => i >= 0 && i < z.length && z[i] != null
+  const position = i => [west + (col(i) + .5) * cell, north - (row(i) + .5) * cell, z[i]]
+  const run = (a, b) => col(a) === col(b) || row(a) === row(b) ? cell : cell * Math.SQRT2
+  const sites = new Map(data.sites.map(s => [offset(s.cell.col, s.cell.row), s]))
+  const name = i => sites.get(i)?.name ?? ("Cell " + col(i) + ", " + row(i))
+  const incoming = new Int32Array(z.length).fill(-1)
+  const sibling = new Int32Array(z.length).fill(-1)
+  to.forEach((dest, i) => {
+    if (dest != null && dest !== i) {
+      sibling[i] = incoming[dest]
+      incoming[dest] = i
+    }
+  })
+
+  function catchment(target) {
+    if (!measured(target)) return null
+    const upstream = [target]
+    let depth = 0
+    for (let k = 0; k < upstream.length; k++) {
+      const here = upstream[k]
+      depth += filled[here] - z[here]
+      for (let a = incoming[here]; a !== -1; a = sibling[a]) upstream.push(a)
+    }
+    const downstream = [target]
+    let outlet = target
+    let length = 0
+    while (to[outlet] !== outlet) {
+      length += run(outlet, to[outlet])
+      outlet = to[outlet]
+      downstream.push(outlet)
+    }
+    return { upstream, downstream, length, outlet, area: count[target] * cell ** 2,
+      volume: depth * cell ** 2, drop: filled[target] - filled[outlet] }
+  }
+
+  function pathStats(ids, cost) {
+    let length = 0, ground = 0, ascent = 0, descent = 0, grade = 0
+    const distance = [0]
+    for (let k = 1; k < ids.length; k++) {
+      const a = ids[k - 1], b = ids[k]
+      const dx = run(a, b), dz = z[b] - z[a]
+      length += dx
+      ground += Math.hypot(dx, dz)
+      ascent += Math.max(0, dz)
+      descent += Math.max(0, -dz)
+      grade = Math.max(grade, 100 * Math.abs(dz) / dx)
+      distance.push(length)
+    }
+    return { ids, distance, cost, length, ground, ascent, descent, grade }
+  }
+
+  const source = data.bed ?? z
+  const wet = (i, stage) => stage != null && data.spill[i] != null && data.spill[i] <= stage
+  function waterLevel(stage) {
+    let n = 0, isolated = 0, volume = 0, maxDepth = 0
+    source.forEach((value, i) => {
+      if (value == null || value > stage) return
+      if (wet(i, stage)) {
+        const depth = stage - value
+        n++
+        volume += depth
+        maxDepth = Math.max(depth, maxDepth)
+      } else isolated++
+    })
+    return { stage, cells: n, isolated, area: n * cell ** 2, volume: volume * cell ** 2, maxDepth }
+  }
+
+  function route(start, goal, mode, limit = Infinity, stage = null) {
+    const weighted = mode === "cover" && friction.length > 0
+    const allowed = i => measured(i) && !wet(i, stage) && (!weighted || friction[i] >= 1)
+    if (!allowed(start) || !allowed(goal)) return null
+    const distance = new Float64Array(z.length).fill(Infinity)
+    const previous = new Int32Array(z.length).fill(-1)
+    const pending = []
+    function add(i, price, parent) {
+      if (price >= distance[i]) return
+      previous[i] = parent
+      distance[i] = price
+      let k = pending.length
+      while (k > 0) {
+        const p = (k - 1) >> 1
+        if (pending[p][0] <= price) break
+        pending[k] = pending[p]
+        k = p
+      }
+      pending[k] = [price, i]
+    }
+    function take() {
+      const result = pending[0], last = pending.pop()
+      if (!pending.length) return result
+      let k = 0
+      while (k * 2 + 1 < pending.length) {
+        let c = k * 2 + 1
+        if (c + 1 < pending.length && pending[c + 1][0] < pending[c][0]) c++
+        if (pending[c][0] >= last[0]) break
+        pending[k] = pending[c]
+        k = c
+      }
+      pending[k] = last
+      return result
+    }
+    let expanded = 0
+    add(start, 0, start)
+    while (pending.length) {
+      const [price, i] = take()
+      if (price !== distance[i]) continue
+      expanded++
+      if (i === goal) {
+        const ids = [i]
+        let cursor = i
+        while (cursor !== start) {
+          cursor = previous[cursor]
+          ids.push(cursor)
+        }
+        return { ...pathStats(ids.reverse(), price), expanded, stage }
+      }
+      const c = col(i), r = row(i)
+      for (let y = Math.max(0, r - 1); y <= Math.min(rows - 1, r + 1); y++) {
+        for (let x = Math.max(0, c - 1); x <= Math.min(cols - 1, c + 1); x++) {
+          const j = offset(x, y)
+          if (price >= distance[j] || !allowed(j) || !allowed(offset(x, r)) || !allowed(offset(c, y))) continue
+          const length = run(i, j), dz = z[j] - z[i]
+          if (100 * Math.abs(dz) / length > limit) continue
+          let cost = length
+          if (mode !== "distance") {
+            cost += (dz > 0 ? 4 * dz : -dz) + (dz > 0 ? 8 : 3) * dz * dz / length
+          }
+          if (weighted) cost *= (friction[i] + friction[j]) * .5
+          add(j, price + cost, i)
+        }
+      }
+    }
+    return null
+  }
+
+  function routeFile(path, mode, limit) {
+    const point = path.ids.length === 1
+    const { cost, length, ground, ascent, descent, grade } = path
+    const properties = { model: mode, cells: path.ids.length, expanded: path.expanded, cost, length, ground, ascent, descent, maxGrade: grade,
+      gradeLimit: Number.isFinite(limit) ? limit : null }
+    if (path.stage != null) properties.waterStage = path.stage
+    const geometry = point ? { type: "Point", coordinates: position(path.ids[0]) } :
+      { type: "LineString", coordinates: path.ids.map(position) }
+    return JSON.stringify({ type: "FeatureCollection", gridReference: frame.crs,
+      features: [{ type: "Feature", properties, geometry }] })
+  }
+
+  function gridFile(value) {
+    const output = ["ncols " + cols, "nrows " + rows, "xllcorner " + west,
+      "yllcorner " + frame.south, "cellsize " + cell, "NODATA_value -9999999"]
+    for (let r = 0; r < rows; r++) {
+      const line = []
+      for (let c = 0; c < cols; c++) {
+        const i = offset(c, r)
+        line.push(value(i) ?? -9999999)
+      }
+      output.push(line.join(" "))
+    }
+    return output.join("\n") + "\n"
+  }
+
+  function maskFile(basin) {
+    const on = new Set(basin.upstream)
+    return gridFile(i => measured(i) ? Number(on.has(i)) : null)
+  }
+
+  const dryFile = stage => gridFile(i => wet(i, stage) ? null : source[i])
+  return { col, row, offset, position, sites, name, measured, route, catchment, maskFile, routeFile, wet, waterLevel, dryFile }
+}"###
+
+priv const ATLAS_JS: str = r###"function surveyAtlas(canvas, data, model, state, events) {
+  const ctx = canvas.getContext("2d", { alpha: false })
+  const { cols, rows, west, north, cell, min, max } = data.frame
+  const demo = !!data.bed
+  const { col, row, offset } = model
+  const relief = new Image()
+  const contours = new Map()
+  const overlays = new Map()
+  const gaps = new Path2D()
+  if (!demo && data.frame.missing) data.z.forEach((value, i) => {
+    if (value == null) gaps.rect(col(i), row(i), 1, 1)
+  })
+  let width, height, pitch, x0, y0, zoom = 1, frameRequest = 0
+  let centerX = cols / 2, centerY = rows / 2
+  let pointerCell = -1
+  const cursor = new Map()
+  const themes = {
+    slope: { values: data.slope, low: 0, high: 90, colors: ["#e3f0d7", "#9dbe79", "#e7b658", "#c65c34", "#5a2941"] },
+    height: { values: data.z, low: min.z, high: max.z, colors: ["#d9e3be", "#7aac80", "#3b8467", "#23564f", "#092e35"] },
+    cover: { values: data.friction, low: 1, high: data.friction.reduce((a, b) => Math.max(a, b ?? 0), 1),
+      colors: ["#e0e8c6", "#bfbf8b", "#d79959", "#bd6244", "#98364f"] },
+  }
+  for (const { properties, geometry } of data.contours.features) {
+    const level = properties.level
+    const type = demo && level === 0 ? "shore" : demo && level < 0 ? "depth" :
+      Math.round(level / data.interval) % 4 === 0 ? "major" : "minor"
+    if (!contours.has(type)) contours.set(type, new Path2D())
+    const path = contours.get(type)
+    geometry.coordinates.forEach(([x, y], i) => {
+      const px = (x - west) / cell, py = (north - y) / cell
+      if (i) path.lineTo(px, py)
+      else path.moveTo(px, py)
+    })
+    if (properties.closed) path.closePath()
+  }
+
+  function paintLayer(key) {
+    if (overlays.has(key)) return overlays.get(key)
+    const { values, low, high, colors } = themes[key]
+    const layer = document.createElement("canvas")
+    layer.width = cols
+    layer.height = rows
+    const surface = layer.getContext("2d")
+    const palette = colors.map(color => color.slice(1).match(/../g).map(s => parseInt(s, 16)))
+    const image = surface.createImageData(cols, rows)
+    data.z.forEach((v, i) => {
+      if (v == null) return
+      const value = values[i]
+      const f = high === low ? 0 : (value - low) * (palette.length - 1) / (high - low)
+      const k = Math.min(Math.max(0, Math.floor(f)), palette.length - 2)
+      const undefinedValue = value == null || (key === "cover" && !value)
+      for (let c = 0; c < 3; c++) {
+        image.data[4 * i + c] = undefinedValue ? 100 : palette[k][c] * (1 - f + k) + palette[k + 1][c] * (f - k)
+      }
+      image.data[4 * i + 3] = 255
+    })
+    surface.putImageData(image, 0, 0)
+    overlays.set(key, layer)
+    return layer
+  }
+
+  function point(i) { return [x0 + (col(i) + .5) * pitch, y0 + (row(i) + .5) * pitch] }
+  function locate(x, y) { return offset(Math.floor((x - x0) / pitch), Math.floor((y - y0) / pitch)) }
+  function layout() {
+    const base = demo ? Math.min(width / 150, height / 116) : Math.min((width - 48) / cols, (height - 72) / rows)
+    pitch = Math.max(.001, base * zoom)
+    const insetX = Math.min(cols / 2, width * .18 / pitch)
+    const insetY = Math.min(rows / 2, height * .18 / pitch)
+    centerX = Math.max(insetX, Math.min(cols - insetX, centerX))
+    centerY = Math.max(insetY, Math.min(rows - insetY, centerY))
+    x0 = width / 2 - centerX * pitch
+    y0 = height / 2 - centerY * pitch
+    const target = Math.min(width * .2, 118) * cell / pitch
+    const baseUnit = 10 ** Math.floor(Math.log10(target))
+    const units = baseUnit * (target / baseUnit < 2 ? 1 : target / baseUnit < 5 ? 2 : 5)
+    events.scale(units * pitch / cell, units, zoom)
+  }
+
+  function drawSea(layer, tint) {
+    const left = Math.max(0, x0 / pitch)
+    const top = Math.max(0, y0 / pitch)
+    const right = Math.max(0, (width - x0) / pitch - cols)
+    const bottom = Math.max(0, (height - y0) / pitch - rows)
+    const slicesX = [[0, 1, -left, left], [0, cols, 0, cols], [cols - 1, 1, cols, right]]
+    const slicesY = [[0, 1, -top, top], [0, rows, 0, rows], [rows - 1, 1, rows, bottom]]
+    for (const [sx, sw, x, w] of slicesX) for (const [sy, sh, y, h] of slicesY) {
+      if (w && h) ctx.drawImage(layer, sx, sy, sw, sh, x, y, w, h)
+    }
+    const fade = 16
+    for (const [extent, x, y, dx, dy] of [[left, 0, 0, -1, 0], [right, cols, 0, 1, 0],
+      [top, 0, 0, 0, -1], [bottom, 0, rows, 0, 1]]) {
+      if (extent <= 0) continue
+      const gradient = ctx.createLinearGradient(x, y, x + dx * fade, y + dy * fade)
+      gradient.addColorStop(0, tint + "00")
+      gradient.addColorStop(.4, tint + "c9")
+      gradient.addColorStop(1, tint)
+      ctx.fillStyle = gradient
+      if (dx) ctx.fillRect(x, -top, dx * extent, top + rows + bottom)
+      else ctx.fillRect(-left, y, left + cols + right, dy * extent)
+    }
+  }
+
+  function trace(ids, color, size) {
+    ctx.beginPath()
+    for (const i of ids) ctx.lineTo(col(i) + .5, row(i) + .5)
+    ctx.strokeStyle = color
+    ctx.lineWidth = size / pitch
+    ctx.stroke()
+  }
+
+  let waterLayer, drawnStage
+  function waterAt(stage) {
+    if (waterLayer && drawnStage === stage) return waterLayer
+    waterLayer = document.createElement("canvas")
+    waterLayer.width = cols
+    waterLayer.height = rows
+    drawnStage = stage
+    const surface = waterLayer.getContext("2d")
+    const image = surface.createImageData(cols, rows)
+    const heights = data.bed ?? data.z
+    const scale = Math.max(.001, max.z - min.z)
+    heights.forEach((value, i) => {
+      if (value == null || value > stage) return
+      if (!model.wet(i, stage)) {
+        image.data.set([245, 183, 58, 210], 4 * i)
+      } else {
+        const t = Math.min(1, (stage - value) * 2.8 / scale)
+        image.data.set([70 - t * 38, 182 - t * 80, 207 - t * 59, 201], 4 * i)
+      }
+    })
+    surface.putImageData(image, 0, 0)
+    return waterLayer
+  }
+
+  function terrain() {
+    ctx.save()
+    ctx.translate(x0, y0)
+    ctx.scale(pitch, pitch)
+    ctx.lineJoin = "round"
+    ctx.lineCap = "round"
+    if (relief.naturalWidth) {
+      if (demo) drawSea(relief, "#7ab1c1")
+      else ctx.drawImage(relief, 0, 0)
+    }
+    if (state.base !== "relief") {
+      ctx.imageSmoothingEnabled = false
+      ctx.drawImage(paintLayer(state.base), 0, 0)
+    }
+    if (!demo && data.frame.missing) {
+      ctx.fillStyle = "#e4e9e1"
+      ctx.fill(gaps)
+    }
+    if (state.mode === "water") {
+      ctx.fillStyle = "#71dcfa8c"
+      for (const i of state.basin.upstream) ctx.fillRect(col(i), row(i), 1, 1)
+      ctx.strokeStyle = "#09546d"
+      ctx.lineWidth = 1.8 / pitch
+      ctx.stroke(state.border)
+    }
+    const styles = {
+      depth: ["#1d6b8d61", .8], minor: ["#39432977", .74],
+      major: ["#484421a4", 1.2], shore: ["#204839db", 1.25],
+    }
+    for (const [key, path] of contours) {
+      if (key !== "shore" && !state.contours) continue
+      ctx.strokeStyle = styles[key][0]
+      ctx.lineWidth = styles[key][1] / pitch
+      if (key === "depth") ctx.setLineDash([3 / pitch, 4 / pitch])
+      ctx.stroke(path)
+      ctx.setLineDash([])
+    }
+    if (state.streams) {
+      ctx.strokeStyle = "#10678bda"
+      ctx.lineWidth = (width < 560 ? 1.05 : 1.45) / pitch
+      ctx.beginPath()
+      data.to.forEach((j, i) => {
+        if (j == null || i === j || data.count[i] < state.threshold) return
+        ctx.moveTo(col(i) + .5, row(i) + .5)
+        ctx.lineTo(col(j) + .5, row(j) + .5)
+      })
+      ctx.stroke()
+    }
+    const stage = state.mode === "level" ? state.stage : state.mode === "route" ? state.applied : null
+    if (stage != null) {
+      ctx.imageSmoothingEnabled = false
+      if (demo) drawSea(waterAt(stage), "#357fa4")
+      else ctx.drawImage(waterAt(stage), 0, 0)
+    }
+    if (state.mode === "route" && state.path) {
+      trace(state.path.ids, "#fff9e6", width < 560 ? 5 : 6.5)
+      trace(state.path.ids, "#c13a22", width < 560 ? 2.8 : 3.8)
+    } else if (state.mode === "water") {
+      trace(state.basin.downstream, "#f5fcef", 6)
+      trace(state.basin.downstream, "#004eaa", 3.3)
+    }
+    ctx.restore()
+  }
+
+  function dot(x, y, radius, fill, border, size) {
+    ctx.beginPath()
+    ctx.arc(x, y, radius, 0, Math.PI * 2)
+    ctx.fillStyle = fill
+    ctx.fill()
+    ctx.strokeStyle = border
+    ctx.lineWidth = size
+    ctx.stroke()
+  }
+
+  function captions() {
+    const compact = width < 620
+    const size = compact ? 11 : 13
+    const taken = [[6, 8, 136, 64], [width - 66, 0, width, 87], [width - 65, height - 157, width, height]]
+    const endpoints = state.start === state.end ? [[state.start, "AB"]] : [[state.start, "A"], [state.end, "B"]]
+    const badges = state.mode === "route" ? endpoints : state.mode === "level" ?
+      (state.probe === -1 ? [] : [[state.probe, ""]]) : [[state.mode === "water" ? state.pour : state.station, ""]]
+    for (const [id] of badges) {
+      const [x, y] = point(id)
+      taken.push([x - 13, y - 13, x + 13, y + 13])
+    }
+    const textAt = (name, x, y, side) => {
+      ctx.textAlign = side
+      const w = ctx.measureText(name).width
+      const left = side === "left" ? x : side === "center" ? x - w / 2 : x - w
+      if (left < 4 || left + w >= width - 4 || y < size + 3 || y >= height - 5) return false
+      if (taken.some(([a, b, c, d]) => left < c && left + w > a && y - size < d && y + 4 > b)) return false
+      taken.push([left - 3, y - size - 2, left + w + 3, y + 7])
+      ctx.strokeText(name, x, y)
+      ctx.fillText(name, x, y)
+      return true
+    }
+    ctx.save()
+    if (state.labels && demo) {
+      ctx.font = "600 " + size + "px Arial, sans-serif"
+      ctx.lineJoin = "round"
+      ctx.lineWidth = 3.8
+      for (const [id, site] of model.sites) {
+        const [x, y] = point(id)
+        const isBadge = badges.some(([i]) => id === i)
+        if (!isBadge) {
+          if (site.kind === "summit") {
+            ctx.beginPath()
+            ctx.moveTo(x, y - 6)
+            ctx.lineTo(x + 6, y + 4)
+            ctx.lineTo(x - 6, y + 4)
+            ctx.closePath()
+            ctx.strokeStyle = "#fff8e6"
+            ctx.lineWidth = 2.5
+            ctx.stroke()
+            ctx.fillStyle = "#253929"
+            ctx.fill()
+          } else dot(x, y, 3.3, "#233f32", "#fffbe9", 1.8)
+        }
+        ctx.fillStyle = "#1c342c"
+        ctx.lineWidth = 3.7
+        ctx.strokeStyle = "#fcf7e7"
+        const r = isBadge ? 18 : 10
+        const options = [[x + r, y + 4, "left"], [x - r, y + 4, "right"], [x, y + r + size, "center"], [x, y - r, "center"]]
+        const preference = { landing: col(id) < 70 ? [1, 2, 3] : [0, 2, 1], pass: [3, 0],
+          summit: [3, 0, 1], basin: [1, 2], islet: [2, 1] }
+        for (const k of preference[site.kind] ?? [0, 2, 1]) if (textAt(site.name, ...options[k])) break
+      }
+      ctx.fillStyle = "#16465ada"
+      ctx.strokeStyle = "#def2f04d"
+      ctx.lineWidth = 2
+      ctx.font = "italic " + (compact ? 13 : 19) + "px Georgia, serif"
+      for (const [x, y, text] of [[80, 28, "North Sound"], [45, 71, "Eider Bay"], [132, 111, "The Banks"]]) {
+        textAt(text, x0 + x * pitch, y0 + y * pitch, "center")
+      }
+    }
+    for (const [id, name] of badges) {
+      const [x, y] = point(id)
+      if (name) {
+        dot(x, y, name === "AB" ? 14 : 12, "#b94126", "#fffae9", 2.6)
+        ctx.font = "bold 12px Arial"
+        ctx.textAlign = "center"
+        ctx.fillStyle = "white"
+        ctx.fillText(name, x, y + 4)
+      } else {
+        const color = state.mode === "water" ? "#004eaa" : "#1c4639"
+        dot(x, y, 9.5, "#ffffffe0", color, 2.5)
+        dot(x, y, 4, color, color, 1)
+      }
+    }
+    if (state.highlight !== -1) dot(...point(state.highlight), 6, "#fff6ce", "#a23720", 3)
+    if (pointerCell !== -1 && document.activeElement === canvas) {
+      ctx.strokeStyle = "#101e2c"
+      ctx.lineWidth = 1.65
+      const [x, y] = point(pointerCell)
+      const r = Math.max(6, pitch * .5)
+      ctx.strokeRect(x - r, y - r, r * 2, r * 2)
+    }
+    ctx.restore()
+  }
+
+  function render() {
+    frameRequest = 0
+    ctx.fillStyle = demo ? "#6096ac" : "#e4e9e1"
+    ctx.fillRect(0, 0, width, height)
+    terrain()
+    captions()
+  }
+  function draw() {
+    if (!frameRequest) frameRequest = requestAnimationFrame(render)
+  }
+  function fit() {
+    centerX = demo ? 77 : cols / 2
+    centerY = demo ? 58 : rows / 2
+    zoom = 1
+    layout()
+    draw()
+  }
+  function resize() {
+    width = canvas.clientWidth
+    height = canvas.clientHeight
+    const ratio = Math.min(2, devicePixelRatio)
+    canvas.width = Math.round(width * ratio)
+    canvas.height = Math.round(height * ratio)
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
+    layout()
+    draw()
+  }
+  function focus(id) {
+    const [x, y] = point(id)
+    if (x >= 25 && x <= width - 25 && y >= 35 && y <= height - 35) return
+    centerX = col(id) + .5
+    centerY = row(id) + .5
+    layout()
+    draw()
+  }
+  function magnify(ratio, x = width / 2, y = height / 2) {
+    const next = Math.max(.7, Math.min(25, zoom * ratio))
+    const drift = (1 - zoom / next) / pitch
+    centerX += (x - width / 2) * drift
+    centerY += (y - height / 2) * drift
+    zoom = next
+    layout()
+    draw()
+  }
+  function setTarget(id) {
+    pointerCell = id
+    events.read(id)
+    draw()
+  }
+  function screen(event) {
+    const bounds = canvas.getBoundingClientRect()
+    return [event.clientX - bounds.left, event.clientY - bounds.top]
+  }
+  function touches() {
+    const [[a, b], [c, d]] = cursor.values()
+    return [(a + c) / 2, (b + d) / 2, Math.max(1, Math.hypot(a - c, b - d))]
+  }
+  let origin, moved
+  canvas.addEventListener("pointerdown", e => {
+    if (e.button !== 0 || cursor.size >= 2) return
+    const point = screen(e)
+    canvas.setPointerCapture(e.pointerId)
+    cursor.set(e.pointerId, point)
+    moved = cursor.size > 1
+    origin = point
+  })
+  canvas.addEventListener("pointermove", e => {
+    const [x, y] = screen(e)
+    if (!cursor.has(e.pointerId)) {
+      if (!cursor.size) setTarget(locate(x, y))
+      return
+    }
+    if (!moved && Math.hypot(x - origin[0], y - origin[1]) < 4) return
+    moved = true
+    canvas.classList.add("moving")
+    const [u, v, span] = cursor.size === 2 ? touches() : cursor.get(e.pointerId)
+    cursor.set(e.pointerId, [x, y])
+    const [nx, ny, length] = cursor.size === 2 ? touches() : [x, y]
+    centerX -= (nx - u) / pitch
+    centerY -= (ny - v) / pitch
+    magnify(span ? length / span : 1, nx, ny)
+    setTarget(-1)
+  })
+  function end(e) {
+    if (!cursor.delete(e.pointerId)) return
+    if (!cursor.size) canvas.classList.remove("moving")
+    if (e.type === "pointerup" && !moved) {
+      const i = locate(...screen(e))
+      setTarget(i)
+      events.choose(i)
+    }
+  }
+  for (const event of ["pointerup", "pointercancel", "lostpointercapture"]) canvas.addEventListener(event, end)
+  canvas.addEventListener("pointerleave", () => setTarget(-1))
+  canvas.addEventListener("wheel", e => {
+    e.preventDefault()
+    const delta = e.deltaY * (e.deltaMode ? 22 : 1)
+    magnify(Math.exp(-Math.max(-450, Math.min(450, delta)) * .002), ...screen(e))
+  }, { passive: false })
+  canvas.addEventListener("keydown", e => {
+    const move = { ArrowRight: [1, 0], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowUp: [0, -1] }[e.key]
+    if (move) {
+      const i = pointerCell < 0 ? state.station : pointerCell
+      const dest = offset(col(i) + move[0], row(i) + move[1])
+      if (dest !== -1) { setTarget(dest); focus(dest) }
+    } else if (e.key === "Enter" || e.key === " ") events.choose(pointerCell < 0 ? state.station : pointerCell)
+    else if (e.key === "Home") fit()
+    else if (e.key === "-" || e.key === "+" || e.key === "=") magnify(e.key === "-" ? 1 / 1.4 : 1.4)
+    else return
+    e.preventDefault()
+  })
+  canvas.addEventListener("blur", draw)
+  relief.onload = draw
+  relief.onerror = () => events.error("Unable to decode the shaded relief.")
+  relief.src = data.relief
+  resize()
+  fit()
+  new ResizeObserver(resize).observe(canvas)
+  return { draw, fit, focus, magnify, point, themes, render }
+}"###
+
+priv const WORKBENCH_JS: str = r###"function fieldSurvey() {
+  const by = id => document.getElementById(id)
+  const set = (id, value) => { by(id).textContent = value }
+  const listen = (id, event, action) => by(id).addEventListener(event, action)
+  const click = (id, action) => listen(id, "click", action)
+  const data = JSON.parse(by("survey").textContent)
+  const { frame, z, friction } = data
+  const demo = !!data.bed, unit = demo ? "m" : "u"
+  const model = terrainModel(data)
+  const { sites, offset, col, row, name, measured } = model
+  const idAt = cell => offset(cell.col, cell.row)
+  const high = idAt(frame.max), largest = idAt(data.drainage.largest)
+  const defaults = demo ? Array.from(sites.keys()).slice(0, 2) : [idAt(frame.min), high]
+  const state = {
+    start: defaults[0], end: defaults[1], station: high, pour: largest,
+    stage: null, applied: null, probe: -1,
+    mode: demo ? "route" : "inspect", pick: null, highlight: -1,
+    base: "relief", contours: true, labels: demo, streams: true, path: null,
+    threshold: demo ? 70 : Math.max(1, Math.round(Math.sqrt(data.drainage.contributors))),
+  }
+  const title = demo ? "Gannet Reach" : "Terrain survey"
+  const digits = (value, n = 1) => {
+    if (value == null) return "Unknown"
+    if (Math.abs(value) >= 1e11 || (value !== 0 && Math.abs(value) < .001)) return value.toExponential(2)
+    return Number(value.toFixed(n)).toLocaleString("en-US", { maximumFractionDigits: n })
+  }
+  function units(value, detailed = false) {
+    if (!value) return ["0", unit]
+    if (demo && Math.abs(value) >= 1000) return [digits(value / 1000, 2), "km"]
+    const precision = Math.abs(value) < 1 ? 3 : detailed ? 2 : Math.abs(value) < 10 ? 1 : 0
+    return [digits(value, precision), unit]
+  }
+  const measure = (value, detail = false) => units(value, detail).join(" ")
+  function metric(id, value, suffix) {
+    const tag = document.createElement("small")
+    tag.textContent = suffix
+    by(id).replaceChildren(String(value), tag)
+  }
+  function facts(id, rows) {
+    by(id).replaceChildren(...rows.map(([field, value]) => {
+      const row = document.createElement("div")
+      const key = document.createElement("dt"), val = document.createElement("dd")
+      key.textContent = field
+      val.textContent = value
+      row.append(key, val)
+      return row
+    }))
+  }
+  document.title = title + " · Field atlas"
+  set("area", title)
+  set("subtitle", (demo ? "Fictional island" : "Elevation model") + " · " + measure(frame.cell, true) + " grid")
+  set("measure", frame.cols + " × " + frame.rows + " cells")
+  set("grid-ref", frame.crs.epsg ? "EPSG " + frame.crs.epsg : "Local coordinates")
+  set("spacing", measure(data.interval, true))
+  by("labels-control").hidden = !demo
+  by("threshold").max = Math.max(2, data.drainage.contributors)
+  by("threshold").value = state.threshold
+  set("minimum", state.threshold)
+  if (!friction.length) {
+    for (const id of ["base", "cost"]) by(id).querySelector("option[value=cover]").remove()
+  }
+
+  let messageTimer
+  function notify(message) {
+    set("notice", message)
+    by("notice").hidden = false
+    clearTimeout(messageTimer)
+    messageTimer = setTimeout(() => { by("notice").hidden = true }, 3400)
+  }
+  function choose(i) {
+    if (state.mode === "level") {
+      const first = data.spill[i]
+      if (first == null) { notify("This cell has no measured path to the perimeter."); return }
+      if (first < low) { notify("This cell is already connected at sea level."); return }
+      by("notice").hidden = true
+      state.probe = i
+      setStage(first)
+      return
+    }
+    if (!measured(i)) {
+      notify(demo ? "Select a point on land." : "Select a measured cell.")
+      return
+    }
+    by("notice").hidden = true
+    if (state.mode === "route") {
+      const key = state.pick || "start"
+      state[key] = i
+      state.pick = key === "start" ? "end" : null
+      calculate()
+    } else if (state.mode === "inspect") {
+      state.station = i
+      inspect()
+    } else {
+      state.pour = i
+      watershed()
+    }
+    atlas.draw()
+  }
+  function read(i) {
+    if (i < 0) { set("readout", ""); return }
+    const coords = model.position(i)
+    const value = state.mode === "level" ? data.spill[i] : z[i] ?? data.bed?.[i]
+    const point = [digits(coords[0], 3), digits(coords[1], 3)].join("  /  ")
+    const prefix = state.mode === "level" ? "Spill " : ""
+    set("readout", point + "  ·  " + (value == null ? "No data" : prefix + measure(value, true)))
+  }
+  function scale(width, distance, zoom) {
+    by("scale").style.width = width + "px"
+    set("unit-bar", measure(distance, true))
+    by("minus").disabled = zoom <= .7
+    by("plus").disabled = zoom >= 25
+  }
+  const atlas = surveyAtlas(by("surface"), data, model, state, { choose, read, scale, error: notify })
+  click("fit", atlas.fit)
+  click("plus", () => atlas.magnify(1.4))
+  click("minus", () => atlas.magnify(1 / 1.4))
+
+  function closeMenus() {
+    for (const id of ["layers", "export"]) {
+      by(id).setAttribute("aria-expanded", "false")
+      by(by(id).getAttribute("aria-controls")).hidden = true
+    }
+  }
+  for (const id of ["layers", "export"]) {
+    click(id, () => {
+      const menu = by(by(id).getAttribute("aria-controls"))
+      const open = menu.hidden
+      closeMenus()
+      if (open) {
+        menu.hidden = false
+        by(id).setAttribute("aria-expanded", "true")
+      }
+    })
+  }
+  document.addEventListener("pointerdown", e => { if (!e.target.closest(".pop")) closeMenus() })
+  document.addEventListener("keydown", e => {
+    if (e.key !== "Escape") return
+    const menu = document.querySelector("[aria-expanded=true]")
+    closeMenus()
+    if (menu) menu.focus()
+    else if (state.pick) { state.pick = null; updatePick() }
+  })
+  for (const [id, key] of [["contour-check", "contours"], ["stream-check", "streams"], ["labels", "labels"]]) {
+    listen(id, "change", () => {
+      state[key] = by(id).checked
+      by("threshold").disabled = !state.streams
+      atlas.draw()
+    })
+  }
+  listen("threshold", "input", () => {
+    state.threshold = Number(by("threshold").value)
+    set("minimum", state.threshold)
+    atlas.draw()
+  })
+  listen("base", "change", () => {
+    state.base = by("base").value
+    const theme = atlas.themes[state.base]
+    by("color-key").hidden = !theme
+    if (theme) {
+      const suffix = { slope: "°", height: " " + unit, cover: "×" }[state.base]
+      set("low", digits(theme.low, 2) + suffix)
+      set("high", digits(theme.high, 2) + suffix)
+      by("ramp").style.background = "linear-gradient(to right," + theme.colors.join(",") + ")"
+    }
+    atlas.draw()
+  })
+
+  function inspect() {
+    const i = state.station, a = data.aspect[i], slope = data.slope[i]
+    const [x, y] = model.position(i)
+    set("station", name(i))
+    metric("altitude", digits(z[i], 3), unit)
+    const fields = [
+      ["Cell", col(i) + ", " + row(i)],
+      ["Easting", digits(x, 6)], ["Northing", digits(y, 6)],
+      ["Slope", slope == null ? "Unknown" : digits(slope) + "°"],
+      ["Downslope", a == null ? "Undefined" : digits(a) + "°"],
+    ]
+    if (friction.length) fields.push(["Travel multiplier", friction[i] ? digits(friction[i], 3) + "×" : "Barrier"])
+    fields.push(["Fill depth", measure(data.filled[i] - z[i], true)])
+    facts("reading", fields)
+    facts("extent", [["Minimum", measure(frame.min.z, true)], ["Maximum", measure(frame.max.z, true)],
+      ["Measured cells", digits(frame.valid)], ["Missing cells", digits(frame.missing)]])
+  }
+  function watershed() {
+    const i = state.pour
+    const basin = model.catchment(i)
+    state.basin = basin
+    const border = new Path2D()
+    const mask = new Set(basin.upstream)
+    for (const index of mask) {
+      const x = col(index), y = row(index)
+      for (const [dx, dy, ax, ay, bx, by] of [[0, -1, 0, 0, 1, 0], [1, 0, 1, 0, 1, 1],
+        [0, 1, 1, 1, 0, 1], [-1, 0, 0, 1, 0, 0]]) {
+        if (mask.has(offset(x + dx, y + dy))) continue
+        border.moveTo(x + ax, y + ay)
+        border.lineTo(x + bx, y + by)
+      }
+    }
+    state.border = border
+    set("pour", name(i))
+    if (demo && basin.area >= 10000) metric("area-size", digits(basin.area / 10000, 2), "ha")
+    else metric("area-size", digits(basin.area, 3), unit + "²")
+    facts("basin-data", [["Contributing cells", digits(basin.upstream.length)], ["Stream order", data.order[i]],
+      ["Stored volume", digits(basin.volume, 2) + " " + unit + "³"], ["Drop to outlet", measure(basin.drop, true)],
+      ["Channel length", measure(basin.length, true)], ["Outlet", name(basin.outlet)]])
+    by("outlet").disabled = i === basin.outlet
+  }
+
+  let sample = -1
+  const profile = by("profile")
+  function drawProfile() {
+    const path = state.path
+    const w = profile.clientWidth, h = profile.clientHeight
+    if (!path || !w || !h) return
+    const ratio = Math.min(2, devicePixelRatio)
+    profile.width = w * ratio
+    profile.height = h * ratio
+    const c = profile.getContext("2d")
+    c.scale(ratio, ratio)
+    const values = path.ids.map(id => z[id])
+    const low = values.reduce((a, b) => Math.min(a, b)), high = values.reduce((a, b) => Math.max(a, b))
+    const raw = (high - low || 1) / 3
+    const step = 10 ** Math.floor(Math.log10(raw))
+    const interval = step * (raw > 5 * step ? 10 : raw > 2 * step ? 5 : raw > step ? 2 : 1)
+    const bottom = Math.floor(low / interval) * interval
+    const top = Math.ceil(high / interval) * interval + (low === high ? interval : 0)
+    const base = h - 24, left = 2, right = w - 3
+    const y = v => base - (v - bottom) / (top - bottom) * (base - 16)
+    const x = i => left + path.distance[i] / (path.length || 1) * (right - left)
+    c.font = "11px Arial"
+    c.lineWidth = 1
+    c.fillStyle = "#5c7067"
+    c.strokeStyle = "#cad5cb"
+    c.setLineDash([3, 3])
+    for (let k = 1; k <= 6 && bottom + k * interval <= top + interval * .001; k++) {
+      const v = bottom + interval * k
+      c.beginPath()
+      c.moveTo(left, y(v))
+      c.lineTo(right, y(v))
+      c.stroke()
+      c.fillText(digits(v, 3) + " " + unit, left, y(v) - 4)
+    }
+    c.setLineDash([])
+    c.fillText("0", left, h - 4)
+    c.textAlign = "right"
+    c.fillText(measure(path.length), right, h - 4)
+    c.strokeStyle = "#a3b6a7"
+    c.beginPath()
+    c.moveTo(left, base)
+    c.lineTo(right, base)
+    c.stroke()
+    const fill = c.createLinearGradient(0, 0, 0, base)
+    fill.addColorStop(0, "#db63395c")
+    fill.addColorStop(1, "#db633911")
+    c.beginPath()
+    values.forEach((v, i) => c.lineTo(x(i), y(v)))
+    c.strokeStyle = "#b84027"
+    c.lineWidth = 2
+    c.lineJoin = "round"
+    c.stroke()
+    c.lineTo(x(path.ids.length - 1), base)
+    c.lineTo(left, base)
+    c.closePath()
+    c.fillStyle = fill
+    c.fill()
+    if (sample < 0 && values.length !== 1) { set("profile-info", ""); return }
+    const k = Math.max(0, sample)
+    set("profile-info", measure(path.distance[k]) + " · " + measure(values[k], true))
+    c.beginPath()
+    c.moveTo(x(k), 10)
+    c.lineTo(x(k), base)
+    c.lineWidth = 1
+    c.stroke()
+    c.beginPath()
+    c.arc(x(k), y(values[k]), 4, 0, Math.PI * 2)
+    c.fillStyle = "#fff"
+    c.fill()
+    c.lineWidth = 2.5
+    c.stroke()
+  }
+  function highlight(k) {
+    sample = k
+    state.highlight = k < 0 ? -1 : state.path.ids[k]
+    drawProfile()
+    atlas.draw()
+  }
+  listen("profile", "pointermove", e => {
+    if (!state.path) return
+    const { distance, length } = state.path
+    const d = (e.clientX - profile.getBoundingClientRect().left) * length / profile.clientWidth
+    let a = 0, b = distance.length - 1
+    while (a < b) {
+      const k = (a + b) >> 1
+      if (d < (distance[k] + distance[k + 1]) / 2) b = k
+      else a = k + 1
+    }
+    highlight(a)
+  })
+  listen("profile", "keydown", e => {
+    if (!state.path || !["ArrowLeft", "ArrowRight"].includes(e.key)) return
+    e.preventDefault()
+    highlight(Math.min(state.path.ids.length - 1, Math.max(0, sample + (e.key === "ArrowLeft" ? -1 : 1))))
+    atlas.focus(state.highlight)
+  })
+  for (const event of ["pointerleave", "blur"]) listen("profile", event, () => highlight(-1))
+  new ResizeObserver(drawProfile).observe(profile)
+
+  function updatePick() {
+    for (const key of ["start", "end"]) {
+      const select = by(key)
+      select.replaceChildren()
+      const options = new Set([state[key], ...sites.keys(), high, idAt(frame.min), largest])
+      for (const id of options) select.add(new Option(name(id), String(id)))
+      select.add(new Option("Pick on map…", "map"))
+      select.value = String(state[key])
+      by("pick-" + key).setAttribute("aria-pressed", String(state.pick === key))
+    }
+    const text = demo ? "Choose a station or select two points on the map." : "Select two points on the map to set the route."
+    set("pick-hint", state.pick ? "Pick " + (state.pick === "start" ? "A, the origin" : "B, the destination") + ", on the map." : text)
+  }
+  function calculate() {
+    const limit = parseFloat(by("limit").value)
+    state.limit = Number.isFinite(limit) ? limit : Infinity
+    state.cost = by("cost").value
+    const route = model.route(state.start, state.end, state.cost, state.limit, state.applied)
+    by("route-level").hidden = state.applied == null
+    if (state.applied != null) set("route-level", "Water at " + measure(state.applied, true) + " · Clear")
+    state.path = route
+    by("results").hidden = !route
+    by("no-path").hidden = !!route
+    by("save-route").disabled = !route
+    if (route) {
+      metric("length", ...units(route.length))
+      metric("gain", ...units(route.ascent))
+      metric("loss", ...units(route.descent))
+      set("ground", measure(route.ground))
+      set("grade", digits(route.grade) + "%")
+      set("price", digits(route.cost))
+    } else {
+      set("no-path", state.applied == null ?
+        "No connected route. Check the grade limit and cover barriers, or pick two cells on the same landform." :
+        "No dry route under these constraints. Check the endpoints and water level.")
+    }
+    updatePick()
+    highlight(-1)
+  }
+  function mode(name) {
+    state.mode = name
+    state.pick = null
+    for (const id of ["route", "inspect", "water", "level"]) {
+      if (id !== "level") by(id).setAttribute("aria-pressed", String(id === name || (name === "level" && id === "water")))
+      by(id + "-panel").hidden = id !== name
+    }
+    by("water-switch").hidden = !data.storage || !["water", "level"].includes(name)
+    by("catchments").setAttribute("aria-pressed", String(name === "water"))
+    by("inundation").setAttribute("aria-pressed", String(name === "level"))
+    by("save-dry").hidden = name !== "level"
+    if (name === "level") drawCurve()
+    by("notice").hidden = true
+    by("save-route").hidden = name !== "route"
+    by("save-basin").hidden = name !== "water"
+    document.querySelector("aside").scrollTop = 0
+    updatePick()
+    highlight(-1)
+  }
+  for (const id of ["route", "inspect", "water"]) click(id, () => mode(id))
+  for (const key of ["start", "end"]) {
+    listen(key, "change", () => {
+      const selection = by(key).value
+      if (selection === "map") { state.pick = key; updatePick(); by("surface").focus(); return }
+      state[key] = Number(selection)
+      state.pick = null
+      atlas.focus(state[key])
+      calculate()
+    })
+    click("pick-" + key, () => {
+      state.pick = state.pick === key ? null : key
+      updatePick()
+      if (state.pick) by("surface").focus({ preventScroll: true })
+    })
+  }
+  for (const key of ["cost", "limit"]) listen(key, "change", calculate)
+  click("swap", () => {
+    const prev = state.start
+    state.start = state.end
+    state.end = prev
+    state.pick = null
+    calculate()
+  })
+  click("reset", () => {
+    state.start = defaults[0]
+    state.end = defaults[1]
+    by("cost").selectedIndex = 0
+    by("limit").selectedIndex = 0
+    state.applied = null
+    state.pick = null
+    calculate()
+    atlas.fit()
+  })
+  for (const [key, side] of [["from", "start"], ["via", "end"]]) click(key, () => {
+    state[side] = state.station
+    mode("route")
+    calculate()
+  })
+  click("summit", () => { choose(high); atlas.focus(high) })
+  click("drain", () => { mode("water"); choose(state.station) })
+  click("largest", () => { choose(largest); atlas.focus(largest) })
+  click("outlet", () => { const i = state.basin.outlet; choose(i); atlas.focus(i) })
+
+  const curve = data.storage?.stages ?? []
+  const low = curve[0]?.stage ?? 0, top = curve.at(-1)?.stage ?? 0
+  const chart = by("curve")
+  const initialStage = demo ? 100 : (low + top) / 2
+  function drawCurve() {
+    const w = chart.clientWidth, h = chart.clientHeight
+    if (!curve.length || !w || !h) return
+    const ratio = Math.min(2, devicePixelRatio)
+    chart.width = w * ratio
+    chart.height = h * ratio
+    const ctx = chart.getContext("2d")
+    ctx.scale(ratio, ratio)
+    const x = value => 5 + (w - 10) * (value - low) / (top - low || 1)
+    const y = area => h - 24 - (h - 36) * area / (curve.at(-1).area || 1)
+    ctx.beginPath()
+    for (const p of curve) ctx.lineTo(x(p.stage), y(p.area))
+    ctx.strokeStyle = "#165b77"
+    ctx.lineWidth = 2
+    ctx.stroke()
+    ctx.lineTo(x(top), h - 24)
+    ctx.lineTo(x(low), h - 24)
+    ctx.closePath()
+    ctx.fillStyle = "#79bacc4d"
+    ctx.fill()
+    ctx.fillStyle = "#526961"
+    ctx.font = "11px Arial"
+    ctx.fillText(measure(low, true), 1, h - 6)
+    ctx.textAlign = "right"
+    ctx.fillText(measure(top, true), w - 2, h - 6)
+    ctx.beginPath()
+    ctx.moveTo(x(state.stage), 6)
+    ctx.lineTo(x(state.stage), h - 24)
+    ctx.lineWidth = 1.5
+    ctx.stroke()
+    ctx.beginPath()
+    ctx.arc(x(state.stage), y(state.wet.area), 4, 0, Math.PI * 2)
+    ctx.fillStyle = "#fffffa"
+    ctx.fill()
+    ctx.stroke()
+  }
+  function setStage(value) {
+    state.stage = Math.max(low, Math.min(top, value))
+    const result = model.waterLevel(state.stage)
+    state.wet = result
+    by("level-range").value = Math.round(1000 * (state.stage - low) / (top - low || 1))
+    by("level-range").setAttribute("aria-valuetext", measure(state.stage, true))
+    by("level-value").value = state.stage
+    const area = demo ? digits(result.area / 10000, 2) + " ha" : digits(result.area, 3) + " u²"
+    facts("stage-data", [["Connected area", area], ["Water volume", digits(result.volume, 2) + " " + unit + "³"],
+      ["Maximum depth", measure(result.maxDepth, true)], ["Connected cells", digits(result.cells)],
+      ["Isolated cells", digits(result.isolated)]])
+    drawCurve()
+    atlas.draw()
+  }
+  if (curve.length) {
+    set("level-unit", "(" + unit + ")")
+    by("level-value").min = low
+    by("level-value").max = top
+    by("level-range").disabled = low === top
+    by("test-ridge").hidden = !demo
+    setStage(initialStage)
+    new ResizeObserver(drawCurve).observe(chart)
+    const adjust = fraction => {
+      state.probe = -1
+      setStage(Number((low + fraction * (top - low)).toPrecision(13)))
+    }
+    listen("level-range", "input", () => adjust(Number(by("level-range").value) / 1000))
+    listen("level-value", "change", () => {
+      state.probe = -1
+      const value = by("level-value").valueAsNumber
+      setStage(Number.isFinite(value) ? value : state.stage)
+    })
+    listen("curve", "pointerdown", e => {
+      const box = chart.getBoundingClientRect()
+      adjust((e.clientX - box.left - 5) / Math.max(1, box.width - 10))
+    })
+    click("inundation", () => mode("level"))
+    click("catchments", () => mode("water"))
+    click("reset-level", () => { state.probe = -1; setStage(initialStage) })
+    click("apply-stage", () => {
+      state.applied = state.stage
+      mode("route")
+      calculate()
+    })
+    click("test-ridge", () => {
+      const summits = [...sites].filter(([i, site]) => site.kind === "summit")
+      state.start = summits[0][0]
+      state.end = summits[1][0]
+      by("limit").selectedIndex = 0
+      by("cost").selectedIndex = 0
+      by("apply-stage").click()
+      atlas.fit()
+    })
+    click("route-level", () => { state.applied = null; calculate() })
+    click("save-dry", () => save(new Blob([model.dryFile(state.stage)], { type: "text/plain" }), "dry.asc"))
+  }
+
+  function save(blob, filename) {
+    closeMenus()
+    const link = document.createElement("a")
+    link.href = URL.createObjectURL(blob)
+    link.download = filename
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(link.href), 5000)
+  }
+  click("save-map", () => {
+    atlas.render()
+    by("surface").toBlob(blob => blob ? save(blob, "terrain.png") : notify("Unable to create map image."))
+  })
+  click("save-data", () => save(new Blob([by("survey").textContent], { type: "application/json" }), "survey.json"))
+  click("save-basin", () => save(new Blob([model.maskFile(state.basin)], { type: "text/plain" }), "catchment.asc"))
+  click("save-route", () => save(new Blob([model.routeFile(state.path, state.cost, state.limit)],
+    { type: "application/json" }), "route.json"))
+  inspect()
+  watershed()
+  calculate()
+  mode(state.mode)
+}
+fieldSurvey()"###
+
+priv const SCENE_HTML: str = r###"<svg hidden aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 2v13m-5-5 5 5 5-5M4 16v5h16v-5"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M9 20H4v-5m11 5h5v-5"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M4 11a8 8 0 1 1 1 6M4 5v6h6"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+  <symbol id="i-cube" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10M7 5l9 5"/></symbol>
+</svg>
+<header>
+  <div class="heading">
+    <svg class="mountains" viewBox="0 0 48 44" aria-hidden="true">
+      <path d="M2 32 17 9l8 13 7-11 14 21-22 10ZM2 32l22 4 22-4M7 25l12 2 6-5 6 6 11-2M11 19l7 2 3-5m7 1 6 4 3-2"/>
+      <circle cx="26" cy="5" r="3"/>
+    </svg>
+    <div><h1 id="area">Terrain survey</h1><p id="subtitle"></p></div>
+  </div>
+  <div id="presets" role="group" aria-label="View direction">
+    <button id="overview" aria-pressed="true">Overview</button>
+    <button id="east" aria-pressed="false">From east</button>
+    <button id="plan" aria-pressed="false">Overhead</button>
+  </div>
+  <div class="exports">
+    <button id="save-image">Save PNG</button>
+    <button id="save-model"><svg aria-hidden="true"><use href="#i-download"/></svg>Model</button>
+  </div>
+</header>
+<main>
+  <section id="stage" aria-label="Terrain">
+    <canvas id="relief" tabindex="0" aria-label="3D survey. Drag or use arrows to orbit. Shift and drag to pan. Plus or minus to zoom. Home to fit."></canvas>
+    <div id="pick" hidden></div>
+    <div id="orientation" aria-hidden="true">
+      <svg viewBox="0 0 62 62"><circle cx="31" cy="31" r="28"/><g id="needle"><path d="M31 13 23 43l8-5 8 5Z"/><path d="M31 13v25l8 5Z"/></g></svg>
+      <output id="heading"></output>
+    </div>
+    <div id="tools">
+      <button id="closer" aria-label="Zoom in"><svg><use href="#i-plus"/></svg></button>
+      <button id="further" aria-label="Zoom out"><svg><use href="#i-minus"/></svg></button>
+      <button id="fit" aria-label="Fit terrain"><svg><use href="#i-home"/></svg></button>
+    </div>
+    <div id="key"><strong id="key-name">Elevation</strong><div id="swatch"></div><div class="ends"><span id="low"></span><span id="high"></span></div></div>
+    <div id="gesture">Drag to orbit · Shift-drag to pan · Scroll to zoom</div>
+  </section>
+  <aside>
+    <div class="toolbar"><h2>Relief</h2><button id="reset"><svg aria-hidden="true"><use href="#i-back"/></svg>Reset</button></div>
+    <div id="palettes" role="group" aria-label="Color">
+      <button id="elevation" aria-pressed="true">Height</button>
+      <button id="slope" aria-pressed="false">Slope</button>
+      <button id="stone" aria-pressed="false">Stone</button>
+    </div>
+    <label class="slider" for="scale">Vertical scale <output id="scale-value"></output></label>
+    <input id="scale" type="range" min="0.25" max="5" step="0.05">
+    <label class="slider" for="sun">Light direction <output id="sun-value"></output></label>
+    <input id="sun" type="range" min="0" max="360">
+    <label class="slider" for="light">Light altitude <output id="light-value"></output></label>
+    <input id="light" type="range" min="0" max="90">
+    <div class="options">
+      <label><input id="contours" type="checkbox">Contours</label>
+      <label><input id="wire" type="checkbox">Wireframe</label>
+      <label id="sites-row"><input id="sites" type="checkbox">Places</label>
+      <label id="sea-row"><input id="sea" type="checkbox">Sea surface</label>
+    </div>
+    <section id="path-card">
+      <div class="toolbar"><h2 id="path-heading">Route</h2><label><input id="trail" type="checkbox">Show</label></div>
+      <p id="endpoints"></p>
+      <canvas id="path" tabindex="0" aria-label="Elevation profile. Select a point or use left and right arrows."></canvas>
+      <div class="ends" id="path-data"><span id="run"></span><span id="climb"></span></div>
+      <section id="itinerary" aria-label="Checkpoint visits" hidden>
+        <div class="ends"><h3>Itinerary</h3><button id="save-route"><svg aria-hidden="true"><use href="#i-download"/></svg>Route JSON</button></div>
+        <div id="stops"></div>
+        <p id="leg" aria-live="polite"></p>
+      </section>
+    </section>
+    <div id="surface"><svg aria-hidden="true"><use href="#i-cube"/></svg><span id="counts"></span></div>
+  </aside>
+</main>"###
+
+priv const SCENE_CSS: str = r###"* { box-sizing: border-box }
+:root { --ink: #143931; --muted: #526e65; --line: #d7dfd8; --paper: #fcfcf8; --blue: #17637a; color: var(--ink); background: var(--paper); font: 14px/1.45 system-ui,sans-serif; font-variant-numeric: tabular-nums }
+body, h1, h2, p { margin: 0 }
+[hidden] { display: none !important }
+svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linejoin: round; stroke-linecap: round; width: 18px; height: 18px }
+button, input { font: inherit; color: inherit; accent-color: var(--blue); cursor: pointer }
+button { display: inline-flex; align-items: center; justify-content: center; border: 0; gap: 7px; padding: 9px 14px; background: transparent; font-size: 13px; font-weight: 580; border-radius: 6px; white-space: nowrap }
+button:hover { background: #e2ece4 }
+:focus-visible { outline: 3px solid #2597b5; outline-offset: 3px }
+canvas:focus-visible { outline-offset: -3px }
+header, .heading, .exports, .toolbar, .ends, #surface, [role=group], label { display: flex; align-items: center }
+header { height: 80px; display: grid; grid-template-columns: 1fr auto 1fr; gap: 16px; padding: 0 26px; border-bottom: 1px solid var(--line) }
+.heading { gap: 15px }
+.mountains { width: 45px; height: 45px; stroke-width: 1.7 }
+h1, h2 { font: 400 26px/1.18 Georgia,serif; letter-spacing: -.8px }
+#subtitle { color: var(--muted); font-size: 12px; margin-top: 3px }
+[role=group] { background: #e9eee8; padding: 3px; border-radius: 8px; gap: 3px }
+[role=group] button { flex: 1; background: transparent; color: var(--muted); padding: 8px 15px }
+[role=group] button:hover { color: var(--ink); background: #f2f6f1 }
+[role=group] [aria-pressed=true] { color: var(--ink); background: white; box-shadow: 0 1px 3px #15362633 }
+.exports { justify-self: end; gap: 10px }
+#save-image { border: 1px solid var(--line) }
+#save-model { background: var(--ink); color: white; border: 1px solid var(--ink); padding-inline: 18px }
+#save-model:hover { background: #24574e }
+main { height: calc(100dvh - 80px); display: grid; grid-template-columns: minmax(0, 1fr) clamp(315px, 26vw, 385px) }
+#stage { min-width: 0; min-height: 0; position: relative; overflow: hidden; background: radial-gradient(ellipse at 42% 33%, #f9f8ef 0, #e8eee8 62%, #d7e5df) }
+#relief { width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; filter: drop-shadow(0 10px 9px #113d3924) }
+#relief:active { cursor: grabbing }
+#orientation, #pick, #gesture, #key { pointer-events: none; position: absolute }
+#orientation { top: 20px; right: 20px; width: 62px; display: grid; justify-items: center; font-size: 11px; gap: 3px; font-weight: 630 }
+#orientation svg { width: 62px; height: 62px; stroke-width: .8 }
+#orientation circle { fill: #fcfcf89e; stroke: #8ca497 }
+#needle { transform-origin: center }
+#needle path:first-child { fill: white }
+#needle path:last-child { fill: var(--ink) }
+#pick { top: 20px; left: 20px; padding: 8px 12px; background: #133b36f2; color: #fff; font: 12px/1.6 ui-monospace,monospace; border-radius: 6px; white-space: pre-line }
+#tools { position: absolute; bottom: 23px; right: 23px; display: grid; background: var(--paper); border: 1px solid #29493e26; overflow: hidden; border-radius: 7px; box-shadow: 0 2px 6px #163a3210 }
+#tools button { width: 40px; height: 40px; padding: 0; border-radius: 0 }
+#tools button + button { border-top: 1px solid var(--line) }
+#key { left: 24px; bottom: 24px; width: 154px; font-size: 12px; text-shadow: 0 1px 3px #fff }
+#swatch { height: 9px; background: linear-gradient(90deg, #2b6458,#8dad73,#e0c984,#ae7c5f,#fdf8e8); margin: 5px 0 3px; border: 1px solid #31413224; border-radius: 2px }
+#key.ocean #swatch { background: linear-gradient(90deg,#1d6080,#74bebf 21%,#7ba571 22%,#8dad73 25%,#e0c984 50%,#ae7c5f 75%,#fdf8e8) }
+#key.slope #swatch { background: linear-gradient(90deg,#4ba194,#f0ad5d,#f03a27) }
+#gesture { bottom: 32px; left: 50%; transform: translateX(-50%); font-size: 12px; color: var(--muted); white-space: nowrap }
+aside { min-height: 0; display: flex; flex-direction: column; border-left: 1px solid var(--line); padding: 24px 25px; overflow-y: auto }
+.toolbar, .slider, .ends { justify-content: space-between }
+.toolbar { margin-bottom: 13px }
+#reset { padding: 6px 5px; font-size: 12px; font-weight: 480; color: var(--muted) }
+#reset svg { width: 15px; height: 15px }
+#palettes button { padding: 7px 10px }
+label { gap: 8px; color: #244b42; cursor: pointer; font-size: 13px }
+.slider { font-weight: 580; margin: 21px 0 8px }
+.slider output { color: var(--blue); font-weight: 580 }
+input { margin: 0 }
+input[type=range] { height: 17px; width: 100%; flex-shrink: 0 }
+input[type=checkbox] { width: 16px; height: 16px; flex-shrink: 0 }
+.options { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 12px; margin: 24px 0 23px; border-top: 1px solid var(--line); padding: 20px 0 0 }
+#path-card { border-top: 1px solid var(--line); padding: 19px 0 25px }
+#path-card .toolbar { margin: 0 }
+#path-card h2 { font-size: 22px }
+#path-card p, #path-data { font-size: 12px; color: var(--muted); margin-top: 5px }
+#path { display: block; margin-top: 14px; width: 100%; height: 91px; cursor: crosshair; touch-action: pan-y }
+#surface { margin-top: auto; font-size: 11px; color: var(--muted); gap: 8px; padding: 15px 0 0; border-top: 1px solid var(--line) }
+aside.tour #path-card { order: -1; padding: 0 0 16px; margin-bottom: 18px; border-top: 0; border-bottom: 1px solid var(--line) }
+aside.tour #path { height: 75px }
+#itinerary { margin-top: 10px }
+#itinerary h3 { margin: 0; font-size: 13px; font-weight: 630 }
+#save-route { color: var(--blue); padding: 6px 4px; font-size: 12px }
+#save-route svg { width: 15px; height: 15px }
+#stops { position: relative; margin: 3px 0 9px }
+#stops::before { content: ""; position: absolute; background: #d98d76; left: 16px; top: 16px; bottom: 16px; width: 1px }
+#stops button { width: 100%; display: grid; grid-template-columns: 19px 1fr auto; gap: 9px; text-align: left; padding: 7px; font-weight: 520 }
+#stops button span:first-child { z-index: 0; border: 1px solid #c6704e; color: #983819; background: var(--paper); border-radius: 50%; display: grid; place-items: center; height: 19px; font-size: 11px; font-weight: 650 }
+#stops button span:last-child { color: var(--muted); font-weight: 450; font-size: 12px }
+#stops button[aria-pressed=true] { background: #f9e9dc; color: #863518 }
+#stops button[aria-pressed=true] span:first-child { background: #ad3b1a; color: white; border-color: #ad3b1a }
+#path-card #leg { color: #31544e; font-size: 12px; min-height: 35px }
+@media (max-width: 1100px) {
+  #gesture { display: none }
+  header { gap: 10px; padding-inline: 18px }
+  .heading { gap: 11px }
+  .mountains { width: 35px }
+  h1 { font-size: 22px }
+  [role=group] button { padding-inline: 11px }
+  aside { padding: 20px }
+}
+@media (max-height: 750px) and (min-width: 881px) {
+  .slider { margin-top: 14px }
+  .options { margin-block: 16px; padding-top: 15px }
+  #path-card { padding-block: 15px }
+  #path { height: 72px }
+}
+@media (max-width: 880px) {
+  header { height: auto; padding: 13px 15px 10px; grid-template-columns: 1fr auto }
+  .heading { gap: 9px }
+  #subtitle { font-size: 11px; margin-top: 2px }
+  #presets { grid-row: 2; grid-column: 1/-1 }
+  #presets button { padding-block: 6px }
+  .exports { gap: 4px }
+  .exports button, #save-model { padding: 8px 9px; font-size: 12px }
+  main { height: auto; display: block }
+  #stage { height: clamp(330px,49dvh,590px); position: sticky; top: 0; z-index: 1 }
+  #orientation { top: 9px; right: 9px; transform-origin: top right; transform: scale(.8) }
+  #pick { left: 10px; top: 10px; font-size: 10px; padding: 6px 9px }
+  #tools { bottom: 12px; right: 12px; display: flex }
+  #tools button + button { border: 0; border-left: 1px solid var(--line) }
+  #key { left: 14px; bottom: 14px; width: 122px; font-size: 11px }
+  aside { border: none; border-top: 1px solid var(--line); overflow: visible }
+}
+@media (max-width: 880px) and (max-height: 640px) {
+  #stage { position: relative }
+}
+@media (max-width: 485px) {
+  .mountains { display: none }
+  h1 { font-size: 20px; letter-spacing: -.5px }
+  #save-model svg { display: none }
+}
+@media (max-width: 360px) {
+  .exports { flex-direction: column; align-items: stretch }
+  .exports button, #save-model { padding: 4px 9px }
+}"###
+
+priv const PROJECT_JS: str = r###"function readTerrain(base64) {
+  const raw = atob(base64)
+  const bytes = new Uint8Array(raw.length)
+  for (let i = 0; i < bytes.length; i++) bytes[i] = raw.charCodeAt(i)
+  const header = new DataView(bytes.buffer)
+  const end = 20 + header.getUint32(12, true)
+  const spec = JSON.parse(new TextDecoder().decode(bytes.subarray(20, end)))
+  const data = end + 8
+  const { extras, accessors, bufferViews } = spec
+  const vertex = accessors[0]
+  const records = new Float32Array(bytes.buffer, data, vertex.count * 7)
+  const colors = new Uint8Array(bytes.buffer, data, vertex.count * 28)
+  const indices = new Uint32Array(bytes.buffer, data + bufferViews[1].byteOffset, accessors[3].count)
+  return { bytes, records, colors, indices, ...extras, ...vertex, top: vertex.max[1] + extras.origin[2] }
+}
+
+const radians = Math.PI / 180
+const clamp = (x, low, high) => Math.min(high, Math.max(low, x))
+
+function projectTerrain(model, camera, w, h) {
+  const a = camera.azimuth * radians
+  const b = camera.altitude * radians
+  const sa = Math.sin(a), ca = Math.cos(a), sb = Math.sin(b), cb = Math.cos(b)
+  const { records, count, origin } = model
+  const factor = camera.relief
+  const p = new Float64Array(count * 3)
+  let minU = Infinity, minV = Infinity, maxU = -Infinity, maxV = -Infinity
+  function map(x, y, z, result, k) {
+    y = (camera.sea ? Math.max(-origin[2], y) : y) * factor
+    const horizontal = sa * x - ca * z
+    result[k] = -ca * x - sa * z
+    result[k + 1] = sb * horizontal - cb * y
+    result[k + 2] = cb * horizontal + sb * y
+  }
+  for (let i = 0, k = 0; i < records.length; i += 7, k += 3) {
+    map(records[i], records[i + 1], records[i + 2], p, k)
+    minU = Math.min(minU, p[k])
+    minV = Math.min(minV, p[k + 1])
+    maxU = Math.max(maxU, p[k])
+    maxV = Math.max(maxV, p[k + 1])
+  }
+  const scale = Math.min(w * .92 / (maxU - minU), h * .82 / (maxV - minV)) * camera.zoom
+  const ox = w * (.5 + camera.panX) - (minU + maxU) * .5 * scale
+  const oy = h * (.51 + camera.panY) - (minV + maxV) * .5 * scale
+  for (let k = 0; k < p.length; k += 3) {
+    p[k] = p[k] * scale + ox
+    p[k + 1] = p[k + 1] * scale + oy
+  }
+  function project([x, y, z]) {
+    const v = []
+    map(x - origin[0], z - origin[2], origin[1] - y, v, 0)
+    return [ox + v[0] * scale, oy + v[1] * scale, v[2]]
+  }
+  function locate(x, y, depth, z) {
+    const u = (x - ox) / scale
+    const v = (y - oy) / scale
+    const horizontal = v * sb + depth * cb
+    return [origin[0] - ca * u + sa * horizontal, origin[1] + sa * u + ca * horizontal, z]
+  }
+  return { p, project, locate, scale }
+}
+
+function profileSamples(feature) {
+  if (!feature) return []
+  const geometry = feature.geometry
+  const points = geometry.type === "Point" ? [geometry.coordinates] : geometry.coordinates
+  let run = 0
+  return points.map((point, i) => {
+    if (i) run += Math.hypot(point[0] - points[i - 1][0], point[1] - points[i - 1][1])
+    return { point, run }
+  })
+}"###
+
+priv const RENDERER_JS: str = r###"const displayChannels = Float64Array.from({ length: 256 }, (_, i) => {
+  const linear = i / 255
+  return 255 * (linear <= .0031308 ? 12.92 * linear : 1.055 * linear ** (1 / 2.4) - .055)
+})
+
+function colorTerrain(model, camera) {
+  const { records, colors, origin } = model
+  const lighting = new Float32Array(model.count * 4)
+  const az = camera.sun * radians, alt = camera.light * radians
+  const east = Math.sin(az) * Math.cos(alt)
+  const south = -Math.cos(az) * Math.cos(alt)
+  const up = Math.sin(alt)
+  for (let k = 0, i = 0; k < records.length; k += 7, i += 4) {
+    const z = records[k + 1] + origin[2]
+    lighting[i + 3] = z
+    if (camera.sea && z <= 0) {
+      const t = Math.exp(z / 33)
+      lighting[i] = 24 + 92 * t
+      lighting[i + 1] = 91 + 99 * t
+      lighting[i + 2] = 124 + 67 * t
+      continue
+    }
+    const nx = records[k + 3] * camera.relief
+    const ny = records[k + 4]
+    const nz = records[k + 5] * camera.relief
+    const length = Math.hypot(nx, ny, nz)
+    const sun = Math.max(0, (east * nx + up * ny + south * nz) / length)
+    const light = .44 + .65 * sun + .08 * ny / length
+    let r, g, b
+    if (camera.palette === "stone") {
+      r = 225
+      g = 223
+      b = 209
+    } else if (camera.palette === "slope") {
+      const t = Math.acos(clamp(records[k + 4], 0, 1)) * 2 / Math.PI
+      r = 75 + 165 * Math.min(1, t * 2)
+      g = 161 + 40 * Math.sin(t * Math.PI) - 103 * t
+      b = 148 - 109 * t
+    } else {
+      r = displayChannels[colors[k * 4 + 24]]
+      g = displayChannels[colors[k * 4 + 25]]
+      b = displayChannels[colors[k * 4 + 26]]
+    }
+    lighting[i] = r * light
+    lighting[i + 1] = g * light + (1 - sun) * 5
+    lighting[i + 2] = b * light + (1 - sun) * 12
+  }
+  return lighting
+}
+
+function rasterize(model, camera, w, h) {
+  const projection = projectTerrain(model, camera, w, h)
+  const { p } = projection
+  const lit = colorTerrain(model, camera)
+  const pixels = new Uint8ClampedArray(w * h * 4)
+  const depths = new Float64Array(w * h).fill(-Infinity)
+  const heights = new Float32Array(w * h)
+  const faces = model.indices
+  const interval = camera.contour
+  for (let f = 0; f < faces.length; f += 3) {
+    const a = faces[f] * 3, b = faces[f + 1] * 3, c = faces[f + 2] * 3
+    const x0 = p[a], y0 = p[a + 1]
+    const bx = p[b] - x0, by = p[b + 1] - y0
+    const cx = p[c] - x0, cy = p[c + 1] - y0
+    const det = bx * cy - by * cx
+    if (Math.abs(det) < 1e-14) continue
+    const xMin = Math.max(0, Math.ceil(Math.min(x0, p[b], p[c]) - .5))
+    const yMin = Math.max(0, Math.ceil(Math.min(y0, p[b + 1], p[c + 1]) - .5))
+    const xMax = Math.min(w - 1, Math.floor(Math.max(x0, p[b], p[c]) - .5))
+    const yMax = Math.min(h - 1, Math.floor(Math.max(y0, p[b + 1], p[c + 1]) - .5))
+    if (xMax < xMin || yMax < yMin) continue
+    const l = faces[f] * 4, m = faces[f + 1] * 4, n = faces[f + 2] * 4
+    const ub = cy / det, vb = -cx / det, uc = -by / det, vc = bx / det
+    const ha = lit[l + 3], hb = lit[m + 3] - ha, hc = lit[n + 3] - ha
+    const da = p[a + 2], db = p[b + 2] - da, dc = p[c + 2] - da
+    const edge = camera.wire ? Math.max(.02, .65 / Math.sqrt(Math.abs(det))) : 0
+    const step = interval ? Math.hypot(ub * hb + uc * hc, vb * hb + vc * hc) : 0
+    for (let y = yMin; y <= yMax; y++) {
+      const dy = y + .5 - y0
+      let u = (xMin + .5 - x0) * ub + dy * vb
+      let v = (xMin + .5 - x0) * uc + dy * vc
+      let pos = y * w + xMin
+      for (let x = xMin; x <= xMax; x++, u += ub, v += uc, pos++) {
+        const t = 1 - u - v
+        if (u < -1e-8 || v < -1e-8 || t < -1e-8) continue
+        const d = da + u * db + v * dc
+        if (d <= depths[pos]) continue
+        depths[pos] = d
+        const z = heights[pos] = ha + u * hb + v * hc
+        let strength = edge && Math.min(t, u, v) < edge ? .64 : 1
+        if (step > 0 && step < interval * .45 && (!camera.sea || z > 0)) {
+          const offset = Math.abs(z - Math.round(z / interval) * interval)
+          strength *= 1 - .42 * clamp(1.05 - offset / step, 0, 1)
+        }
+        const offset = pos * 4
+        pixels[offset] = strength * (t * lit[l] + u * lit[m] + v * lit[n])
+        pixels[offset + 1] = strength * (t * lit[l + 1] + u * lit[m + 1] + v * lit[n + 1])
+        pixels[offset + 2] = strength * (t * lit[l + 2] + u * lit[m + 2] + v * lit[n + 2])
+        pixels[offset + 3] = 255
+      }
+    }
+  }
+  function pick(px, py) {
+    const x = Math.floor(px), y = Math.floor(py)
+    if (x < 0 || y < 0 || x >= w || y >= h) return null
+    const i = y * w + x
+    if (!Number.isFinite(depths[i])) return null
+    return projection.locate(x + .5, y + .5, depths[i], heights[i])
+  }
+  return { pixels, depths, heights, pick, project: projection.project, scale: projection.scale, w, h }
+}"###
+
+priv const SCENE_JS: str = r###"const element = id => document.getElementById(id)
+const survey = JSON.parse(element("survey").textContent)
+const model = readTerrain(survey.glb)
+const route = survey.route?.features[0]
+const trace = profileSamples(route)
+const visits = route?.properties.visits || []
+let stopIndex = -1
+const island = survey.sites.length > 0
+const unit = island ? "m" : "u"
+const canvas = element("relief")
+const ctx = canvas.getContext("2d")
+const profile = element("path")
+const chart = profile.getContext("2d")
+const format = (v, places = 0) => v.toLocaleString("en-US", { maximumFractionDigits: places })
+const distance = v => island && v >= 1000 ? format(v / 1000, 2) + " km" : format(v, 1) + " " + unit
+const cameras = { overview: [204, 39], east: [90, 26], plan: [180, 90] }
+const step = model.top - model.origin[2]
+const contour = step ? 10 ** Math.floor(Math.log10(step / 6)) : 0
+const defaults = { preset: "overview", azimuth: 204, altitude: 39, sun: 310, light: 37, relief: island ? 2 : 1,
+  palette: "elevation", sea: island, wire: false, contour: 0, sites: island, trail: Boolean(route),
+  zoom: 1, panX: 0, panY: 0 }
+const camera = { ...defaults }
+let frame, base, queued
+let selected = -1
+let pinned = null
+
+element("area").textContent = island ? "Gannet Reach" : "Terrain survey"
+element("subtitle").textContent = (island ? "Fictional island · " : "") + distance(model.cell) + " grid"
+document.title = element("area").textContent + " · 3D terrain"
+element("sites-row").hidden = element("sea-row").hidden = !island
+element("path-card").hidden = !route
+element("counts").textContent = format(model.count) + " vertices · " + format(model.indices.length / 3) + " faces"
+element("contours").disabled = !contour
+if (contour) element("contours").parentElement.title = "Height interval " + distance(island ? 25 : contour)
+if (route) {
+  element("endpoints").textContent = island ? "Westhaven to Beacon Quay" : "Start to destination"
+  element("run").textContent = distance(route.properties.length)
+  element("climb").textContent = distance(route.properties.ascent) + " ascent"
+}
+
+function visitName(v) {
+  const match = survey.sites.find(s => s.cell.col === v.col && s.cell.row === v.row)
+  return match?.name || "Cell " + v.col + ", " + v.row
+}
+
+function showVisit(i) {
+  stopIndex = stopIndex === i ? -1 : i
+  if (stopIndex >= 0 && !camera.trail) {
+    camera.trail = true
+    updatePanel()
+  }
+  selectTrace(stopIndex < 0 ? -1 : visits[stopIndex].vertex)
+}
+
+function updateVisits() {
+  if (!visits.length) return
+  const i = visits.findIndex(v => v.vertex === selected)
+  Array.from(element("stops").children).forEach((item, index) => {
+    item.setAttribute("aria-pressed", String(i === index))
+  })
+  let label = "Total cost " + format(route.properties.cost, 1) + " · Select a stop to inspect the trip."
+  if (i === 0) label = "Start at " + visitName(visits[0]) + " · " + distance(trace[0].point[2]) + " elevation"
+  if (i > 0) {
+    const v = visits[i], from = visits[i - 1]
+    label = "From " + visitName(from) + " · " + distance(v.length - from.length) +
+      " · " + distance(v.ascent - from.ascent) + " ascent · Cost " + format(v.cost - from.cost, 1)
+  }
+  element("leg").textContent = label
+}
+
+if (visits.length) {
+  element("itinerary").hidden = false
+  element("path-card").parentElement.classList.add("tour")
+  element("path-heading").textContent = island ? "Expedition" : "Tour"
+  const title = { open: "Open tour", fixed: "Fixed order", loop: "Round trip" }
+  element("endpoints").textContent = title[route.properties.tour] + " · " + (visits.length - 1) + (visits.length === 2 ? " leg" : " legs")
+  for (const [i, v] of visits.entries()) {
+    const button = document.createElement("button")
+    const label = visitName(v)
+    button.setAttribute("aria-label", "Visit " + (i + 1) + ", " + label + ", " + distance(v.length) + " from start")
+    for (const text of [i + 1, label, distance(v.length)]) {
+      const field = document.createElement("span")
+      field.textContent = text
+      button.appendChild(field)
+    }
+    button.onclick = () => showVisit(i)
+    element("stops").appendChild(button)
+  }
+}
+
+function updatePanel() {
+  for (const id of Object.keys(cameras)) element(id).setAttribute("aria-pressed", String(camera.preset === id))
+  for (const id of ["elevation", "slope", "stone"]) element(id).setAttribute("aria-pressed", String(camera.palette === id))
+  for (const id of ["sites", "sea", "trail", "wire"]) element(id).checked = camera[id]
+  element("contours").checked = Boolean(camera.contour)
+  for (const [id, value] of [["sun", camera.sun], ["light", camera.light], ["scale", camera.relief]]) {
+    element(id).value = value
+    element(id + "-value").value = id === "scale" ? format(value, 2) + "×" : value + "°"
+  }
+  element("heading").value = Math.round(camera.azimuth) % 360 + "°"
+  element("needle").style.transform = "rotate(" + (180 - camera.azimuth) + "deg)"
+  element("key").hidden = camera.palette === "stone"
+  const steep = camera.palette === "slope"
+  element("key").classList.toggle("slope", steep)
+  element("key").classList.toggle("ocean", !steep && camera.sea)
+  element("key-name").textContent = steep ? "Ground slope" : "Elevation"
+  element("low").textContent = steep ? "0°" : format(model.origin[2], 1) + " " + unit
+  element("high").textContent = steep ? "90°" : format(model.top, 1) + " " + unit
+}
+
+function annotate() {
+  if (!frame) return
+  ctx.putImageData(base, 0, 0)
+  const ratio = canvas.width / canvas.clientWidth
+  const screen = point => frame.project(point).map(n => n / ratio)
+  ctx.save()
+  ctx.scale(ratio, ratio)
+  ctx.lineJoin = ctx.lineCap = "round"
+  function dot(point, color, size) {
+    const [x, y] = screen(point)
+    ctx.beginPath()
+    ctx.arc(x, y, size, 0, 2 * Math.PI)
+    ctx.fillStyle = color
+    ctx.strokeStyle = "#fffdf1"
+    ctx.lineWidth = 2
+    ctx.fill()
+    ctx.stroke()
+  }
+  if (camera.trail && route) {
+    ctx.beginPath()
+    for (const { point } of trace) {
+      const [x, y] = screen(point)
+      ctx.lineTo(x, y)
+    }
+    ctx.lineWidth = 5
+    ctx.strokeStyle = "#fffcdd"
+    ctx.stroke()
+    ctx.lineWidth = 2.8
+    ctx.strokeStyle = "#b83417"
+    ctx.stroke()
+    for (const v of visits) dot(trace[v.vertex].point, "#b83417", 4)
+    dot(trace[0].point, "#b83417", 4)
+    dot(trace.at(-1).point, "#b83417", 4)
+  }
+  if (camera.sites) {
+    const labels = []
+    const width = canvas.clientWidth
+    const height = canvas.clientHeight
+    const small = width < 600
+    ctx.font = "600 " + (small ? 11 : 13) + "px system-ui"
+    ctx.textAlign = "center"
+    for (const site of survey.sites) {
+      const p = site.cell
+      const summit = site.kind === "summit"
+      if (small && !summit && site.kind !== "landing") continue
+      const [x, y] = screen([p.x, p.y, p.z])
+      const half = ctx.measureText(site.name).width / 2 + 5
+      const above = summit || site.kind === "pass"
+      const ty = y + (above ? -21 : 29)
+      if (x < half || x > width - half || ty < 14 || ty > height - 7) continue
+      if (labels.some(item => Math.abs(x - item.x) < half + item.half && Math.abs(ty - item.ty) < 20)) continue
+      labels.push({ x, ty, half })
+      ctx.beginPath()
+      ctx.moveTo(x, y)
+      ctx.lineTo(x, above ? ty + 5 : ty - 14)
+      ctx.lineWidth = 1.4
+      ctx.strokeStyle = "#24483d"
+      ctx.stroke()
+      if (site.kind !== "landing" || !camera.trail) dot([p.x, p.y, p.z], "#224c43", 3)
+      ctx.lineWidth = 3.5
+      ctx.strokeStyle = "#f8f6e8ed"
+      ctx.strokeText(site.name, x, ty)
+      ctx.fillStyle = "#143931"
+      ctx.fillText(site.name, x, ty)
+    }
+  }
+  if (pinned) dot(pinned, "#1c4868", 5)
+  if (camera.trail && selected >= 0) dot(trace[selected].point, "#d4401b", 7)
+  ctx.restore()
+}
+
+function drawProfile() {
+  if (!route) return
+  const w = profile.clientWidth, h = profile.clientHeight
+  const ratio = Math.min(2, window.devicePixelRatio || 1)
+  profile.width = w * ratio
+  profile.height = h * ratio
+  chart.scale(ratio, ratio)
+  let lo = Infinity, hi = -Infinity
+  for (const sample of trace) {
+    lo = Math.min(lo, sample.point[2])
+    hi = Math.max(hi, sample.point[2])
+  }
+  const point = sample => [3 + (w - 6) * sample.run / (trace.at(-1).run || 1),
+    h - 6 - (h - 12) * (sample.point[2] - lo) / (hi - lo || 1)]
+  chart.beginPath()
+  for (const sample of trace) chart.lineTo(...point(sample))
+  chart.lineWidth = 1.8
+  chart.lineJoin = "round"
+  chart.strokeStyle = "#b43d21"
+  chart.stroke()
+  chart.lineTo(w - 3, h)
+  chart.lineTo(3, h)
+  chart.fillStyle = "#b43d2124"
+  chart.fill()
+  for (const v of visits) {
+    const [x, y] = point(trace[v.vertex])
+    chart.beginPath()
+    chart.arc(x, y, 3.2, 0, 2 * Math.PI)
+    chart.fillStyle = "#b43d21"
+    chart.fill()
+    chart.strokeStyle = "#fffdf1"
+    chart.lineWidth = 1.2
+    chart.stroke()
+  }
+  updateVisits()
+  if (selected >= 0 || trace.length === 1) {
+    const sample = trace[Math.max(0, selected)]
+    const [x, y] = point(sample)
+    chart.fillStyle = "#b43d21"
+    chart.fillRect(x, 0, 1, h)
+    chart.beginPath()
+    chart.arc(x, y, 4, 0, 2 * Math.PI)
+    chart.fill()
+  }
+  element("run").textContent = distance(selected >= 0 ? trace[selected].run : route.properties.length)
+  element("climb").textContent = selected >= 0 ? distance(trace[selected].point[2]) + " elevation" : distance(route.properties.ascent) + " ascent"
+}
+
+function draw(quick = false) {
+  if (queued) cancelAnimationFrame(queued)
+  queued = null
+  const width = canvas.clientWidth, height = canvas.clientHeight
+  if (width < 1 || height < 1) return
+  const ratio = Math.min(quick ? .75 : 1.65, Math.sqrt((quick ? 400000 : 1800000) / (width * height)))
+  canvas.width = Math.max(1, Math.round(width * ratio))
+  canvas.height = Math.max(1, Math.round(height * ratio))
+  frame = rasterize(model, camera, canvas.width, canvas.height)
+  base = new ImageData(frame.pixels, canvas.width, canvas.height)
+  annotate()
+  updatePanel()
+}
+
+function schedule(quick = false) {
+  if (queued) cancelAnimationFrame(queued)
+  queued = requestAnimationFrame(() => draw(quick))
+}
+
+function shiftCamera(azimuth, altitude) {
+  camera.preset = ""
+  camera.azimuth = ((azimuth % 360) + 360) % 360
+  camera.altitude = clamp(altitude, 8, 90)
+}
+
+function zoom(factor, x = .5, y = .5) {
+  const scale = clamp(camera.zoom * factor, .5, 6)
+  const k = scale / camera.zoom
+  camera.panX = clamp(camera.panX * k + (x - .5) * (1 - k), -.5 * scale, .5 * scale)
+  camera.panY = clamp(camera.panY * k + (y - .51) * (1 - k), -.5 * scale, .5 * scale)
+  camera.zoom = scale
+}
+
+function centerView() {
+  Object.assign(camera, { zoom: 1, panX: 0, panY: 0 })
+}
+
+function readout(sample) {
+  element("pick").hidden = !sample
+  if (sample) {
+    const [x, y, z] = sample
+    element("pick").textContent = "E " + format(x, 2) + "  N " + format(y, 2) + "\n" +
+      (camera.sea && z < 0 ? "Bed " : "Height ") + format(z, 2) + " " + unit
+  }
+}
+
+function localPoint(event) {
+  const box = canvas.getBoundingClientRect()
+  return [(event.clientX - box.left) / box.width, (event.clientY - box.top) / box.height]
+}
+
+function probe(event) {
+  const [x, y] = localPoint(event)
+  return frame.pick(x * frame.w, y * frame.h)
+}
+
+for (const [id, [azimuth, altitude]] of Object.entries(cameras)) {
+  element(id).onclick = () => { centerView(); Object.assign(camera, { preset: id, azimuth, altitude }); draw() }
+}
+for (const id of ["elevation", "slope", "stone"]) {
+  element(id).onclick = () => { camera.palette = id; draw() }
+}
+for (const id of ["sites", "sea", "trail", "wire", "contours"]) {
+  element(id).onchange = e => {
+    if (id === "contours") camera.contour = e.target.checked ? (island ? 25 : contour) : 0
+    else camera[id] = e.target.checked
+    if (id === "sea") readout(pinned)
+    draw()
+  }
+}
+for (const [id, property] of [["scale", "relief"], ["sun", "sun"], ["light", "light"]]) {
+  element(id).oninput = e => { camera[property] = e.target.valueAsNumber; updatePanel(); schedule(true) }
+  element(id).onchange = () => draw()
+}
+element("fit").onclick = () => { centerView(); draw() }
+element("closer").onclick = () => { zoom(1.3); draw() }
+element("further").onclick = () => { zoom(1 / 1.3); draw() }
+element("reset").onclick = () => {
+  Object.assign(camera, defaults)
+  selected = -1
+  stopIndex = -1
+  pinned = null
+  readout(null)
+  drawProfile()
+  draw()
+}
+
+canvas.onwheel = event => {
+  event.preventDefault()
+  zoom(Math.exp(clamp(-event.deltaY * .002, -.45, .45)), ...localPoint(event))
+  schedule()
+}
+canvas.onkeydown = event => {
+  const key = event.key
+  if (key === "Home") centerView()
+  else if (key === "+" || key === "=" || key === "-") zoom(key === "-" ? .8 : 1.25)
+  else if (key === "ArrowRight" || key === "ArrowLeft") shiftCamera(camera.azimuth + (key === "ArrowRight" ? 5 : -5), camera.altitude)
+  else if (key === "ArrowUp" || key === "ArrowDown") shiftCamera(camera.azimuth, camera.altitude + (key === "ArrowUp" ? 5 : -5))
+  else if (key === "Escape") { pinned = null; readout(null) }
+  else return
+  event.preventDefault()
+  draw()
+}
+
+const fingers = new Map()
+let dragging = false
+function motion() {
+  const [a, b] = Array.from(fingers.values())
+  if (!b) return { x: a.x, y: a.y, span: 0 }
+  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, span: Math.hypot(a.x - b.x, a.y - b.y) }
+}
+canvas.onpointerdown = e => {
+  if (fingers.size === 0) dragging = false
+  canvas.setPointerCapture(e.pointerId)
+  fingers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+  if (fingers.size > 1) dragging = true
+}
+canvas.onpointermove = e => {
+  if (!fingers.has(e.pointerId)) {
+    if (!pinned && frame) readout(probe(e))
+    return
+  }
+  const prev = motion()
+  fingers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+  const now = motion()
+  const dx = now.x - prev.x, dy = now.y - prev.y
+  if (dx === 0 && dy === 0 && now.span === prev.span) return
+  dragging = true
+  readout(pinned)
+  if (e.shiftKey || fingers.size > 1) {
+    camera.panX += dx / canvas.clientWidth
+    camera.panY += dy / canvas.clientHeight
+    zoom(prev.span > 0 && now.span > 0 ? now.span / prev.span : 1)
+  } else shiftCamera(camera.azimuth - dx * .35, camera.altitude + dy * .25)
+  schedule(true)
+}
+canvas.onpointercancel = canvas.onpointerup = e => {
+  if (!fingers.delete(e.pointerId)) return
+  if (!dragging && e.type === "pointerup") {
+    pinned = probe(e)
+    readout(pinned)
+  }
+  if (!fingers.size) draw()
+}
+canvas.onpointerleave = () => readout(pinned)
+
+function selectTrace(i) {
+  selected = i
+  drawProfile()
+  annotate()
+}
+profile.onpointermove = profile.onpointerdown = e => {
+  const box = profile.getBoundingClientRect()
+  const run = clamp((e.clientX - box.left - 3) / Math.max(1, box.width - 6), 0, 1) * trace.at(-1).run
+  let i = 0
+  while (i + 1 < trace.length && trace[i + 1].run + trace[i].run < 2 * run) i++
+  selectTrace(i)
+}
+profile.onpointerleave = () => selectTrace(visits[stopIndex]?.vertex ?? -1)
+profile.onkeydown = e => {
+  if (e.key === "Escape") { stopIndex = -1; selectTrace(-1); return }
+  if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return
+  e.preventDefault()
+  selectTrace(clamp(selected + (e.key === "ArrowLeft" ? -1 : 1), 0, trace.length - 1))
+}
+
+function save(blob, filename) {
+  const link = document.createElement("a")
+  link.href = URL.createObjectURL(blob)
+  link.download = filename
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(link.href), 8000)
+}
+element("save-route").onclick = () => save(new Blob([JSON.stringify(survey.route)], { type: "application/json" }), "tour.json")
+element("save-model").onclick = () => save(new Blob([model.bytes], { type: "model/gltf-binary" }), "terrain.glb")
+element("save-image").onclick = () => { draw(); canvas.toBlob(blob => { if (blob) save(blob, "relief.png") }) }
+window.addEventListener("resize", () => { schedule(); drawProfile() })
+draw()
+drawProfile()"###

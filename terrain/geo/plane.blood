@@ -1,0 +1,123 @@
+namespace geo
+
+const MAJOR_AXIS: f64 = 6378137.0
+const FLATTENING: f64 = 1.0 / 298.257223563
+const WIDEST: f64 = 6.0
+const SLACK: f64 = 1e-12
+
+@derive(Copy, Eq, std.Json)
+pub struct Position {
+    pub longitude: f64
+    pub latitude: f64
+}
+
+@derive(Copy, Eq)
+pub struct TangentPlane {
+    pub origin: Position
+    k: f64
+    sin: f64
+    cos: f64
+    radius: f64
+    height: f64
+}
+
+priv fn position(frame: terrain.Frame, cell: u64) -> Position {
+    let p = frame.center(cell)
+    Position { longitude: p.x, latitude: p.y }
+}
+
+priv fn prime_radius(k: f64, sine: f64) -> f64 { MAJOR_AXIS / (1.0 - (1.0 - k) * sine * sine).sqrt() }
+
+pub fn TangentPlane.over(frame: terrain.Frame) -> TangentPlane fails { terrain.Refusal } {
+    if frame.crs != .Geographic(.Some(terrain.WGS84)) { fail .NotGeographic }
+    let low = position(frame, frame.cols * (frame.rows - 1))
+    let high = position(frame, frame.cols - 1)
+    if low.longitude < -180.0 - SLACK || high.longitude > 180.0 + SLACK || low.latitude <= -90.0 || high.latitude >= 90.0 { fail .OffGlobe }
+    if high.longitude - low.longitude > WIDEST + SLACK || high.latitude - low.latitude > WIDEST + SLACK { fail .Wide }
+    let origin = Position { longitude: (low.longitude + high.longitude) * 0.5, latitude: (low.latitude + high.latitude) * 0.5 }
+    let sin = (origin.latitude / terrain.DEGREES).sin()
+    let cos = (origin.latitude / terrain.DEGREES).cos()
+    let ratio = 1.0 - FLATTENING
+    let k = ratio * ratio
+    let nu = prime_radius(k, sin)
+    TangentPlane { origin, k, sin, cos, radius: nu * cos, height: nu * k * sin }
+}
+
+pub fn TangentPlane.east_north(plane: TangentPlane, at: Position) -> terrain.Point {
+    let turn = (at.longitude - plane.origin.longitude) / terrain.DEGREES
+    let latitude = at.latitude / terrain.DEGREES
+    let sine = latitude.sin()
+    let radius = prime_radius(plane.k, sine)
+    let level = radius * latitude.cos()
+    let out = level * turn.cos() - plane.radius
+    let up = radius * plane.k * sine - plane.height
+    terrain.Point { x: level * turn.sin(), y: up * plane.cos - out * plane.sin }
+}
+
+pub fn TangentPlane.position(plane: TangentPlane, at: terrain.Point) -> Position {
+    if at.x == 0.0 && at.y == 0.0 { return plane.origin }
+    let TangentPlane { k, sin, cos, .. } = plane
+    let x = plane.radius - at.y * sin
+    let z = plane.height + at.y * cos
+    let a = cos * cos + sin * sin / k
+    let b = x * cos + z * sin / k
+    let d = x * x + at.x * at.x + z * z / k - MAJOR_AXIS * MAJOR_AXIS
+    let height = -d / (b + (b * b - a * d).sqrt())
+    let radial = x + height * cos
+    Position {
+        longitude: plane.origin.longitude + at.x.atan2(radial) * terrain.DEGREES,
+        latitude: (z + height * sin).atan2(k * radial.hypot(at.x)) * terrain.DEGREES,
+    }
+}
+
+pub fn TangentPlane.checked_east_north(plane: TangentPlane, at: Position) -> terrain.Point fails { terrain.Refusal } {
+    let far = (at.longitude - plane.origin.longitude).abs().max((at.latitude - plane.origin.latitude).abs())
+    if !(at.longitude.abs() <= 180.0 && at.latitude.abs() < 90.0 && far <= WIDEST) { fail .FarPosition }
+    plane.east_north(at)
+}
+
+pub fn TangentPlane.checked_position(plane: TangentPlane, at: terrain.Point) -> Position fails { terrain.Refusal } {
+    if !(at.x.abs() <= 1e6 && at.y.abs() <= 1e6) { fail .FarPoint }
+    let found = plane.position(at)
+    if found.longitude < -180.0 { found.longitude += 360.0 }
+    if found.longitude > 180.0 { found.longitude -= 360.0 }
+    found
+}
+
+priv fn steps(extent: f64, step: f64) -> u64 { (extent / step - 1e-9).max(0.0).ceil().to_u64() }
+
+pub fn TangentPlane.frame(plane: TangentPlane, source: terrain.Frame, step: f64) -> terrain.Frame fails { terrain.Refusal } {
+    if !(step >= 0.00001 && step <= 1e6) { fail .Spacing(step) }
+    let northwest = position(source, 0)
+    let southeast = position(source, source.len() - 1)
+    let middle = plane.origin.longitude
+    let widest = Position { longitude: southeast.longitude, latitude: std.f64.clamp(0.0, southeast.latitude, northwest.latitude) }
+    let low = plane.east_north(southeast).y.min(plane.east_north(Position { longitude: middle, ..southeast }).y)
+    let high = plane.east_north(northwest).y.max(plane.east_north(Position { longitude: middle, ..northwest }).y)
+    let half = steps(plane.east_north(widest).x.abs(), step)
+    let below = steps(-low, step)
+    let frame = terrain.Frame {
+        cols: 2 * half + 1, rows: below + steps(high, step) + 1, cell: step,
+        west: -(half.to_f64() + 0.5) * step, south: -(below.to_f64() + 0.5) * step,
+    }
+    frame.check()?
+    frame
+}
+
+priv fn post_height(grid: terrain.Grid, at: Position, by: terrain.Sampling) -> Option<f64> {
+    let f = grid.frame
+    let first = position(f, 0)
+    let col = terrain.snapped(2.0 * (at.longitude - first.longitude) / f.cell, 2e-8) * 0.5
+    let row = terrain.snapped(2.0 * (first.latitude - at.latitude) / f.cell, 2e-8) * 0.5
+    if col < 0.0 || row < 0.0 || col > (f.cols - 1).to_f64() || row > (f.rows - 1).to_f64() { return .None }
+    match by {
+        .Linear => grid.bilinear(col, row),
+        .Nearest => grid.z[row.round().to_u64() * f.cols + col.round().to_u64()],
+    }
+}
+
+pub fn to_metric(grid: terrain.Grid, step: f64, by: terrain.Sampling) -> terrain.Grid fails { terrain.Refusal } {
+    let plane = TangentPlane.over(grid.frame)?
+    let frame = plane.frame(grid.frame, step)?
+    terrain.Grid { frame, z: [post_height(grid, plane.position(frame.center(cell)), by) for cell in 0..frame.len()] }
+}

@@ -1,0 +1,146 @@
+namespace terrain
+
+pub const DEGREES: f64 = 57.29577951308232
+
+@derive(Copy, Eq)
+pub struct Gradient {
+    pub east: f64
+    pub north: f64
+}
+
+@derive(Copy, Eq)
+pub struct Texture {
+    pub tpi: f64
+    pub ruggedness: f64
+    pub relief: f64
+}
+
+@derive(Copy, Eq)
+pub struct Surface {
+    pub samples: u64 = 0
+    pub gradient: Option<Gradient> = .None
+    pub texture: Option<Texture> = .None
+}
+
+@derive(Copy, Eq, cli.Value)
+pub enum SurfaceLayer { Slope, Aspect, Tpi, Ruggedness, Relief }
+
+@derive(Eq, std.Json)
+pub struct SurfaceReport {
+    cell: Sample
+    samples: u64
+    east: Option<f64>
+    north: Option<f64>
+    slope: Option<f64>
+    aspect: Option<f64>
+    tpi: Option<f64>
+    ruggedness: Option<f64>
+    relief: Option<f64>
+}
+
+pub struct PlaneFit {
+    weight: f64 = 0.0
+    x: f64 = 0.0
+    y: f64 = 0.0
+    z: f64 = 0.0
+    xx: f64 = 0.0
+    yy: f64 = 0.0
+    xy: f64 = 0.0
+    xz: f64 = 0.0
+    yz: f64 = 0.0
+}
+
+pub fn PlaneFit.add(mut fit: PlaneFit, x: f64, y: f64, z: f64, w: f64) {
+    fit.weight += w
+    fit.x += w * x
+    fit.y += w * y
+    fit.z += w * z
+    fit.xx += w * x * x
+    fit.yy += w * y * y
+    fit.xy += w * x * y
+    fit.xz += w * x * z
+    fit.yz += w * y * z
+}
+
+pub fn PlaneFit.gradient(fit: PlaneFit, step: f64) -> Option<Gradient> {
+    let xx = fit.weight * fit.xx - fit.x * fit.x
+    let xy = fit.weight * fit.xy - fit.x * fit.y
+    let yy = fit.weight * fit.yy - fit.y * fit.y
+    let det = xx * yy - xy * xy
+    if !(det > 1e-12 * (xx + yy) * (xx + yy)) { return .None }
+    let xz = fit.weight * fit.xz - fit.x * fit.z
+    let yz = fit.weight * fit.yz - fit.y * fit.z
+    .Some(Gradient { east: (yy * xz - xy * yz) / (det * step), north: (xx * yz - xy * xz) / (det * step) })
+}
+
+pub fn PlaneFit.above(fit: PlaneFit, base: f64, slope: Gradient, x: f64, y: f64) -> f64 {
+    base + fit.z / fit.weight + (x - fit.x / fit.weight) * slope.east + (y - fit.y / fit.weight) * slope.north
+}
+
+pub fn Gradient.slope(g: Gradient) -> f64 { g.east.hypot(g.north).atan() * DEGREES }
+
+pub fn Gradient.aspect(g: Gradient) -> Option<f64> {
+    if g.east == 0.0 && g.north == 0.0 { return .None }
+    let angle = (-g.east).atan2(-g.north) * DEGREES
+    if angle < 0.0 { angle += 360.0 }
+    .Some(if angle == 360.0 { 0.0 } else { angle })
+}
+
+pub fn Grid.surface(g: Grid, cell: u64) -> Surface {
+    let .Some(height) = g.z[cell] else { return Surface {} }
+    let f = g.frame
+    let col = f.col(cell)
+    let row = f.row(cell)
+    let fit = PlaneFit {}
+    let samples: u64 = 0
+    let sum: f64 = 0.0
+    let squares: f64 = 0.0
+    let low = height
+    let high = height
+    for r in std.num.max(row, 1) - 1..std.num.min(row + 2, f.rows) {
+        for c in std.num.max(col, 1) - 1..std.num.min(col + 2, f.cols) {
+            let .Some(z) = g.z[r * f.cols + c] else { continue }
+            let rise = z - height
+            samples += 1
+            sum += rise
+            squares += rise * rise
+            low = low.min(z)
+            high = high.max(z)
+            let x = c.to_f64() - col.to_f64()
+            let y = row.to_f64() - r.to_f64()
+            fit.add(x, y, rise, (2.0 - x.abs()) * (2.0 - y.abs()))
+        }
+    }
+    let others = (samples - 1).to_f64()
+    Surface {
+        samples,
+        gradient: if samples >= 3 { fit.gradient(f.cell) } else { .None },
+        texture: if samples > 1 { .Some(Texture { tpi: -sum / others, ruggedness: (squares / others).sqrt(), relief: high - low }) } else { .None },
+    }
+}
+
+pub fn Surface.value(s: Surface, layer: SurfaceLayer) -> Option<f64> {
+    match layer {
+        .Slope => s.gradient.map { move g => g.slope() },
+        .Aspect => s.gradient.and_then { move g => g.aspect() },
+        .Tpi => s.texture.map { move t => t.tpi },
+        .Ruggedness => s.texture.map { move t => t.ruggedness },
+        .Relief => s.texture.map { move t => t.relief },
+    }
+}
+
+pub fn Grid.layer(g: Grid, layer: SurfaceLayer) -> Grid fails { Refusal } {
+    g.frame.planar()?
+    Grid { frame: g.frame, z: [g.surface(cell).value(layer) for cell in 0..g.z.len()] }
+}
+
+pub fn Grid.surface_report(g: Grid, cell: u64) -> SurfaceReport fails { Refusal } {
+    g.frame.planar()?
+    let s = g.surface(cell)
+    SurfaceReport {
+        cell: g.sample(cell), samples: s.samples,
+        east: s.gradient.map { move slope => slope.east }, north: s.gradient.map { move slope => slope.north },
+        slope: s.value(.Slope), aspect: s.value(.Aspect),
+        tpi: s.value(.Tpi), ruggedness: s.value(.Ruggedness), relief: s.value(.Relief),
+    }
+}

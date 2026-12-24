@@ -1,0 +1,30 @@
+namespace terrain
+
+pub fn Grid.inlets(g: Grid) -> Vec<u64> { [cell for cell in 0..g.z.len() if g.z[cell] is .Some(_) && g.frame.on_edge(cell)] }
+
+pub fn Grid.connected_water(g: Grid, source: Option<u64>) -> Flood fails { Refusal } {
+    g.frame.planar()?
+    if source is .Some(cell) {
+        let _ = g.measured(cell)?
+        return flood(g, [cell], SIDES)
+    }
+    let inlets = g.inlets()
+    if inlets.is_empty() { fail .NoInlet }
+    flood(g, inlets, SIDES)
+}
+
+pub fn Flood.wet(flood: Flood, stage: f64) -> Vec<bool> {
+    [if level is .Some(arrives) { arrives <= stage } else { false } for level in flood.level.z]
+}
+
+pub fn Flood.pool(flood: Flood, g: Grid, stage: Height) -> Grid {
+    let pool = Grid { frame: g.frame }
+    let wet = flood.wet(stage)
+    for cell in 0..g.z.len() { pool.z.push(if wet[cell] && g.z[cell] is .Some(ground) { .Some(stage - ground) } else { .None }) }
+    pool
+}
+
+pub fn Flood.dry(flood: Flood, g: Grid, stage: Height) -> Grid {
+    let wet = flood.wet(stage)
+    Grid { frame: g.frame, z: [if wet[cell] { Option<f64>.None } else { g.z[cell] } for cell in 0..g.z.len()] }
+}

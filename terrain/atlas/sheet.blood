@@ -1,0 +1,175 @@
+namespace atlas
+
+@derive(Eq)
+pub struct Placement {
+    pub x: f64
+    pub y: f64
+    pub width: f64
+    pub height: f64
+    pub scale: f64
+    frame: terrain.Frame
+}
+
+pub fn Placement.of(f: terrain.Frame) -> Placement {
+    let scale = (1080.0 / f.width()).min(810.0 / f.height())
+    let width = f.width() * scale
+    let height = f.height() * scale
+    Placement { x: 600.0 - width * 0.5, y: 513.0 - height * 0.5, width, height, scale, frame: f }
+}
+
+pub fn Placement.point(at: Placement, p: terrain.Point) -> terrain.Point {
+    terrain.Point { x: at.x + (p.x - at.frame.west) * at.scale, y: at.y + (at.frame.north() - p.y) * at.scale }
+}
+
+pub fn round_distance(target: f64) -> f64 {
+    let power: f64 = 1e-9
+    for _ in 0..20 {
+        if power * 10.0 > target { break }
+        power *= 10.0
+    }
+    for step in [5.0f64, 2.0] { if power * step <= target { return power * step } }
+    power
+}
+
+priv fn head(survey: Survey, at: Placement) -> str {
+    let f = survey.land.frame
+    let subtitle = match f.crs {
+        .Projected { epsg: .Some(code) } | .Geographic { epsg: .Some(code) } => "EPSG $code",
+        _ => survey.subtitle.clone(),
+    }
+    let box = "x='${draw.num(at.x)}' y='${draw.num(at.y)}' width='${draw.num(at.width)}' height='${draw.num(at.height)}'"
+    let svg = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 1004' width='1200' height='1004' role='img' aria-labelledby='title desc'>"
+    svg.push("<title id='title'>${survey.title}</title><desc id='desc'>North-up shaded terrain with contour lines at sampled heights.</desc>")
+    svg.push("<rect width='1200' height='1004' fill='#f8f5e9'/><g font-family='sans-serif' fill='#173d3b'>")
+    svg.push("<text x='60' y='34' font-size='12' letter-spacing='3' font-weight='700'>$subtitle</text>")
+    svg.push("<text x='57' y='80' font-family='serif' font-size='49'>${survey.title}</text>")
+    svg.push("<text text-anchor='end' x='1051' y='46' font-size='19'>${f.cols} × ${f.rows} cells</text>")
+    svg.push("<text text-anchor='end' x='1051' y='71' font-size='15'>${draw.num(f.cell)} ${survey.unit} spacing</text>")
+    svg.push("<path fill='#173d3b' d='M1106 40l-13 39 13-9 13 9Z'/><path fill='#f8f5e9' d='M1106 46v22l9 7Z'/>")
+    svg.push("<text x='1106' y='34' text-anchor='middle' font-weight='700' font-size='14'>N</text>")
+    svg.push("<defs><clipPath id='paper'><rect $box/></clipPath></defs>")
+    svg.push("<g id='map' clip-path='url(#paper)'><rect $box fill='#d9dfd9'/>")
+    svg.push("<image $box preserveAspectRatio='none' href='${draw.map(survey.land, survey.bed).data_url()}'/>")
+    svg
+}
+
+priv fn trail(at: Placement, cells: Vec<u64>) -> str {
+    let path = ""
+    draw.plot(mut path, [at.point(at.frame.center(cell)) for cell in cells])
+    path
+}
+
+priv fn contours(mut svg: str, survey: Survey, at: Placement, interval: f64) fails { terrain.Refusal } {
+    let ground = survey.ground()
+    svg.push("<g id='contours' fill='none' stroke-linejoin='round' stroke-linecap='round'>")
+    if ground.regular_levels(interval)? is .Some(levels) {
+        for line in ground.isolines(levels)? {
+            let sea = survey.bed is .Some(_)
+            let style = if sea && line.level == 0.0 { "stroke='#285552' stroke-width='1.3'" }
+                else if sea && line.level < 0.0 { "stroke='#316a82' stroke-width='0.8' opacity='.45' stroke-dasharray='3 4'" }
+                else if (line.level / interval).round().to_i64() % 4 == 0 { "stroke='#584e30' stroke-width='1.25' opacity='.68'" }
+                else { "stroke='#3d422b' stroke-width='.72' opacity='.45'" }
+            svg.push("<path data-level='${draw.num(line.level)}' $style d='")
+            draw.plot(mut svg, [at.point(p) for p in line.points])
+            svg.push(if line.closed { "Z'/>" } else { "'/>" })
+        }
+    }
+    svg.push("</g>")
+}
+
+priv fn channels(mut svg: str, survey: Survey, at: Placement, least: u64) fails { terrain.Refusal } {
+    let flow = survey.land.flow()?
+    svg.push("<g id='drainage' fill='none' stroke='#116792' stroke-linecap='round' stroke-linejoin='round'>")
+    for reach in flow.streams(least)? {
+        let order = flow.channel(reach.cells[0])?.order
+        svg.push("<path stroke-width='${draw.px(0.65 + 0.24 * order.to_f64())}' d='${trail(at, reach.cells)}'/>")
+    }
+    svg.push("</g>")
+}
+
+priv fn places(mut svg: str, survey: Survey, at: Placement) {
+    svg.push("<g font-family='serif' fill='#164658' font-style='italic' text-anchor='middle' letter-spacing='3' font-size='20'>")
+    for caption in survey.captions { svg.push("<text x='${caption.x}' y='${caption.y}'>${caption.text}</text>") }
+    svg.push("</g><g id='stations'>")
+    for place in survey.places {
+        let p = at.point(at.frame.center(place.cell(at.frame)))
+        let (x, y) = (draw.px(p.x), draw.px(p.y))
+        svg.push(match place.kind {
+            .Summit => "<path d='M$x $y m0 -7l7 12h-14Z' fill='#273b2f' stroke='#faf7df' stroke-width='1.5'/>",
+            .Landing => "<circle cx='$x' cy='$y' r='6.7' fill='#b13924' stroke='#fff7d9' stroke-width='3'/>",
+            _ => "<circle cx='$x' cy='$y' r='3.8' fill='#244138' stroke='#faf7df' stroke-width='1.7'/>",
+        })
+        let anchor = if place.dx < 0.0 { "end" } else if place.dx > 0.0 { "start" } else { "middle" }
+        let label = "x='${draw.px(draw.cents(p.x) + place.dx)}' y='${draw.px(draw.cents(p.y) + place.dy)}' text-anchor='$anchor' font-size='15' font-weight='700'"
+        svg.push("<text $label fill='none' stroke='#fcf5dd' stroke-width='3.8' stroke-linejoin='round'>${place.name}</text>")
+        svg.push("<text $label fill='#1e352f'>${place.name}</text>")
+    }
+    svg.push("</g>")
+}
+
+priv fn crossing(mut svg: str, route: terrain.Route, at: Placement) {
+    let path = trail(at, route.cells)
+    svg.push("<g id='crossing' fill='none' stroke-linecap='round' stroke-linejoin='round'>")
+    svg.push("<path d='$path' stroke='#fff9db' stroke-width='6.5'/><path d='$path' stroke='#b13924' stroke-width='3.7'/></g>")
+}
+
+priv fn tick(value: f64, spacing: f64) -> str { draw.num(if spacing >= 0.1 { draw.cents(value) } else { (value * 1e7).round() / 1e7 }) }
+
+priv fn tick_anchor(i: u64, last: u64) -> str { if i == 0 { "start" } else if i == last { "end" } else { "middle" } }
+
+priv fn ticks(length: f64, longest: u64, room: f64) -> u64 {
+    if length >= room { longest } else if length >= 435.0 { 2 } else if length >= 226.0 { 1 } else { 0 }
+}
+
+priv fn border(mut svg: str, at: Placement) {
+    let f = at.frame
+    svg.push("</g><rect x='${draw.num(at.x)}' y='${draw.num(at.y)}' width='${draw.num(at.width)}' height='${draw.num(at.height)}' stroke='#264b43' stroke-width='1.5' fill='none'/>")
+    svg.push("<g font-family='monospace' font-size='11' fill='#445f52' text-anchor='middle'>")
+    let across = ticks(at.width, 4, 720.0)
+    if across > 0 {
+        for i in 0..=across {
+            let share = i.to_f64() / across.to_f64()
+            let x = draw.px(at.x + share * at.width)
+            svg.push("<path d='M$x ${draw.num(at.y)}v-5' stroke='#264b43'/>")
+            svg.push("<text text-anchor='${tick_anchor(i, across)}' x='$x' y='${draw.num(at.y - 8.0)}'>${tick(f.west + share * f.cols.to_f64() * f.cell, f.cell)}</text>")
+        }
+    }
+    let down = ticks(at.height, 3, 540.0)
+    if down > 0 {
+        for i in 0..=down {
+            let share = i.to_f64() / down.to_f64()
+            let y = draw.px(at.y + share * at.height)
+            svg.push("<path d='M${draw.num(at.x)} $y h-5' stroke='#264b43'/>")
+            svg.push("<text text-anchor='${tick_anchor(down - i, down)}' transform='translate(${draw.num(at.x - 12.0)} $y) rotate(-90)'>${tick(f.north() - share * f.rows.to_f64() * f.cell, f.cell)}</text>")
+        }
+    }
+    svg.push("</g>")
+}
+
+priv fn legend(mut svg: str, survey: Survey, at: Placement, interval: f64, least: Option<u64>, crossed: bool) {
+    let distance = round_distance(194.0 / at.scale)
+    let bar = draw.cents(distance * at.scale)
+    svg.push("<g font-size='14'><path d='M60 955h${draw.num(bar)}' stroke='#173d3b' stroke-width='8'/>")
+    svg.push("<path d='M60 955h${draw.px(bar * 0.5)}' stroke='#faf8ed' stroke-width='5'/><text x='60' y='980'>0</text>")
+    svg.push("<text x='${draw.num(60.0 + bar)}' y='980' text-anchor='end'>${draw.num(if distance >= 0.01 { draw.cents(distance) } else { distance })} ${survey.unit}</text>")
+    svg.push("<path d='M310 958h42' stroke='#6e6c45' stroke-width='1.5'/><text x='363' y='963'>Contours · ${draw.num(interval)} ${survey.unit}</text>")
+    if least is .Some(cells) { svg.push("<path d='M555 958h42' stroke='#116792' stroke-width='2'/><text x='608' y='963'>Channels ≥ $cells cells</text>") }
+    if crossed { svg.push("<path d='M845 958h42' stroke='#b13924' stroke-width='3.7'/><text x='898' y='963'>Cover-weighted crossing</text>") }
+    svg.push("</g></g></svg>")
+}
+
+pub fn Survey.sheet(survey: Survey, interval: f64, least: Option<u64>) -> str fails { terrain.Refusal } {
+    survey.land.frame.planar()?
+    if survey.land.heights().is_empty() { fail .NoHeights }
+    let at = Placement.of(survey.land.frame)
+    let svg = head(survey, at)
+    contours(mut svg, survey, at, interval)?
+    if least is .Some(cells) { channels(mut svg, survey, at, cells)? }
+    let landings = survey.landings()
+    let crossed = landings.len() > 1
+    if crossed { crossing(mut svg, survey.terrain_land()?.route(landings[0], landings[1])?, at) }
+    if !survey.places.is_empty() { places(mut svg, survey, at) }
+    border(mut svg, at)
+    legend(mut svg, survey, at, interval, least, crossed)
+    svg
+}

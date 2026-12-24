@@ -1,0 +1,41 @@
+namespace terrain
+
+fn benchmark(deadband: f64) -> Change fails { Refusal } {
+    let before = kit.grid(4, "0 7 1 4 10 - - 4", cell: 2.0)
+    let after = kit.grid(4, "2 4 2 4 - 5 - 3", cell: 2.0)
+    Change.between(before, after, Deadband(deadband))?
+}
+
+test "changes are counted apart from missing data" {
+    let change = benchmark(1.0)?
+    assert change.pairs.count == 5 && change.before_only == 1 && change.after_only == 1 && change.neither == 1
+    assert change.cut.cells == 1 && change.cut.volume.sum == 12.0
+    assert change.fill.cells == 1 && change.fill.volume.sum == 8.0
+    assert change.grid().z == kit.heights("2 -3 0 0 - - - 0")
+}
+
+test "errors include observations inside the deadband" {
+    let change = benchmark(4.0)?
+    let .Some(errors) = change.report().errors else { return std.test.fail_msg("no errors") }
+    assert change.cut.cells == 0 && change.fill.cells == 0
+    assert errors.residuals.median == 0.0 && errors.residuals.mad == 1.0 && errors.residuals.mae == 1.4
+    assert (errors.residuals.rmse - 3.0f64.sqrt()).abs() < 1e-12
+    assert change.pairs.lowest == 1 && change.pairs.highest == 0
+}
+
+test "an outlier barely moves the median of an even sample" {
+    assert Residuals.of([2000.0, 1.0, 7.0, 0.0]) is .Some(spread) && spread.median == 4.0 && spread.mad == 3.5
+    assert Residuals.of([]) is .None
+}
+
+test "a moved frame is never compared by row alone" {
+    let after = kit.corner()
+    after.frame.south += 1.0
+    assert (try Change.between(kit.corner(), after, Deadband(0.0))) is .Err(.Misaligned(.Survey))
+}
+
+test "surveys without a shared cell have no errors" {
+    let after = Grid { frame: kit.corner().frame, z: kit.heights("- - - 10") }
+    let change = Change.between(kit.corner(), after, Deadband(0.0))?
+    assert change.pairs.count == 0 && change.after_only == 1 && change.report().errors is .None
+}

@@ -1,0 +1,92 @@
+namespace atlas
+
+fn bare(g: terrain.Grid) -> Survey { Survey { land: g.clone() } }
+
+test "a map keeps the shape of its cells and starts in the north" {
+    let f = kit.plane().frame
+    let at = Placement.of(f)
+    let top = at.point(f.center(0))
+    let far = at.point(f.center(5))
+    assert kit.near((top.x - at.x) * 2.0, at.scale * f.cell) && kit.near((top.y - at.y) * 2.0, at.scale * f.cell)
+    assert kit.near(far.x - top.x, (far.y - top.y) * 2.0) && kit.near(at.width / at.height, 1.5)
+}
+
+test "a sheet of any grid has a picture, contours and channels but no island names" {
+    let svg = bare(kit.plane()).sheet(2.0, .Some(1))?
+    assert svg.starts_with("<svg") && svg.ends_with("</svg>") && svg.contains("data:image/png;base64,iVBOR")
+    assert svg.contains("id='contours'") && svg.contains("id='drainage'") && svg.contains("data-level='10'") && !svg.contains("Gannet") && !svg.contains("<script")
+}
+
+test "a scale bar shows a round distance that fits" {
+    assert round_distance(900.0) == 500.0 && round_distance(1.0) == 1.0 && kit.near(round_distance(0.045), 0.02)
+}
+
+test "empty and angular grids have no sheet" {
+    assert (try bare(kit.square("- - - -")).sheet(1.0, .None)) is .Err(.NoHeights)
+    assert (try bare(kit.angular(kit.plane())).sheet(1.0, .None)) is .Err(.Angular)
+    assert (try bare(kit.plane()).sheet(0.0, .None)) is .Err(.Interval)
+}
+
+test "a bundle tells gaps, flat slopes and outlets apart" {
+    let text = std.json.encode(bare(kit.square("1 - 1 1")).bundle(5.0)?)
+    assert text.contains("\"z\":[1.0,null,1.0,1.0]") && text.contains("\"slope\":[0.0,null,0.0,0.0],\"aspect\":[null,null,null,null]")
+    assert text.contains("\"to\":[0,null,2,3],\"count\":[1,null,1,1]") && text.contains("\"friction\":[]") && text.contains("\"sites\":[]")
+    assert !text.contains("<") && !text.contains("\"bed\"")
+}
+
+test "empty, angular and oversized grids have no bundle" {
+    let wide = terrain.Grid { frame: terrain.Frame { cols: 257, rows: 256, west: 0.0, south: 0.0, cell: 1.0 }, z: Vec.filled(257 * 256, .Some(1.0)) }
+    assert (try bare(wide).bundle(1.0)) is .Err(.LargeAtlas) && (try bare(kit.square("- - - -")).bundle(1.0)) is .Err(.NoHeights)
+    assert (try bare(kit.angular(kit.plane())).bundle(1.0)) is .Err(.Angular) && (try bare(kit.plane()).bundle(0.0)) is .Err(.Interval)
+}
+
+test "water levels rise in even steps between the ends" {
+    let levels = hundredths(-4.0, 6.0)
+    assert levels.len() == 101 && levels[0] == -4.0 && levels[100] == 6.0 && levels[40] == 0.0
+    assert hundredths(7.0, 7.0) == [7.0] && hundredths(1.0, 1.0000000000000002) == [1.0, 1.0000000000000002]
+}
+
+test "a survey without a measured edge leaves out the water and keeps the drainage" {
+    let bundle = bare(kit.nine("- - - - 7 - - - -")).bundle(5.0)?
+    assert bundle.spill.is_empty() && bundle.storage is .None && bundle.drainage.outlets == 1
+}
+
+test "water crosses sides while drainage also crosses corners" {
+    let bundle = bare(kit.nine("0 9 9 9 1 - 9 9 9")).bundle(3.0)?
+    assert bundle.spill == kit.heights("0 9 9 9 9 - 9 9 9") && bundle.filled == kit.heights("0 9 9 9 1 - 9 9 9")
+    assert bundle.storage is .Some(storage) && storage.reachable == 8
+}
+
+test "with a seabed the water starts at sea level" {
+    let bed = kit.square("-8 2 3 5")
+    let land = terrain.Grid { frame: bed.frame, z: kit.heights("- 2 3 5") }
+    let bundle = Survey { land, bed: .Some(bed) }.bundle(5.0)?
+    assert bundle.spill == kit.heights("-8 2 3 5") && bundle.storage is .Some(storage) && storage.stages[0].stage == 0.0 && storage.stages[0].cells == 1
+}
+
+test "a page carries its data and its scripts and asks nobody for anything" {
+    let html = bare(kit.plane()).bundle(5.0)?.page()
+    assert html.starts_with("<!doctype html>") && html.ends_with("</html>") && html.contains("default-src 'none'")
+    assert html.contains("<script id=\"survey\" type=\"application/json\">{\"version\":1,") && html.contains("function terrainModel") && !html.contains("src=\"http")
+}
+
+test "text in the data cannot end the script around it" {
+    let html = Page { markup: "", style: "", scripts: [] }.with("{\"tag\":\"</script>\"}")
+    assert html.contains("{\"tag\":\"\\u003c/script>\"}")
+}
+
+test "a scene may leave out places and route, and keeps map coordinates with one" {
+    let survey = bare(kit.corner())
+    let empty = std.json.encode(survey.scene(.None)?)
+    assert empty.starts_with("{\"glb\":\"Z2xURg") && empty.ends_with("\"sites\":[],\"route\":null}")
+    let land = survey.terrain_land()?
+    let text = std.json.encode(survey.scene(.Some(land.route_report(land.route(1, 2)?)))?)
+    assert text.contains("\"type\":\"LineString\",\"coordinates\":[[7.0,-3.0,20.0]") && text.contains("[5.0,-5.0,30.0]")
+}
+
+test "a tour scene keeps its visits" {
+    let survey = bare(kit.block(2, "1 2 3 4"))
+    let land = survey.terrain_land()?
+    let text = std.json.encode(survey.scene(.Some(land.tour_report(land.tour([1, 3, 0], .Loop)?)))?)
+    assert text.contains("\"tour\":\"loop\",\"visits\":[{\"stop\":0,\"vertex\":0")
+}

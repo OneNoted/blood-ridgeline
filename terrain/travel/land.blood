@@ -1,0 +1,68 @@
+namespace terrain
+
+pub type Grade = f64 where self >= 0.0 && self <= 1e9
+
+pub struct Land {
+    pub grid: Grid
+    pub flat_only: bool = false
+    pub steepest: Option<Grade> = .None
+    priv friction: Option<Grid> = .None
+}
+
+@derive(Copy, Eq)
+struct Step {
+    to: u64
+    cost: f64
+}
+
+pub fn Land.new(move grid: Grid) -> Land fails { Refusal } {
+    grid.frame.planar()?
+    Land { grid: move grid }
+}
+
+pub fn Land.with_friction(move land: Land, move cover: Grid) -> Land fails { Refusal } {
+    cover.frame.planar()?
+    if !land.grid.frame.matches(cover.frame) { fail .Misaligned(.Friction) }
+    for toll in cover.z { if toll is .Some(times) && times != 0.0 && times < 1.0 { fail .Friction } }
+    Land { friction: .Some(move cover), ..land }
+}
+
+pub fn Land.toll(land: Land, cell: u64) -> Option<f64> {
+    if land.grid.z[cell] is .None { return .None }
+    let .Some(cover) = land.friction else { return .Some(1.0) }
+    if cover.z[cell] is .Some(times) && times >= 1.0 { .Some(times) } else { .None }
+}
+
+pub fn Land.open(land: Land, cell: u64) -> bool { land.toll(cell) is .Some(_) }
+
+priv fn climb_price(rise: f64) -> f64 { if rise > 0.0 { 4.0 * rise } else { -rise } }
+
+pub fn Land.price(land: Land, run: f64, rise: f64) -> Option<f64> {
+    if land.steepest is .Some(limit) && 100.0 * rise.abs() / run > limit { return .None }
+    if land.flat_only { return .Some(run) }
+    .Some(run + climb_price(rise) + (if rise > 0.0 { 8.0 } else { 3.0 }) * rise * rise / run)
+}
+
+priv fn Land.passable(land: Land, cell: u64, toward: Direction) -> bool {
+    if !toward.is_diagonal() { return true }
+    let f = land.grid.frame
+    let (.Some(left), .Some(right)) = (f.neighbor(cell, toward.turned(7)), f.neighbor(cell, toward.turned(1))) else { return false }
+    land.open(left) && land.open(right)
+}
+
+pub fn Land.step(land: Land, cell: u64, toward: Direction, backwards: bool) -> Option<Step> {
+    let .Some(to) = land.grid.frame.neighbor(cell, toward) else { return .None }
+    let (.Some(here), .Some(there)) = (land.toll(cell), land.toll(to)) else { return .None }
+    if !land.passable(cell, toward) { return .None }
+    let rise = (land.grid.z[to] ?? 0.0) - (land.grid.z[cell] ?? 0.0)
+    let .Some(price) = land.price(land.grid.frame.cell * toward.run(), if backwards { -rise } else { rise }) else { return .None }
+    .Some(Step { to, cost: price * ((here + there) * 0.5) })
+}
+
+pub fn Land.at_least(land: Land, cell: u64, goal: u64) -> f64 {
+    let f = land.grid.frame
+    let x = (f.col(cell).to_f64() - f.col(goal).to_f64()).abs()
+    let y = (f.row(cell).to_f64() - f.row(goal).to_f64()).abs()
+    let distance = (x.max(y) + (ROOT_TWO - 1.0) * x.min(y)) * f.cell
+    if land.flat_only { distance } else { distance + climb_price((land.grid.z[goal] ?? 0.0) - (land.grid.z[cell] ?? 0.0)) }
+}

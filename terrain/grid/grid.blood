@@ -1,0 +1,124 @@
+namespace terrain
+
+pub const MAX_HEIGHT: f64 = 1_000_000.0
+
+pub type Height = f64 where self >= -1_000_000.0 && self <= 1_000_000.0
+
+@derive(Eq)
+pub struct Grid {
+    pub frame: Frame
+    pub z: Vec<Option<f64>> = []
+}
+
+@derive(Copy, Eq, std.Json)
+pub struct Sample {
+    pub col: u64
+    pub row: u64
+    pub x: f64
+    pub y: f64
+    pub z: Option<f64>
+}
+
+@derive(std.Json)
+pub struct Info {
+    cols: u64
+    rows: u64
+    cell: f64
+    crs: Reference
+    west: f64
+    south: f64
+    east: f64
+    north: f64
+    valid: u64
+    missing: u64
+    min: Option<Sample>
+    max: Option<Sample>
+    mean: Option<f64>
+    deviation: Option<f64>
+}
+
+pub fn Grid.sample(g: Grid, cell: u64) -> Sample {
+    let p = g.frame.center(cell)
+    Sample { col: g.frame.col(cell), row: g.frame.row(cell), x: p.x, y: p.y, z: g.z[cell] }
+}
+
+pub fn Grid.measured(g: Grid, cell: u64) -> f64 fails { Refusal } { g.z[cell] ?? fail .Unmeasured(g.sample(cell)) }
+
+pub fn Grid.map(g: Grid, change: f64 -> f64) -> Grid {
+    Grid { frame: g.frame, z: [z.map { move height => change(height) } for z in g.z] }
+}
+
+pub fn Grid.heights(g: Grid) -> Vec<f64> {
+    let heights: Vec<f64> = []
+    for z in g.z { if z is .Some(height) { heights.push(height) } }
+    heights
+}
+
+pub fn Grid.summary(g: Grid) -> Summary {
+    let summary = Summary {}
+    for cell in 0..g.z.len() { if g.z[cell] is .Some(height) { summary.add(height, cell) } }
+    summary
+}
+
+pub fn Grid.info(g: Grid) -> Info {
+    let f = g.frame
+    let s = g.summary()
+    let some = s.count > 0
+    Info {
+        cols: f.cols, rows: f.rows, cell: f.cell, crs: f.crs,
+        west: f.west, south: f.south, east: f.east(), north: f.north(),
+        valid: s.count, missing: f.len() - s.count,
+        min: if some { .Some(g.sample(s.lowest)) } else { .None },
+        max: if some { .Some(g.sample(s.highest)) } else { .None },
+        mean: if some { .Some(s.mean) } else { .None },
+        deviation: if some { .Some(s.deviation()) } else { .None },
+    }
+}
+
+pub fn Grid.crop(g: Grid, col: u64, row: u64, cols: u64, rows: u64) -> Grid fails { Refusal } {
+    let f = g.frame
+    let first = f.at(col, row)?
+    if cols == 0 || rows == 0 || cols > f.cols - col || rows > f.rows - row { fail .Crop }
+    let frame = Frame {
+        cols, rows,
+        west: f.west + col.to_f64() * f.cell,
+        south: f.south + (f.rows - row - rows).to_f64() * f.cell,
+        ..f
+    }
+    Grid { frame, z: [g.z[first + frame.row(cell) * f.cols + frame.col(cell)] for cell in 0..frame.len()] }
+}
+
+pub fn Grid.refine(g: Grid, factor: u64) -> Grid fails { Refusal } {
+    if factor == 0 || factor > MAX_SIDE { fail .Factor }
+    let f = g.frame
+    let parts = factor.to_f64()
+    let frame = Frame { cols: f.cols * factor, rows: f.rows * factor, cell: f.cell / parts, ..f }
+    frame.check()?
+    let fine = Grid { frame }
+    for row in 0..frame.rows {
+        let y = (row.to_f64() + 0.5) / parts - 0.5
+        for col in 0..frame.cols { fine.z.push(g.bilinear((col.to_f64() + 0.5) / parts - 0.5, y)) }
+    }
+    fine
+}
+
+priv fn block_mean(g: Grid, first: u64, factor: u64) -> Option<f64> {
+    let count: u64 = 0
+    let mean: f64 = 0.0
+    for y in 0..factor {
+        for x in 0..factor {
+            let .Some(z) = g.z[first + y * g.frame.cols + x] else { continue }
+            count += 1
+            mean += (z - mean) / count.to_f64()
+        }
+    }
+    if count == 0 { .None } else { .Some(mean) }
+}
+
+pub fn Grid.coarsen(g: Grid, factor: u64) -> Grid fails { Refusal } {
+    let f = g.frame
+    if factor == 0 || f.cols % factor != 0 || f.rows % factor != 0 { fail .Factor }
+    let frame = Frame { cols: f.cols / factor, rows: f.rows / factor, cell: f.cell * factor.to_f64(), ..f }
+    frame.check()?
+    Grid { frame, z: [block_mean(g, factor * (frame.row(cell) * f.cols + frame.col(cell)), factor) for cell in 0..frame.len()] }
+}

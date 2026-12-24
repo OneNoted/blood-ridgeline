@@ -1,0 +1,168 @@
+namespace terrain
+
+@derive(Copy, Eq)
+pub struct Hop {
+    pub to: u64
+    pub toward: Direction
+}
+
+@derive(Copy, Eq)
+pub struct Channel {
+    pub next: Option<Hop> = .None
+    pub count: u64 = 1
+    pub order: u64 = 1
+    pub outlet: u64
+}
+
+pub struct Flow {
+    pub filled: Grid
+    pub channels: Vec<Option<Channel>>
+    pub downstream: Vec<u64> = []
+}
+
+@derive(Copy, Eq, cli.Value)
+pub enum FlowLayer { Direction, Accumulation, Basin, Order }
+
+@derive(Eq, std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct FlowReport {
+    pub measured: u64
+    pub outlets: u64
+    pub max_order: u64
+    pub largest: Option<Sample>
+    pub contributors: u64
+    pub largest_area: f64
+}
+
+priv fn steepest(g: Grid, cell: u64, height: f64) -> Option<Hop> {
+    let best: Option<Hop> = .None
+    let steep: f64 = 0.0
+    for toward in AROUND {
+        let .Some(to) = g.frame.neighbor(cell, toward) else { continue }
+        let .Some(there) = g.z[to] else { continue }
+        let drop = (height - there) / toward.run()
+        if drop > steep {
+            best = .Some(Hop { to, toward })
+            steep = drop
+        }
+    }
+    best
+}
+
+priv fn route_flow(filled: Grid) -> Vec<Option<Channel>> {
+    let channels: Vec<Option<Channel>> = Vec.filled(filled.z.len(), .None)
+    let settled: Vec<u64> = []
+    for cell in 0..filled.z.len() {
+        let .Some(height) = filled.z[cell] else { continue }
+        let next = steepest(filled, cell, height)
+        if next is .None && !filled.drains_freely(cell) { continue }
+        channels[cell] = .Some(Channel { next, outlet: cell })
+        settled.push(cell)
+    }
+    let head: u64 = 0
+    while head < settled.len() {
+        let to = settled[head]
+        for way in AROUND {
+            let .Some(cell) = filled.frame.neighbor(to, way) else { continue }
+            if channels[cell] is .Some(_) || filled.z[cell] != filled.z[to] { continue }
+            channels[cell] = .Some(Channel { next: .Some(Hop { to, toward: way.opposite() }), outlet: cell })
+            settled.push(cell)
+        }
+        head += 1
+    }
+    channels
+}
+
+priv fn upstream_first(channels: Vec<Option<Channel>>) -> Vec<u64> {
+    let inputs: Vec<u64> = Vec.filled(channels.len(), 0)
+    for channel in channels { if channel is .Some(c) && c.next is .Some(hop) { inputs[hop.to] += 1 } }
+    let ordered = [cell for cell in 0..channels.len() if channels[cell] is .Some(_) && inputs[cell] == 0]
+    let head: u64 = 0
+    while head < ordered.len() {
+        if channels[ordered[head]] is .Some(c) && c.next is .Some(hop) {
+            inputs[hop.to] -= 1
+            if inputs[hop.to] == 0 { ordered.push(hop.to) }
+        }
+        head += 1
+    }
+    ordered
+}
+
+pub fn Grid.flow(g: Grid) -> Flow fails { Refusal } {
+    g.frame.planar()?
+    let filled = g.filled()
+    let channels = route_flow(filled)
+    let ordered = upstream_first(channels)
+    let strongest: Vec<u64> = Vec.filled(channels.len(), 0)
+    for cell in ordered {
+        let .Some(here) = channels[cell] else { continue }
+        let .Some(hop) = here.next else { continue }
+        let .Some(below) = channels[hop.to] else { continue }
+        below.count += here.count
+        if here.order > strongest[hop.to] {
+            strongest[hop.to] = here.order
+            below.order = here.order
+        } else if here.order == strongest[hop.to] { below.order = here.order + 1 }
+        channels[hop.to] = .Some(below)
+    }
+    for i in 1..=ordered.len() {
+        let cell = ordered[ordered.len() - i]
+        let .Some(here) = channels[cell] else { continue }
+        let .Some(hop) = here.next else { continue }
+        if channels[hop.to] is .Some(below) { channels[cell] = .Some(Channel { outlet: below.outlet, ..here }) }
+    }
+    Flow { filled: move filled, channels: move channels, downstream: move ordered }
+}
+
+pub fn Flow.channel(flow: Flow, cell: u64) -> Channel fails { Refusal } { flow.channels[cell] ?? fail .Unmeasured(flow.filled.sample(cell)) }
+
+pub fn Flow.upstream(flow: Flow, target: u64) -> Vec<bool> fails { Refusal } {
+    let _ = flow.channel(target)?
+    let inside = Vec.filled(flow.channels.len(), false)
+    inside[target] = true
+    for i in 1..=flow.downstream.len() {
+        let cell = flow.downstream[flow.downstream.len() - i]
+        if flow.channels[cell] is .Some(c) && c.next is .Some(hop) && inside[hop.to] { inside[cell] = true }
+    }
+    inside
+}
+
+pub fn Flow.watershed(flow: Flow, target: u64) -> Grid fails { Refusal } {
+    let inside = flow.upstream(target)?
+    let mask = flow.filled.map { _ => 0.0 }
+    for cell in 0..inside.len() { if inside[cell] { mask.z[cell] = .Some(1.0) } }
+    mask
+}
+
+priv fn Channel.value(c: Channel, layer: FlowLayer) -> u64 {
+    match layer {
+        .Accumulation => c.count,
+        .Order => c.order,
+        .Basin => c.outlet + 1,
+        .Direction => if c.next is .Some(hop) { hop.toward.bit() } else { 0 },
+    }
+}
+
+pub fn Flow.layer(flow: Flow, layer: FlowLayer) -> Grid {
+    let result = Grid { frame: flow.filled.frame }
+    for channel in flow.channels { result.z.push(if channel is .Some(c) { .Some(c.value(layer).to_f64()) } else { .None }) }
+    result
+}
+
+pub fn Flow.report(flow: Flow, g: Grid) -> FlowReport {
+    let outlets: u64 = 0
+    let contributors: u64 = 0
+    let max_order: u64 = 0
+    let largest: Option<Sample> = .None
+    for cell in 0..flow.channels.len() {
+        let .Some(channel) = flow.channels[cell] else { continue }
+        if channel.next is .Some(_) { continue }
+        outlets += 1
+        max_order = std.num.max(max_order, channel.order)
+        if channel.count > contributors {
+            contributors = channel.count
+            largest = .Some(g.sample(cell))
+        }
+    }
+    FlowReport { measured: flow.downstream.len(), outlets, max_order, largest, contributors, largest_area: g.frame.cell_area() * contributors.to_f64() }
+}

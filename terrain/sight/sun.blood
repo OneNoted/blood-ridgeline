@@ -1,0 +1,111 @@
+namespace terrain
+
+pub type Latitude = f64 where self >= -90.0 && self <= 90.0
+pub type Declination = f64 where self >= -24.0 && self <= 24.0
+
+const DAY: u64 = 1440
+
+@derive(Copy, Eq)
+pub struct SunStudy {
+    pub latitude: Latitude
+    pub declination: Declination
+    pub minutes: u64 = 10
+    pub range: Range = ANY_RANGE
+}
+
+@derive(Copy, Eq, std.Json)
+@std.Json(rename_all: "lowercase")
+pub enum Light { Lit, Shade, Unknown, Night }
+
+@derive(Copy, Eq)
+pub struct SunPosition {
+    pub azimuth: f64
+    pub altitude: f64
+}
+
+@derive(Copy, Eq, std.Json)
+pub struct SunSample {
+    pub minute: f64
+    pub azimuth: f64
+    pub altitude: f64
+    pub crest: Option<f64> = .None
+    pub state: Light = .Night
+}
+
+pub struct SunDay {
+    pub study: SunStudy
+    pub hours: f64
+    pub uncertain: f64
+    pub samples: Vec<SunSample>
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct SunReport {
+    latitude: f64
+    declination: f64
+    step_minutes: u64
+    lit_minutes: u64
+    shade_minutes: u64
+    unknown_minutes: u64
+    night_minutes: u64
+    horizontal_hours: f64
+    possible_hours: f64
+    @std.Json(omit_empty) samples: Vec<SunSample>
+}
+
+pub fn SunStudy.position(study: SunStudy, minute: f64) -> SunPosition {
+    let latitude = study.latitude / DEGREES
+    let declination = study.declination / DEGREES
+    let hour = (minute * 0.25 - 180.0) / DEGREES
+    let east = -declination.cos() * hour.sin()
+    let north = latitude.cos() * declination.sin() - latitude.sin() * declination.cos() * hour.cos()
+    let up = latitude.sin() * declination.sin() + latitude.cos() * declination.cos() * hour.cos()
+    let azimuth = east.atan2(north) * DEGREES
+    if azimuth < 0.0 { azimuth += 360.0 }
+    if azimuth >= 360.0 { azimuth = 0.0 }
+    SunPosition { azimuth, altitude: snapped(up.atan2(east.hypot(north)) * DEGREES, 1e-12) }
+}
+
+pub fn Grid.sun_day(g: Grid, from: Lookout, study: SunStudy) -> SunDay fails { Refusal } {
+    let step = study.minutes
+    if step < 5 || step > 60 || DAY % step != 0 { fail .SunStep }
+    let hours = Total {}
+    let uncertain = Total {}
+    let samples: Vec<SunSample> = []
+    for i in 0..DAY / step {
+        let minute = (i.to_f64() + 0.5) * step.to_f64()
+        let sun = study.position(minute)
+        let sample = SunSample { minute, azimuth: sun.azimuth, altitude: sun.altitude }
+        if sun.altitude > 0.0 {
+            let zenith = Horizon { azimuth: sun.azimuth, length: 0.0 }
+            let horizon = if sun.altitude == 90.0 { zenith } else { g.horizon(from, Bearing(sun.azimuth), study.range)? }
+            if horizon.crest is .Some(crest) { sample.crest = .Some(crest.angle) }
+            let beam = (sun.altitude / DEGREES).sin() * step.to_f64() / 60.0
+            match horizon.shows(sun.altitude) {
+                .Some(true) => {
+                    sample.state = .Lit
+                    hours.add(beam)
+                },
+                .Some(false) => sample.state = .Shade,
+                .None => {
+                    sample.state = .Unknown
+                    uncertain.add(beam)
+                },
+            }
+        }
+        samples.push(sample)
+    }
+    SunDay { study, hours: hours.sum, uncertain: uncertain.sum, samples }
+}
+
+pub fn SunDay.minutes(day: SunDay, state: Light) -> u64 { day.study.minutes * day.samples.count { sample => sample.state == state } }
+
+pub fn SunDay.report(day: SunDay, detail: bool) -> SunReport {
+    SunReport {
+        latitude: day.study.latitude, declination: day.study.declination, step_minutes: day.study.minutes,
+        lit_minutes: day.minutes(.Lit), shade_minutes: day.minutes(.Shade), unknown_minutes: day.minutes(.Unknown), night_minutes: day.minutes(.Night),
+        horizontal_hours: day.hours, possible_hours: day.hours + day.uncertain,
+        samples: if detail { day.samples.clone() } else { [] },
+    }
+}

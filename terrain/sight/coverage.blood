@@ -1,0 +1,55 @@
+namespace terrain
+
+pub const MOST_LOOKOUTS: u64 = 16
+
+pub struct Coverage {
+    pub lookouts: Vec<Lookout>
+    pub confirmed: Vec<u64>
+    pub possible: Vec<u64>
+}
+
+@derive(Copy, Eq, cli.Value)
+pub enum Certainty { Confirmed, Possible }
+
+priv fn station_cell(f: Frame, reading: points.Reading) -> u64 fails { Refusal } {
+    let col = snapped(cells_between(f.west, reading.at.x, f.cell) - 0.5, 1e-8)
+    let up = snapped(cells_between(f.south, reading.at.y, f.cell) - 0.5, 1e-8)
+    if col < 0.0 || col >= f.cols.to_f64() || up < 0.0 || up >= f.rows.to_f64() || col != col.floor() || up != up.floor() { fail .OffCenter(reading.id) }
+    (f.rows - 1 - up.to_u64()) * f.cols + col.to_u64()
+}
+
+pub fn Grid.lookouts(g: Grid, survey: points.Survey) -> Vec<Lookout> fails { Refusal } {
+    if survey.readings.len() > MOST_LOOKOUTS { fail .ManyLookouts }
+    let lookouts: Vec<Lookout> = []
+    for reading in survey.readings {
+        let cell = station_cell(g.frame, reading)?
+        let eye = Above.check(reading.z) ?? fail .Buried(reading.id)
+        if lookouts.any({ other => other.cell == cell }) { fail .SharedLookout(reading.id) }
+        lookouts.push(g.lookout(cell, eye)?)
+    }
+    lookouts
+}
+
+pub fn Grid.coverage(g: Grid, move lookouts: Vec<Lookout>, target: Above, range: Range) -> Coverage {
+    let confirmed: Vec<u64> = Vec.filled(g.z.len(), 0)
+    let possible: Vec<u64> = Vec.filled(g.z.len(), 0)
+    for i in 0..lookouts.len() {
+        let bit = 1u64 << i
+        g.each_view(lookouts[i], target, range) { goal, visible =>
+            if visible is .Some(true) { confirmed[goal] |= bit }
+            if visible != .Some(false) { possible[goal] |= bit }
+        }
+    }
+    Coverage { lookouts: move lookouts, confirmed, possible }
+}
+
+pub fn Coverage.everyone(links: Coverage) -> u64 { (1u64 << links.lookouts.len()) - 1 }
+
+pub fn Coverage.counts(links: Coverage, g: Grid, chosen: u64, certainty: Certainty) -> Grid {
+    let counts = Grid { frame: g.frame }
+    for cell in 0..g.z.len() {
+        let seen = if certainty is .Possible { links.possible[cell] } else { links.confirmed[cell] }
+        counts.z.push(if g.z[cell] is .Some(_) { .Some((seen & chosen).popcount().to_f64()) } else { .None })
+    }
+    counts
+}

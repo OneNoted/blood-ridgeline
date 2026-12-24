@@ -1,0 +1,73 @@
+namespace terrain
+
+pub type Budget = f64 where self >= 0.0 && self <= 1e32
+
+@derive(Copy)
+struct Aim {
+    goal: Option<u64> = .None
+    budget: Option<f64> = .None
+    backwards: bool = false
+}
+
+struct Search {
+    cost: Vec<Option<f64>>
+    parent: Vec<Option<u64>>
+    expanded: u64 = 0
+}
+
+priv fn affordable(cost: f64, budget: Option<f64>) -> bool {
+    let .Some(limit) = budget else { return true }
+    cost <= limit || cost - limit <= limit * 1e-12
+}
+
+pub fn Land.search(land: Land, start: u64, aim: Aim) -> Search fails { Refusal } {
+    if !land.open(start) { fail .Impassable(land.grid.sample(start)) }
+    if aim.goal is .Some(goal) && !land.open(goal) { fail .Impassable(land.grid.sample(goal)) }
+    let size = land.grid.z.len()
+    let search = Search { cost: Vec.filled(size, .None), parent: Vec.filled(size, .None) }
+    let settled = Vec.filled(size, false)
+    search.cost[start] = .Some(0.0)
+    let open = frontier()
+    open.offer(start, 0.0)
+    while open.next() is .Some(front) {
+        let cell = front.cell
+        if settled[cell] { continue }
+        settled[cell] = true
+        search.expanded += 1
+        if aim.goal == .Some(cell) { break }
+        let so_far = search.cost[cell] ?? 0.0
+        for toward in AROUND {
+            let .Some(step) = land.step(cell, toward, aim.backwards) else { continue }
+            let cost = so_far + step.cost
+            if settled[step.to] || !affordable(cost, aim.budget) { continue }
+            if search.cost[step.to] is .Some(known) && known <= cost { continue }
+            search.cost[step.to] = .Some(cost)
+            search.parent[step.to] = .Some(cell)
+            open.offer(step.to, if aim.goal is .Some(goal) { cost + land.at_least(step.to, goal) } else { cost })
+        }
+    }
+    search
+}
+
+priv fn Land.mask(land: Land, inside: u64 -> bool) -> Grid {
+    let mask = Grid { frame: land.grid.frame }
+    for cell in 0..land.grid.z.len() { mask.z.push(if land.open(cell) { .Some(if inside(cell) { 1.0 } else { 0.0 }) } else { .None }) }
+    mask
+}
+
+pub fn Land.costs(land: Land, from: u64, backwards: bool) -> Grid fails { Refusal } {
+    Grid { frame: land.grid.frame, z: land.search(from, Aim { backwards })?.cost }
+}
+
+pub fn Land.within(land: Land, from: u64, budget: Budget, backwards: bool) -> Grid fails { Refusal } {
+    let search = land.search(from, Aim { budget: .Some(budget), backwards })?
+    land.mask { cell => search.cost[cell] is .Some(_) }
+}
+
+pub fn Land.corridor(land: Land, start: u64, goal: u64, extra: Budget) -> Grid fails { Refusal } {
+    let outward = land.search(start, Aim {})?
+    let best = outward.cost[goal] ?? fail .NoRoute
+    let budget: Option<f64> = .Some(best + extra)
+    let inward = land.search(goal, Aim { budget, backwards: true })?
+    land.mask { cell => if outward.cost[cell] is .Some(there) && inward.cost[cell] is .Some(back) { affordable(there + back, budget) } else { false } }
+}

@@ -1,0 +1,105 @@
+namespace terrain
+
+pub type Volume = f64 where self > 0.0 && self <= 1e30
+
+@derive(Copy)
+struct Rising {
+    cells: u64 = 0
+    stage: f64 = 0.0
+    lowest: f64 = std.f64.INFINITY
+    depth: Total = Total {}
+}
+
+@derive(Copy, Eq, std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct Stage {
+    pub stage: f64
+    pub cells: u64
+    pub isolated: u64
+    pub area: f64
+    pub volume: f64
+    pub max_depth: f64
+}
+
+@derive(std.Json)
+pub struct Storage {
+    pub reachable: u64
+    pub stages: Vec<Stage>
+}
+
+@derive(Copy, Eq, std.Json)
+@std.Json(rename_all: "lowercase")
+pub enum Answer { Interpolated, Threshold, Jump }
+
+@derive(Copy, Eq, std.Json)
+pub struct Capacity {
+    pub requested: f64
+    pub stage: f64
+    pub status: Answer
+    pub cells: u64
+    pub before: f64
+    pub volume: f64
+}
+
+priv fn Rising.lift(rising: Rising, stage: f64) -> Rising {
+    let depth = rising.depth
+    depth.add((stage - rising.stage) * rising.cells.to_f64())
+    Rising { stage, depth, ..rising }
+}
+
+priv fn Rising.reach(rising: Rising, g: Grid, flood: Flood, stage: f64) -> Rising {
+    let next = rising.lift(stage)
+    while next.cells < flood.order.len() {
+        let cell = flood.order[next.cells]
+        if (flood.level.z[cell] ?? 0.0) > stage { break }
+        let ground = g.z[cell] ?? stage
+        next.lowest = next.lowest.min(ground)
+        if stage > ground { next.depth.add(stage - ground) }
+        next.cells += 1
+    }
+    next
+}
+
+pub fn Flood.storage(flood: Flood, g: Grid, levels: Levels) -> Storage {
+    let area = g.frame.cell_area()
+    let heights = g.heights()
+    heights.sort()
+    let rising = Rising {}
+    let stages: Vec<Stage> = []
+    for stage in levels.view_of() {
+        rising = rising.reach(g, flood, stage)
+        stages.push(Stage {
+            stage, cells: rising.cells, isolated: count_up_to(heights, stage) - rising.cells,
+            area: rising.cells.to_f64() * area, volume: rising.depth.sum * area,
+            max_depth: if rising.cells == 0 { 0.0 } else { stage - rising.lowest },
+        })
+    }
+    Storage { reachable: flood.order.len(), stages }
+}
+
+priv fn same_volume(a: f64, b: f64) -> bool { (a - b).abs() <= 4e-15 * a.max(b) }
+
+priv fn Rising.between(rising: Rising, area: f64, requested: Volume, ceiling: f64) -> Capacity fails { Refusal } {
+    let stage = rising.stage + (requested / area - rising.depth.sum) / rising.cells.to_f64()
+    if !(stage <= MAX_HEIGHT) { fail .TooMuchWater }
+    let volume = (rising.depth.sum + (stage - rising.stage) * rising.cells.to_f64()) * area
+    if stage <= rising.stage || stage >= ceiling || (volume - requested).abs() > requested * 1e-8 { fail .Unresolved }
+    Capacity { requested, stage, status: .Interpolated, cells: rising.cells, before: volume, volume }
+}
+
+pub fn Flood.capacity(flood: Flood, g: Grid, requested: Volume) -> Capacity fails { Refusal } {
+    let area = g.frame.cell_area()
+    let rising = Rising {}
+    while rising.cells < flood.order.len() {
+        let stage = flood.level.z[flood.order[rising.cells]] ?? rising.stage
+        let before = rising.lift(stage).depth.sum * area
+        if requested < before && !same_volume(requested, before) { return rising.between(area, requested, stage)? }
+        rising = rising.reach(g, flood, stage)
+        let volume = rising.depth.sum * area
+        let exact = same_volume(requested, volume)
+        if requested < volume || exact {
+            return Capacity { requested, stage, status: if exact { .Threshold } else { .Jump }, cells: rising.cells, before: before.min(volume), volume }
+        }
+    }
+    rising.between(area, requested, std.f64.INFINITY)?
+}

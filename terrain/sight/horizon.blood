@@ -1,0 +1,126 @@
+namespace terrain
+
+pub type Bearing = f64 where self >= 0.0 && self <= 360.0
+pub type Altitude = f64 where self >= 0.0 && self <= 90.0
+pub type Bearings = u64 where self >= 4 && self <= 720
+
+@derive(Copy, Eq, std.Json)
+pub struct Crest {
+    pub angle: f64
+    pub d: f64
+    pub z: f64
+    pub x: f64 = 0.0
+    pub y: f64 = 0.0
+}
+
+@derive(Eq, std.Json)
+pub struct Horizon {
+    pub azimuth: f64
+    pub length: f64
+    pub unknown: f64 = 0.0
+    pub crest: Option<Crest> = .None
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct Skyline {
+    pub sky_view: Option<f64>
+    pub rays: Vec<Horizon>
+}
+
+priv fn time_to_edge(index: f64, count: u64, velocity: f64) -> f64 {
+    if velocity < 0.0 { return -index / velocity }
+    if velocity > 0.0 { return ((count - 1).to_f64() - index) / velocity }
+    std.f64.INFINITY
+}
+
+priv fn ray(f: Frame, origin: u64, azimuth: Bearing, range: Range) -> Section fails { Refusal } {
+    if range < f.cell * 1e-6 { fail .ShortRange }
+    let east = snapped((azimuth / DEGREES).sin(), 1e-14)
+    let south = snapped(-(azimuth / DEGREES).cos(), 1e-14)
+    let col = f.col(origin).to_f64()
+    let row = f.row(origin).to_f64()
+    let size = time_to_edge(col, f.cols, east).min(time_to_edge(row, f.rows, south)).min(range / f.cell)
+    let dx = snapped(east * size, 1e-11)
+    let dy = snapped(south * size, 1e-11)
+    Section { col, row, dx, dy, length: f.cell * dx.hypot(dy) }
+}
+
+priv fn Horizon.note(mut horizon: Horizon, angle: f64, z: f64, d: f64) {
+    if horizon.crest is .Some(crest) && angle <= crest.angle + 1e-10 { return }
+    horizon.crest = .Some(Crest { angle, d, z })
+}
+
+priv fn Horizon.crest_inside(mut horizon: Horizon, span: Span, arc: Arc, ground: f64, eye: f64) {
+    let bend = arc.bend()
+    let width = span.end - span.start
+    if span.start == 0.0 && eye == 0.0 { horizon.note((arc.right - arc.left - bend).atan2(width * horizon.length) * DEGREES, ground, 0.0) }
+    if bend >= 0.0 { return }
+    let .Some(t) = arc.apparent_crest(span, arc.left - ground - eye) else { return }
+    let z = arc.at((t - span.start) / width)
+    horizon.note((z - ground - eye).atan2(t * horizon.length) * DEGREES, z, t * horizon.length)
+}
+
+pub fn Grid.horizon(g: Grid, from: Lookout, azimuth: Bearing, range: Range) -> Horizon fails { Refusal } {
+    let line = ray(g.frame, from.cell, azimuth, range)?
+    let horizon = Horizon { azimuth, length: line.length }
+    if line.length == 0.0 { return horizon }
+    let across: u64 = 1
+    let down: u64 = 1
+    let time: f64 = 0.0
+    let left: Option<f64> = .Some(from.ground)
+    while time < 1.0 {
+        let tx = if line.dx == 0.0 { 1.0 } else { across.to_f64() / line.dx.abs() }
+        let ty = if line.dy == 0.0 { 1.0 } else { down.to_f64() / line.dy.abs() }
+        let end = tx.min(ty).min(1.0)
+        if tx <= end + 1e-14 { across += 1 }
+        if ty <= end + 1e-14 { down += 1 }
+        let right = line.height(g, end)
+        let span = Span { start: time, end, left, middle: line.height(g, (end + time) * 0.5), right }
+        if span.arc() is .Some(arc) { horizon.crest_inside(span, arc, from.ground, from.eye) } else { horizon.unknown += (end - time) * line.length }
+        if right is .Some(z) { horizon.note((z - from.ground - from.eye).atan2(end * line.length) * DEGREES, z, end * line.length) }
+        time = end
+        left = right
+    }
+    if horizon.crest is .Some(crest) {
+        let p = line.point(g.frame, crest.d / line.length)
+        horizon.crest = .Some(Crest { x: p.x, y: p.y, ..crest })
+    }
+    horizon
+}
+
+pub fn sky_view(rays: Vec<Horizon>) -> Option<f64> {
+    let open = Total {}
+    for horizon in rays {
+        let .Some(crest) = horizon.crest else { return .None }
+        if horizon.unknown > 0.0 { return .None }
+        let cosine = (crest.angle.max(0.0) / DEGREES).cos()
+        open.add(cosine * cosine)
+    }
+    .Some(open.sum / rays.len().to_f64())
+}
+
+pub fn Grid.skyline(g: Grid, from: Lookout, count: Bearings, range: Range) -> Skyline fails { Refusal } {
+    let rays: Vec<Horizon> = []
+    for i in 0..count { rays.push(g.horizon(from, Bearing(i.to_f64() * 360.0 / count.to_f64()), range)?) }
+    Skyline { sky_view: sky_view(rays), rays }
+}
+
+pub fn Horizon.shows(horizon: Horizon, altitude: f64) -> Option<bool> {
+    if horizon.crest is .Some(crest) && crest.angle > altitude + 1e-9 { return .Some(false) }
+    if horizon.unknown > 0.0 { .None } else { .Some(true) }
+}
+
+pub fn Grid.shadow(g: Grid, azimuth: Bearing, altitude: Altitude, range: Range) -> Grid fails { Refusal } {
+    g.frame.planar()?
+    let light = Grid { frame: g.frame }
+    for cell in 0..g.z.len() {
+        if g.z[cell] is .None {
+            light.z.push(.None)
+            continue
+        }
+        let lit: Option<bool> = if altitude == 90.0 { .Some(true) } else { g.horizon(g.lookout(cell, Above(0.0))?, azimuth, range)?.shows(altitude) }
+        light.z.push(flag(lit))
+    }
+    light
+}

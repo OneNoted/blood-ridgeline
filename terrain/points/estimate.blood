@@ -1,0 +1,151 @@
+namespace points
+
+@derive(Copy, Eq, cli.Value)
+pub enum Estimator { Nearest, Idw, Plane }
+
+@derive(Copy, Eq, cli.Value)
+pub enum PointLayer { Nearest, Idw, Plane, Count, Distance }
+
+@derive(Eq)
+pub struct Holdout {
+    pub reading: Reading
+    pub count: u64
+    pub distance: Option<f64>
+    pub nearest: Option<f64>
+    pub idw: Option<f64>
+    pub plane: Option<f64>
+}
+
+@derive(Copy, Eq, std.Json)
+@std.Json(rename_all: "camelCase")
+struct ErrorReport {
+    bias: f64
+    @std.Json(flatten) residuals: terrain.Residuals
+    max_abs: f64
+}
+
+@derive(Eq, std.Json)
+struct Score {
+    predicted: u64
+    unknown: u64
+    errors: Option<ErrorReport>
+}
+
+@derive(Eq, std.Json)
+pub struct Assessment {
+    observations: u64
+    nearest: Score
+    idw: Score
+    plane: Score
+}
+
+priv fn inverse_square(hits: Vec<Hit>) -> f64 {
+    let total = terrain.Total {}
+    let weights = terrain.Total {}
+    for hit in hits {
+        let ratio = hits[0].distance / hit.distance
+        total.add(ratio * ratio * hit.reading.z)
+        weights.add(ratio * ratio)
+    }
+    (total.sum / weights.sum).clamp(-terrain.MAX_HEIGHT, terrain.MAX_HEIGHT)
+}
+
+priv fn local_plane(hits: Vec<Hit>, p: terrain.Point) -> Option<f64> {
+    if hits.len() < 3 { return .None }
+    let origin = hits[0].reading
+    let scale = hits[hits.len() - 1].distance
+    let fit = terrain.PlaneFit {}
+    for hit in hits {
+        let ratio = hits[0].distance / hit.distance
+        fit.add((hit.reading.at.x - origin.at.x) / scale, (hit.reading.at.y - origin.at.y) / scale, hit.reading.z - origin.z, ratio * ratio)
+    }
+    let .Some(slope) = fit.gradient(1.0) else { return .None }
+    let height = fit.above(origin.z, slope, (p.x - origin.at.x) / scale, (p.y - origin.at.y) / scale)
+    if height.abs() <= terrain.MAX_HEIGHT { .Some(height) } else { .None }
+}
+
+pub fn Found.estimate(found: Found, p: terrain.Point, by: Estimator) -> Option<f64> {
+    let hits = found.hits
+    if hits.is_empty() { return .None }
+    if by is .Nearest || hits[0].distance == 0.0 { return .Some(hits[0].reading.z) }
+    if by is .Idw { .Some(inverse_square(hits)) } else { local_plane(hits, p) }
+}
+
+pub fn Found.distance(found: Found) -> Option<f64> { if found.hits.is_empty() { .None } else { .Some(found.hits[0].distance) } }
+
+pub fn Found.layer(found: Found, p: terrain.Point, layer: PointLayer) -> Option<f64> {
+    match layer {
+        .Nearest => found.estimate(p, .Nearest),
+        .Idw => found.estimate(p, .Idw),
+        .Plane => found.estimate(p, .Plane),
+        .Count => .Some(found.hits.len().to_f64()),
+        .Distance => found.distance(),
+    }
+}
+
+pub fn Survey.interpolate(survey: Survey, frame: terrain.Frame, layer: PointLayer, search: Search) -> terrain.Grid fails { terrain.Refusal } {
+    frame.planar()?
+    let index = survey.index()
+    let grid = terrain.Grid { frame }
+    for cell in 0..frame.len() {
+        let p = frame.center(cell)
+        grid.z.push(index.near(p, search).layer(p, layer))
+    }
+    grid
+}
+
+pub fn Survey.holdouts(survey: Survey, search: Search) -> Vec<Holdout> {
+    let index = survey.index()
+    let results: Vec<Holdout> = []
+    for reading in survey.readings {
+        let found = index.near(reading.at, Search { except: .Some(reading.id), ..search })
+        results.push(Holdout {
+            reading, count: found.hits.len(), distance: found.distance(),
+            nearest: found.estimate(reading.at, .Nearest), idw: found.estimate(reading.at, .Idw), plane: found.estimate(reading.at, .Plane),
+        })
+    }
+    results
+}
+
+priv fn Holdout.estimate(h: Holdout, by: Estimator) -> Option<f64> {
+    match by {
+        .Nearest => h.nearest,
+        .Idw => h.idw,
+        .Plane => h.plane,
+    }
+}
+
+priv fn score(results: Vec<Holdout>, by: Estimator) -> Score {
+    let errors: Vec<f64> = []
+    let spread = terrain.Summary {}
+    for result in results {
+        let .Some(z) = result.estimate(by) else { continue }
+        errors.push(z - result.reading.z)
+        spread.add(z - result.reading.z, result.reading.id)
+    }
+    let report: Option<ErrorReport> = if terrain.Residuals.of(errors) is .Some(residuals) {
+        .Some(ErrorReport { bias: spread.mean, residuals, max_abs: spread.reach() })
+    } else { .None }
+    Score { predicted: errors.len(), unknown: results.len() - errors.len(), errors: report }
+}
+
+pub fn assess(results: Vec<Holdout>) -> Assessment {
+    Assessment { observations: results.len(), nearest: score(results, .Nearest), idw: score(results, .Idw), plane: score(results, .Plane) }
+}
+
+pub fn holdouts_csv(results: Vec<Holdout>) -> str {
+    let text = "id,x,y,z,count,distance,nearest,idw,plane"
+    for h in results {
+        text.push("\n${h.reading.id}")
+        for value in [h.reading.at.x, h.reading.at.y, h.reading.z] {
+            text.push(",")
+            text.push_f64_shortest_compact(value)
+        }
+        text.push(",${h.count}")
+        for value in [h.distance, h.nearest, h.idw, h.plane] {
+            text.push(",")
+            if value is .Some(number) { text.push_f64_shortest_compact(number) }
+        }
+    }
+    text
+}

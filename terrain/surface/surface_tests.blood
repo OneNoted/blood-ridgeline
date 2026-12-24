@@ -1,0 +1,94 @@
+namespace terrain
+
+fn slope_of(s: Surface) -> Gradient { s.gradient ?? Gradient { east: std.f64.NAN, north: std.f64.NAN } }
+
+fn texture_of(s: Surface) -> Texture { s.texture ?? Texture { tpi: std.f64.NAN, ruggedness: std.f64.NAN, relief: std.f64.NAN } }
+
+test "every cell of a plane recovers the same slope" {
+    let g = kit.plane()
+    for cell in 0..6 {
+        let slope = slope_of(g.surface(cell))
+        assert slope == Gradient { east: 1.0, north: 3.0 }
+        assert kit.near(slope.slope(), 72.451599386) && kit.near(slope.aspect() ?? 0.0, 198.434948823)
+    }
+}
+
+test "a full neighborhood agrees with weighted opposing differences" {
+    let s = kit.nine("3 8 9 2 4 8 0 1 4").surface(4)
+    assert s.samples == 9 && kit.near(slope_of(s).east, 22.0 / 8.0) && kit.near(slope_of(s).north, 22.0 / 8.0)
+    assert kit.near(texture_of(s).tpi, -0.375) && kit.near(texture_of(s).ruggedness, (87.0f64 / 8.0).sqrt()) && texture_of(s).relief == 9.0
+}
+
+test "flat ground has a slope of zero and no aspect" {
+    let g = kit.nine("2 2 2 2 2 2 2 2 2")
+    assert slope_of(g.surface(4)).slope() == 0.0 && slope_of(g.surface(4)).aspect() is .None
+    assert texture_of(g.surface(4)) == Texture { tpi: 0.0, ruggedness: 0.0, relief: 0.0 }
+    assert g.layer(.Aspect)?.heights().is_empty()
+}
+
+test "a straight strip has relief but no gradient" {
+    let g = kit.nine("- - - 1 3 2 - - -")
+    let s = g.surface(4)
+    assert s.gradient is .None && s.samples == 3 && texture_of(s).relief == 2.0 && texture_of(s).tpi == 1.5
+    assert g.surface(0).samples == 0 && g.layer(.Slope)?.heights().is_empty() && g.layer(.Relief)?.heights().len() == 3
+}
+
+test "three cells fix a plane and a lone cell stays undefined" {
+    assert slope_of(kit.nine("2 - - 1 4 - - - -").surface(4)) == Gradient { east: 3.0, north: 1.0 }
+    let lone = kit.nine("- - - - 8 - - - -")
+    assert lone.surface(4).samples == 1 && lone.layer(.Tpi)?.heights().is_empty()
+}
+
+test "aspect turns clockwise from north" {
+    let slopes: [str; 4] = ["0 0 0 1 1 1 2 2 2", "2 1 0 2 1 0 2 1 0", "2 2 2 1 1 1 0 0 0", "0 1 2 0 1 2 0 1 2"]
+    for i in 0..4 { assert kit.near(slope_of(kit.nine(slopes[i]).surface(4)).aspect() ?? -1.0, i.to_f64() * 90.0) }
+}
+
+test "slopes need planar coordinates" {
+    assert (try kit.angular(kit.plane()).layer(.Slope)) is .Err(.Angular)
+}
+
+test "levels separate exact hits from the areas on either side" {
+    let levels = kit.plane().hypsometry(kit.levels("5 10 13 16 17")?)?.levels
+    assert levels[0].below == 0 && levels[0].above == 6 && levels[0].cut == 144.0
+    assert levels[1].below == 2 && levels[1].equal == 1 && levels[1].above == 3 && levels[1].fill == 24.0 && levels[1].cut == 48.0
+    assert levels[2].below == 4 && levels[2].equal == 0 && levels[2].cut == 16.0
+    assert levels[3].above == 0 && levels[3].equal == 1 && levels[4].fill == 144.0 && levels[4].cut == 0.0
+}
+
+test "a shelf adds no volume at its own height" {
+    let g = kit.nine("-2 -2 0 0 0 1 1 1 -")
+    let levels = g.hypsometry(kit.levels("-2 0 1")?)?.levels
+    assert levels[1].equal == 3 && levels[1].fill == 4.0 && levels[1].cut == 3.0 && levels[0].equal == 2 && levels[2].equal == 3
+    assert g.bands(kit.levels("-2 0 1")?).z == kit.heights("1 1 2 2 2 3 3 3 -")
+}
+
+test "volumes do not change when ground and levels rise together" {
+    let g = kit.nine("-3 -1 0 2 3 4 4 5 7")
+    let a = g.hypsometry(kit.levels("-2.75 0 4.125")?)?.levels
+    let b = g.map({ z => z + 900000.0 }).hypsometry(kit.levels("899997.25 900000 900004.125")?)?.levels
+    for i in 0..3 { assert a[i].fill == b[i].fill && a[i].cut == b[i].cut }
+}
+
+test "fill minus cut is the signed distance to the mean" (mut tape: std.Tape) {
+    for _ in 0..20 {
+        let g = kit.random(mut tape, 5, 5, 40, 25)
+        let mean = g.summary()
+        for level in g.hypsometry(kit.levels("-3 0 12.5 40 50")?)?.levels {
+            let expected = if mean.count == 0 { 0.0 } else { (level.height - mean.mean) * mean.count.to_f64() * 4.0 }
+            assert (level.fill - level.cut - expected).abs() < 1e-8 && level.below + level.equal + level.above == mean.count
+        }
+    }
+}
+
+test "an unknown survey has no measured area" {
+    let g = kit.grid(1, "-", cell: 2.0)
+    let result = g.hypsometry(kit.levels("0")?)?
+    assert result.unknown_area == 4.0 && result.levels[0].fill == 0.0 && result.levels[0].cut == 0.0
+    assert g.bands(kit.levels("0")?) == g
+}
+
+test "levels increase and stay within the supported heights" {
+    for text in ["", "1 1", "1 0", "-1000001", "1000001"] { assert (try kit.levels(text)) is .Err(.Levels) }
+    assert (try Levels.of([std.f64.NAN])) is .Err(.Levels)
+}

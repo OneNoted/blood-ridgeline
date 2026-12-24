@@ -1,0 +1,107 @@
+namespace terrain
+
+pub type Deadband = f64 where self >= 0.0 && self <= 2_000_000.0
+
+@derive(Copy, Eq)
+pub struct Earthwork {
+    pub cells: u64 = 0
+    pub volume: Total = Total {}
+}
+
+pub struct Change {
+    pub raw: Grid
+    pub deadband: Deadband
+    pub pairs: Summary = Summary {}
+    pub before_only: u64 = 0
+    pub after_only: u64 = 0
+    pub neither: u64 = 0
+    pub cut: Earthwork = Earthwork {}
+    pub fill: Earthwork = Earthwork {}
+    pub net: Total = Total {}
+}
+
+@derive(Copy, Eq, std.Json)
+struct EarthworkReport {
+    cells: u64
+    area: f64
+    volume: f64
+}
+
+@derive(std.Json)
+struct ChangeErrors {
+    min: Sample
+    max: Sample
+    mean: f64
+    @std.Json(flatten) residuals: Residuals
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct ChangeReport {
+    paired: u64
+    paired_area: f64
+    before_only: u64
+    after_only: u64
+    neither: u64
+    deadband: f64
+    stable: u64
+    cut: EarthworkReport
+    fill: EarthworkReport
+    net_volume: f64
+    errors: Option<ChangeErrors>
+}
+
+priv fn Earthwork.add(mut work: Earthwork, volume: f64) {
+    work.cells += 1
+    work.volume.add(volume)
+}
+
+pub fn Change.between(before: Grid, after: Grid, deadband: Deadband) -> Change fails { Refusal } {
+    before.frame.planar()?
+    after.frame.planar()?
+    if !before.frame.matches(after.frame) { fail .Misaligned(.Survey) }
+    let change = Change { raw: Grid { frame: before.frame }, deadband }
+    for cell in 0..before.z.len() {
+        let (.Some(old), .Some(new)) = (before.z[cell], after.z[cell]) else {
+            if before.z[cell] is .Some(_) { change.before_only += 1 }
+            else if after.z[cell] is .Some(_) { change.after_only += 1 }
+            else { change.neither += 1 }
+            change.raw.z.push(.None)
+            continue
+        }
+        let rise = new - old
+        change.raw.z.push(.Some(rise))
+        change.pairs.add(rise, cell)
+        if rise.abs() <= deadband { continue }
+        let volume = rise * before.frame.cell_area()
+        change.net.add(volume)
+        if rise < 0.0 { change.cut.add(-volume) } else { change.fill.add(volume) }
+    }
+    change
+}
+
+pub fn Change.grid(change: Change) -> Grid {
+    change.raw.map { rise => if rise.abs() <= change.deadband { 0.0 } else { rise } }
+}
+
+priv fn Earthwork.report(work: Earthwork, area: f64) -> EarthworkReport {
+    EarthworkReport { cells: work.cells, area: work.cells.to_f64() * area, volume: work.volume.sum }
+}
+
+priv fn Change.errors(change: Change) -> Option<ChangeErrors> {
+    let .Some(residuals) = Residuals.of(change.raw.heights()) else { return .None }
+    let pairs = change.pairs
+    .Some(ChangeErrors { min: change.raw.sample(pairs.lowest), max: change.raw.sample(pairs.highest), mean: pairs.mean, residuals })
+}
+
+pub fn Change.report(change: Change) -> ChangeReport {
+    let area = change.raw.frame.cell_area()
+    let paired = change.pairs.count
+    ChangeReport {
+        paired, paired_area: paired.to_f64() * area,
+        before_only: change.before_only, after_only: change.after_only, neither: change.neither,
+        deadband: change.deadband, stable: paired - change.cut.cells - change.fill.cells,
+        cut: change.cut.report(area), fill: change.fill.report(area),
+        net_volume: change.net.sum, errors: change.errors(),
+    }
+}

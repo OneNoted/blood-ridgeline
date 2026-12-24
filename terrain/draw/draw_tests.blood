@@ -1,0 +1,66 @@
+namespace draw
+
+fn sun(azimuth: f64, altitude: f64) -> Sun { Sun.at(terrain.Bearing(azimuth), terrain.Altitude(altitude)) }
+
+fn slope(east: f64, north: f64) -> terrain.Gradient { terrain.Gradient { east, north } }
+
+test "flat ground receives the sine of the light height" {
+    assert kit.near(sun(15.0, 30.0).on(slope(0.0, 0.0)), 0.5) && kit.near(sun(0.0, 90.0).on(slope(0.0, 0.0)), 1.0) && kit.near(sun(360.0, 0.0).on(slope(0.0, 0.0)), 0.0)
+}
+
+test "light and aspect turn the same way" {
+    assert kit.near(sun(90.0, 45.0).on(slope(-1.0, 0.0)), 1.0) && kit.near(sun(270.0, 45.0).on(slope(-1.0, 0.0)), 0.0)
+    assert sun(0.0, 20.0).on(slope(0.0, 2.0)) == 0.0
+}
+
+test "a hillshade keeps black for unknown slopes" {
+    let g = kit.nine("- 1 2 0 1 2 0 1 2")
+    let dark = hillshade(g, sun(90.0, 20.0))?
+    assert dark.len() == 20 && dark.byte(11) == 0 && dark.byte(12) == 1 && hillshade(g, sun(270.0, 45.0))?.byte(19) == 255
+}
+
+test "height colors run through their stops and hold at both ends" {
+    assert height_color(-2.0) == height_color(0.0) && height_color(1.0) == height_color(2.0)
+    assert height_color(0.125).r == (height_color(0.0).r + height_color(0.25).r) * 0.5 && height_color(0.0).g < height_color(0.5).g
+}
+
+test "PNG and PPM hold the same colors and gaps are clear" {
+    let g = kit.nine("1 2 3 4 - 6 7 8 9")
+    let picture = relief(g, HeightRange { low: 0.0, high: 10.0 })?
+    let ppm = picture.to_ppm()
+    for cell in 0..9 {
+        for channel in 0..3 { assert picture.rgba.byte(4 * cell + channel) == ppm.byte(11 + 3 * cell + channel) }
+        assert picture.rgba.byte(4 * cell + 3) == (if cell == 4 { 0 } else { 255 })
+    }
+}
+
+test "a lone height keeps the middle color without a slope" {
+    let g = kit.grid(2, "92 -")
+    let picture = relief(g, HeightRange.of(g))?
+    assert picture.rgba.byte(0) == height_color(0.5).r.to_u8() && picture.rgba.byte(7) == 0
+}
+
+test "a PNG holds its scanlines behind a zero filter byte" {
+    let g = kit.square("0 - 1 2")
+    let png = relief(g, HeightRange.of(g))?.to_png()
+    assert png.view_range(0, 8) == b"\x89PNG\r\n\x1a\n" && png.byte(19) == 2 && png.byte(23) == 2 && png.byte(24) == 8 && png.byte(25) == 6
+    let size = std.bytes.load_u32_be(png.view_range(33, 37), 0).to_u64()
+    let raw = std.compress.deflate.inflate_zlib(png.view_range(41, 41 + size), std.compress.deflate.Options {})?
+    assert raw.len() == 18 && raw[0] == 0 && raw[4] == 255 && raw[8] == 0 && raw[9] == 0 && raw[13] == 255
+}
+
+test "change colors grow in opposite directions and hide gaps" {
+    let before = kit.grid(4, "0 7 1 4 10 - - 4")
+    let change = terrain.Change.between(before, kit.grid(4, "2 4 2 4 - 5 - 3"), terrain.Deadband(1.0))?
+    let p = draw.change(change, 2.0)?.rgba
+    assert p.byte(0) < p.byte(2) && p.byte(4) > p.byte(6) && p.byte(8) == p.byte(12) && p.byte(19) == 0
+    for limit in [1.0f64, 0.5, 3000000.0] { assert (try draw.change(change, limit)) is .Err(.ColorLimit) }
+}
+
+test "a polar night still has a timeline and a skyline" {
+    let g = kit.block(3, "0 0 0 0 0 0 0 0 0")
+    let from = g.lookout(4, terrain.Above(1.0))?
+    let study = terrain.SunStudy { latitude: terrain.Latitude(90.0), declination: terrain.Declination(-15.0) }
+    let svg = sky(g, from, g.sun_day(from, study)?)?
+    assert svg.contains("id='timeline'") && svg.contains("id='horizon'") && !svg.contains("data-minute=") && !svg.contains("NaN")
+}

@@ -1,0 +1,70 @@
+namespace terrain
+
+pub struct Route {
+    pub cells: Vec<u64>
+    pub cost: f64 = 0.0
+    pub length: f64 = 0.0
+    pub ground: f64 = 0.0
+    pub ascent: f64 = 0.0
+    pub descent: f64 = 0.0
+    pub max_grade: f64 = 0.0
+    pub expanded: u64 = 0
+}
+
+@derive(Copy, Eq, std.Json)
+@std.Json(rename_all: "lowercase")
+pub enum CostModel { Terrain, Distance }
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct RouteReport {
+    model: CostModel
+    cost: f64
+    cells: u64
+    length: f64
+    ground: f64
+    ascent: f64
+    descent: f64
+    max_grade: f64
+    expanded: u64
+    @std.Json(omit_empty) tour: Option<Order>
+    @std.Json(omit_empty) visits: Vec<VisitReport>
+}
+
+priv fn Route.walk(mut route: Route, g: Grid, to: u64) {
+    let from = route.cells[route.cells.len() - 1]
+    let f = g.frame
+    let straight = f.col(from) == f.col(to) || f.row(from) == f.row(to)
+    let run = if straight { f.cell } else { f.cell * ROOT_TWO }
+    let rise = (g.z[to] ?? 0.0) - (g.z[from] ?? 0.0)
+    route.length += run
+    route.ground += run.hypot(rise)
+    if rise > 0.0 { route.ascent += rise } else { route.descent -= rise }
+    route.max_grade = route.max_grade.max(100.0 * rise.abs() / run)
+    route.cells.push(to)
+}
+
+pub fn Route.append(mut route: Route, g: Grid, parent: Vec<Option<u64>>, goal: u64) {
+    let leg: Vec<u64> = [goal]
+    while parent[leg[leg.len() - 1]] is .Some(before) { leg.push(before) }
+    for i in 2..=leg.len() { route.walk(g, leg[leg.len() - i]) }
+}
+
+pub fn Land.route(land: Land, start: u64, goal: u64) -> Route fails { Refusal } {
+    let search = land.search(start, Aim { goal: .Some(goal) })?
+    let route = Route { cells: [start], cost: search.cost[goal] ?? fail .NoRoute, expanded: search.expanded }
+    route.append(land.grid, search.parent, goal)
+    route
+}
+
+pub fn Land.collect(land: Land, route: Route, tour: Option<Order>, move visits: Vec<VisitReport>) -> geojson.Collection<RouteReport> {
+    let properties = RouteReport {
+        model: if land.flat_only { .Distance } else { .Terrain },
+        cost: route.cost, cells: route.cells.len(), length: route.length, ground: route.ground,
+        ascent: route.ascent, descent: route.descent, max_grade: route.max_grade, expanded: route.expanded,
+        tour, visits: move visits,
+    }
+    geojson.collection(land.grid.frame.crs, [.Feature { properties, geometry: geojson.path(land.grid, route.cells) }])
+}
+
+pub fn Land.route_report(land: Land, route: Route) -> geojson.Collection<RouteReport> { land.collect(route, .None, []) }

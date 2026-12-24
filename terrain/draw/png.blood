@@ -1,0 +1,46 @@
+namespace draw
+
+pub struct Picture {
+    pub cols: u64
+    pub rows: u64
+    pub rgba: std.bytes.Bytes = std.bytes.Bytes.new()
+}
+
+pub fn Picture.blank(f: terrain.Frame) -> Picture {
+    Picture { cols: f.cols, rows: f.rows, rgba: std.bytes.Bytes.with_capacity(4 * f.len()) }
+}
+
+pub fn Picture.paint(mut picture: Picture, color: Color, gain: f64) {
+    color.paint(gain, mut picture.rgba)
+    picture.rgba.push_byte(255)
+}
+
+pub fn Picture.skip(mut picture: Picture) { picture.rgba.push_u32_le(0) }
+
+priv fn chunk(mut out: std.bytes.Bytes, name: str, data: [u8]) {
+    out.push_u32_be(data.len().to_u32())
+    out.push_str(name)
+    out.push_bytes(data)
+    out.push_u32_be(std.hash.crc32_from(std.hash.crc32(name), data))
+}
+
+pub fn Picture.to_png(picture: Picture) -> std.bytes.Bytes {
+    let stride = 4 * picture.cols
+    let scanlines = std.bytes.Bytes.with_capacity((stride + 1) * picture.rows)
+    for row in 0..picture.rows {
+        scanlines.push_byte(0)
+        scanlines.push_bytes(picture.rgba.view_range(row * stride, (row + 1) * stride))
+    }
+    let header = std.bytes.Bytes.new()
+    header.push_u32_be(picture.cols.to_u32())
+    header.push_u32_be(picture.rows.to_u32())
+    header.push_bytes([8, 6, 0, 0, 0])
+    let out = std.bytes.Bytes.new()
+    out.push_bytes(b"\x89PNG\r\n\x1a\n")
+    chunk(mut out, "IHDR", header)
+    chunk(mut out, "IDAT", std.compress.deflate.deflate_zlib(scanlines))
+    chunk(mut out, "IEND", [])
+    out
+}
+
+pub fn Picture.data_url(picture: Picture) -> str { "data:image/png;base64,${std.enc.base64_str(picture.to_png(), .Standard)}" }

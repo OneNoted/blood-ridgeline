@@ -1,0 +1,221 @@
+namespace mesh
+
+const FLOAT: u64 = 5126
+const BYTE: u64 = 5121
+const UINT: u64 = 5125
+const VERTEX_BUFFER: u64 = 34962
+const INDEX_BUFFER: u64 = 34963
+const RECORD: u64 = 28
+
+@derive(std.Json)
+struct Asset { version: str }
+
+@derive(std.Json)
+struct Scene { nodes: Vec<u64> }
+
+@derive(Copy, std.Json)
+struct Node { mesh: u64 }
+
+@derive(Copy, std.Json)
+struct Attributes {
+    @std.Json(rename: "POSITION") position: u64
+    @std.Json(rename: "NORMAL") normal: u64
+    @std.Json(rename: "COLOR_0") color: u64
+}
+
+@derive(std.Json)
+struct Primitive {
+    attributes: Attributes
+    indices: u64
+    material: u64
+}
+
+@derive(std.Json)
+struct Shape { primitives: Vec<Primitive> }
+
+@derive(Copy, std.Json)
+@std.Json(rename_all: "camelCase")
+struct Roughness {
+    metallic_factor: u64
+    roughness_factor: u64
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct Material {
+    double_sided: bool
+    pbr_metallic_roughness: Roughness
+}
+
+@derive(Copy, std.Json)
+@std.Json(rename_all: "camelCase")
+struct Buffer { byte_length: u64 }
+
+@derive(Copy, std.Json)
+@std.Json(rename_all: "camelCase")
+struct BufferView {
+    buffer: u64
+    byte_offset: u64
+    byte_length: u64
+    @std.Json(omit_empty) byte_stride: Option<u64>
+    target: u64
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct Accessor {
+    buffer_view: u64
+    byte_offset: u64
+    component_type: u64
+    @std.Json(omit_empty) normalized: Option<bool> = .None
+    count: u64
+    @std.Json(rename: "type") shape: str
+    @std.Json(omit_empty) min: Vec<f64> = []
+    @std.Json(omit_empty) max: Vec<f64> = []
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct Extras {
+    origin: Vec<f64>
+    vertical_scale: f64
+    cols: u64
+    rows: u64
+    cell: f64
+    grid_reference: terrain.Reference
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct Gltf {
+    asset: Asset
+    scene: u64
+    scenes: Vec<Scene>
+    nodes: Vec<Node>
+    meshes: Vec<Shape>
+    materials: Vec<Material>
+    buffers: Vec<Buffer>
+    buffer_views: Vec<BufferView>
+    accessors: Vec<Accessor>
+    extras: Extras
+}
+
+pub struct Model {
+    pub mesh: Mesh
+    pub base: f64
+    pub ceiling: f64
+    pub stretch: Stretch
+    pub corners: Vec<Corner> = []
+    pub normals: Vec<Corner>
+}
+
+priv fn Corner.add(mut total: Corner, v: Corner) {
+    total.x += v.x
+    total.y += v.y
+    total.z += v.z
+}
+
+pub fn Mesh.model(move mesh: Mesh, g: terrain.Grid, stretch: Stretch) -> Model fails { terrain.Refusal } {
+    mesh.require_faces()?
+    let heights = terrain.Summary {}
+    for cell in 0..g.z.len() { if mesh.vertex[cell] is .Some(_) && g.z[cell] is .Some(z) { heights.add(z, cell) } }
+    let model = Model {
+        mesh: move mesh, base: heights.minimum, ceiling: heights.maximum, stretch,
+        normals: Vec.filled(g.z.len(), Corner { x: 0.0, y: 0.0, z: 0.0 }),
+    }
+    for cell in 0..g.z.len() {
+        let p = local(g.frame, cell)
+        let height = stored(((g.z[cell] ?? model.base) - model.base) * stretch)
+        model.corners.push(Corner { x: stored(p.x), y: height, z: -stored(p.y) })
+    }
+    for face in model.mesh.faces {
+        let outward = normal(model.corners[face.a], model.corners[face.b], model.corners[face.c])
+        for corner in [face.a, face.b, face.c] { model.normals[corner].add(outward) }
+    }
+    model
+}
+
+priv fn linear(channel: f64) -> u8 {
+    let value = channel / 255.0
+    (255.0 * (if value <= 0.04045 { value / 12.92 } else { ((value + 0.055) / 1.055).pow(2.4) })).round().to_u8()
+}
+
+pub fn Model.buffer(model: Model, g: terrain.Grid) -> std.bytes.Bytes {
+    let mesh = model.mesh
+    let span = draw.HeightRange { low: model.base, high: model.ceiling }
+    let out = std.bytes.Bytes.with_capacity(RECORD * mesh.vertices + 12 * mesh.faces.len())
+    for cell in 0..g.z.len() {
+        if mesh.vertex[cell] is .None { continue }
+        model.corners[cell].write(mut out)
+        model.normals[cell].unit().write(mut out)
+        let color = draw.height_color(span.share(g.z[cell] ?? model.base))
+        for channel in [color.r, color.g, color.b] { out.push_byte(linear(channel)) }
+        out.push_byte(255)
+    }
+    for face in mesh.faces { for corner in [face.a, face.b, face.c] { out.push_u32_le(mesh.number(corner).to_u32()) } }
+    out
+}
+
+pub fn Model.bounds(model: Model) -> (Corner, Corner) {
+    let low = Corner { x: std.f64.INFINITY, y: std.f64.INFINITY, z: std.f64.INFINITY }
+    let high = Corner { x: std.f64.NEG_INFINITY, y: std.f64.NEG_INFINITY, z: std.f64.NEG_INFINITY }
+    for cell in 0..model.corners.len() {
+        if model.mesh.vertex[cell] is .None { continue }
+        let v = model.corners[cell]
+        low = Corner { x: low.x.min(v.x), y: low.y.min(v.y), z: low.z.min(v.z) }
+        high = Corner { x: high.x.max(v.x), y: high.y.max(v.y), z: high.z.max(v.z) }
+    }
+    (low, high)
+}
+
+priv fn Model.description(model: Model) -> Gltf {
+    let f = model.mesh.frame
+    let count = model.mesh.vertices
+    let records = count * RECORD
+    let indices = 3 * model.mesh.faces.len()
+    let origin = f.center((f.rows - 1) * f.cols)
+    let (low, high) = model.bounds()
+    Gltf {
+        asset: Asset { version: "2.0" },
+        scene: 0,
+        scenes: [Scene { nodes: [0] }],
+        nodes: [Node { mesh: 0 }],
+        meshes: [Shape { primitives: [Primitive { attributes: Attributes { position: 0, normal: 1, color: 2 }, indices: 3, material: 0 }] }],
+        materials: [Material { double_sided: true, pbr_metallic_roughness: Roughness { metallic_factor: 0, roughness_factor: 1 } }],
+        buffers: [Buffer { byte_length: records + 4 * indices }],
+        buffer_views: [
+            BufferView { buffer: 0, byte_offset: 0, byte_length: records, byte_stride: .Some(RECORD), target: VERTEX_BUFFER },
+            BufferView { buffer: 0, byte_offset: records, byte_length: 4 * indices, byte_stride: .None, target: INDEX_BUFFER },
+        ],
+        accessors: [
+            Accessor { buffer_view: 0, byte_offset: 0, component_type: FLOAT, count, shape: "VEC3", min: [low.x, low.y, low.z], max: [high.x, high.y, high.z] },
+            Accessor { buffer_view: 0, byte_offset: 12, component_type: FLOAT, count, shape: "VEC3" },
+            Accessor { buffer_view: 0, byte_offset: 24, component_type: BYTE, normalized: .Some(true), count, shape: "VEC4" },
+            Accessor { buffer_view: 1, byte_offset: 0, component_type: UINT, count: indices, shape: "SCALAR" },
+        ],
+        extras: Extras {
+            origin: [origin.x, origin.y, model.base], vertical_scale: model.stretch,
+            cols: f.cols, rows: f.rows, cell: f.cell, grid_reference: f.crs,
+        },
+    }
+}
+
+pub fn Model.to_glb(model: Model, g: terrain.Grid) -> std.bytes.Bytes {
+    let description = std.json.encode(model.description())
+    while description.len() % 4 != 0 { description.push(" ") }
+    let buffer = model.buffer(g)
+    let size = 28 + description.len() + buffer.len()
+    let out = std.bytes.Bytes.with_capacity(size)
+    out.push_str("glTF")
+    out.push_u32_le(2)
+    out.push_u32_le(size.to_u32())
+    out.push_u32_le(description.len().to_u32())
+    out.push_str("JSON")
+    out.push_str(description)
+    out.push_u32_le(buffer.len().to_u32())
+    out.push_str("BIN\0")
+    out.push_bytes(buffer)
+    out
+}
+
+pub fn to_glb(g: terrain.Grid, stretch: Stretch) -> std.bytes.Bytes fails { terrain.Refusal } { Mesh.over(g)?.model(g, stretch)?.to_glb(g) }

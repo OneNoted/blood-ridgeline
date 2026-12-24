@@ -1,0 +1,97 @@
+namespace tiff
+
+const MODEL_KEY: u64 = 1024
+const RASTER_KEY: u64 = 1025
+const GEOGRAPHIC_KEY: u64 = 2048
+const PROJECTED_KEY: u64 = 3072
+
+const UNDEFINED: u64 = 0
+const USER_DEFINED: u64 = 32767
+
+@derive(Copy, Eq)
+struct GeoKeys {
+    crs: terrain.Reference = .Local
+    point: bool = false
+}
+
+@derive(Copy)
+struct Codes {
+    model: u64 = UNDEFINED
+    projected: Option<u16> = .None
+    geographic: Option<u16> = .None
+}
+
+priv fn code(key: u64, value: u64) -> Option<u16> fails { terrain.Refusal } {
+    if value == USER_DEFINED { return .None }
+    if value == 0 || value > terrain.MAX_EPSG { fail .Tiff(.Key(key)) }
+    .Some(value.to_u16())
+}
+
+priv fn Codes.reference(codes: Codes) -> terrain.Reference fails { terrain.Refusal } {
+    let Codes { model, projected, geographic } = codes
+    match model {
+        1 => return .Projected(projected),
+        2 if projected is .None => return .Geographic(geographic),
+        UNDEFINED | USER_DEFINED => {},
+        _ => fail .Tiff(.Model),
+    }
+    if projected is .None && geographic is .None { return .Local }
+    if model == USER_DEFINED { fail .Tiff(.Model) }
+    if projected is .Some(_) { .Projected(projected) } else { .Geographic(geographic) }
+}
+
+priv fn geo_keys(file: File) -> GeoKeys fails { terrain.Refusal } {
+    let .Some(field) = file.field(GEO_KEYS) else { return GeoKeys {} }
+    if field.kind != SHORT || field.count < 4 || file.u16(field.at) != 1 || file.u16(field.at + 2) != 1 || file.u16(field.at + 4) > 1 {
+        fail .Tiff(.Keys)
+    }
+    let count = file.u16(field.at + 6)
+    if count > 256 || 4 + 4 * count > field.count { fail .Tiff(.Keys) }
+    let codes = Codes {}
+    let point = false
+    let previous: u64 = 0
+    for i in 1..=count {
+        let start = field.at + 8 * i
+        let key = file.u16(start)
+        let location = file.u16(start + 2)
+        let length = file.u16(start + 4)
+        let value = file.u16(start + 6)
+        if key <= previous || length == 0 { fail .Tiff(.Keys) }
+        previous = key
+        let known = key == MODEL_KEY || key == RASTER_KEY || key == GEOGRAPHIC_KEY || key == PROJECTED_KEY
+        if location != 0 {
+            let elsewhere = location == GEO_KEYS || location == GEO_DOUBLES || location == GEO_TEXT
+            if known || !elsewhere || value + length > file.required(location)?.count { fail .Tiff(.Key(key)) }
+            continue
+        }
+        if length != 1 { fail .Tiff(.Key(key)) }
+        match key {
+            MODEL_KEY => codes.model = value,
+            GEOGRAPHIC_KEY => codes.geographic = code(key, value)?,
+            PROJECTED_KEY => codes.projected = code(key, value)?,
+            RASTER_KEY => {
+                if value != 1 && value != 2 { fail .Tiff(.Key(key)) }
+                point = value == 2
+            },
+            _ => {},
+        }
+    }
+    GeoKeys { crs: codes.reference()?, point }
+}
+
+priv fn registered_frame(image: Image) -> terrain.Frame fails { terrain.Refusal } {
+    let file = image.file
+    if file.has(TRANSFORM) { fail .Tiff(.Transform) }
+    let keys = geo_keys(file)?
+    let scale = file.doubles(PIXEL_SCALE, 3)?
+    let tie = file.doubles(TIEPOINT, 6)?
+    let cell = scale[0]
+    if cell != scale[1] || cell <= 0.0 { fail .Tiff(.Spacing) }
+    if (scale[2] != 0.0 && scale[2] != 1.0) || tie[2] != 0.0 || tie[5] != 0.0 { fail .Tiff(.Vertical) }
+    let shift = if keys.point { 0.5 } else { 0.0 }
+    terrain.Frame {
+        cols: image.cols, rows: image.rows, cell, crs: keys.crs,
+        west: tie[3] - (tie[0] + shift) * cell,
+        south: tie[4] + (tie[1] + shift - image.rows.to_f64()) * cell,
+    }
+}

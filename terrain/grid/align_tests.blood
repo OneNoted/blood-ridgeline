@@ -1,0 +1,63 @@
+namespace terrain
+
+const HALF: Alignment = .Area { least: Share(0.5) }
+
+fn frame(cols: u64, rows: u64, cell: f64, west: f64, south: f64) -> Frame { Frame { cols, rows, cell, west, south } }
+
+fn area(least: f64) -> Alignment { .Area { least: Share(least) } }
+
+test "an offset footprint weighs the parts of four source cells" {
+    let g = kit.corner()
+    let target = frame(2, 1, 2.0, 5.0, -5.0)
+    assert g.aligned(target, .Coverage)?.z == kit.heights("0.75 0.25")
+    assert g.aligned(target, area(0.25))?.z == kit.heights("20 20")
+    assert g.aligned(target, area(0.75))?.z == kit.heights("20 -")
+}
+
+test "coarse and fine frames share the same south origin" {
+    let g = kit.corner()
+    let fine = g.aligned(frame(4, 4, 1.0, 4.0, -6.0), area(1.0))?
+    assert fine.z[0] == .Some(10.0) && fine.z[2] == .Some(20.0) && fine.z[8] == .Some(30.0) && fine.z[15] is .None
+    assert fine.aligned(g.frame, area(1.0))?.z == g.z
+}
+
+test "center sampling keeps nearest ties and bilinear gaps" {
+    let target = frame(3, 1, 1.0, 4.5, -4.5)
+    assert kit.corner().aligned(target, .Nearest)?.z[..2] == kit.heights("30 -")[..]
+    assert kit.corner().aligned(target, .Linear)?.z[..2] == kit.heights("20 -")[..]
+}
+
+test "a template outside the survey has no estimates and zero coverage" {
+    let g = kit.corner()
+    let far = Frame { west: 8.0, ..g.frame }
+    for by in [Alignment.Nearest, .Linear, area(0.0)] { for z in g.aligned(far, by)?.z { assert z is .None } }
+    for z in g.aligned(far, .Coverage)?.z { assert z == .Some(0.0) }
+}
+
+test "a tiny footprint inside a huge cell is fully covered" {
+    let g = Grid { frame: Frame { cell: 1000000.0, ..kit.corner().frame }, z: kit.corner().z }
+    assert g.aligned(frame(1, 1, 0.00001, 999999.0, 1900000.0), area(1.0))?.z == kit.heights("10")
+}
+
+test "grids with different references do not align" {
+    let g = kit.corner()
+    g.frame.crs = .Projected(.Some(3006))
+    assert (try g.aligned(Frame { crs: .Projected(.Some(32632)), ..g.frame }, .Nearest)) is .Err(.References)
+}
+
+test "exact half coverage survives a repeating scale ratio" {
+    let g = Grid { frame: frame(1, 4, 3.0, 0.0, 8.0), z: kit.heights("4 - 2 2") }
+    let result = g.aligned(frame(1, 6, 2.0, 0.0, 6.0), HALF)?
+    assert result.z[0] == .Some(4.0) && result.z[5] is .None
+}
+
+test "area averages conserve the volume of a covered survey" (mut tape: std.Tape) {
+    for _ in 0..10 {
+        let g = kit.random(mut tape, 6, 4, 50, 0)
+        let coarse = g.aligned(frame(5, 5, 3.0, -1.0, -2.0), area(0.0))?
+        let share = g.aligned(coarse.frame, .Coverage)?
+        let volume: f64 = 0.0
+        for i in 0..25 { volume += (coarse.z[i] ?? 0.0) * (share.z[i] ?? 0.0) * 9.0 }
+        assert (volume - g.summary().mean * 24.0 * 4.0).abs() < 1e-8
+    }
+}

@@ -1,0 +1,31 @@
+namespace atlas
+
+const POLICY: str = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; base-uri 'none'; form-action 'none'"
+
+struct Page {
+    markup: str
+    style: str
+    scripts: Vec<str>
+}
+
+pub fn Page.with(page: Page, data: str) -> str {
+    let html = "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
+    html.push("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">")
+    html.push("<meta http-equiv=\"Content-Security-Policy\" content=\"$POLICY\">")
+    html.push("<title>Terrain survey</title><style>${page.style}</style></head><body>${page.markup}")
+    html.push("<noscript>Enable JavaScript for the interactive map, or export the SVG sheet.</noscript>")
+    html.push("<script id=\"survey\" type=\"application/json\">")
+    html.push(data.replace("<", "\\u003c"))
+    html.push("</script><script>\n\"use strict\"\n")
+    for script in page.scripts { html.push("$script\n") }
+    html.push("</script></body></html>")
+    html
+}
+
+pub fn Bundle.page(bundle: Bundle) -> str {
+    Page { markup: PANEL_HTML, style: FIELD_CSS, scripts: [MODEL_JS, ATLAS_JS, WORKBENCH_JS] }.with(std.json.encode(bundle))
+}
+
+pub fn Scene.page(scene: Scene) -> str {
+    Page { markup: SCENE_HTML, style: SCENE_CSS, scripts: [PROJECT_JS, RENDERER_JS, SCENE_JS] }.with(std.json.encode(scene))
+}

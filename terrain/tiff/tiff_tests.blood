@@ -1,0 +1,141 @@
+namespace tiff
+
+struct Stamp {
+    big: bool
+    bytes: std.bytes.Bytes = std.bytes.Bytes.new()
+}
+
+fn Stamp.u16(mut out: Stamp, values: [u64]) {
+    for value in values { if out.big { out.bytes.push_u16_be(value.to_u16()) } else { out.bytes.push_u16_le(value.to_u16()) } }
+}
+
+fn Stamp.u32(mut out: Stamp, value: u64) { if out.big { out.bytes.push_u32_be(value.to_u32()) } else { out.bytes.push_u32_le(value.to_u32()) } }
+
+fn strips(big: bool) -> std.bytes.Bytes {
+    let out = Stamp { big }
+    out.bytes.push_str(if big { "MM" } else { "II" })
+    out.u16([42])
+    out.u32(8)
+    out.u16([10])
+    let entries: [(u64, u64); 10] = [
+        (WIDTH, 2), (HEIGHT, 2), (BITS, 16), (COMPRESSION, 1), (PHOTOMETRIC, 1), (STRIP_OFFSETS, 134), (BANDS, 1), (STRIP_ROWS, 1),
+        (STRIP_LENGTHS, 4), (SAMPLE_FORMAT, 2),
+    ]
+    for (tag, value) in entries {
+        out.u16([tag, if tag == STRIP_OFFSETS { LONG } else { SHORT }])
+        out.u32(if tag == STRIP_OFFSETS || tag == STRIP_LENGTHS { 2 } else { 1 })
+        if tag == STRIP_OFFSETS { out.u32(value) } else { out.u16([value, if tag == STRIP_LENGTHS { 4 } else { 0 }]) }
+    }
+    for value in [0u64, 146, 142] { out.u32(value) }
+    out.u16([7, 9, 65533, 5])
+    out.bytes
+}
+
+fn survey(point: bool) -> Image fails { terrain.Refusal } {
+    let image = Image.parse(strips(false))?
+    for value in [2.0f64, 2.0, 0.0, 1.0, 1.0, 0.0, 101.0, 201.0, 0.0] { image.file.bytes.push_u64_le(value.to_bits()) }
+    let keys: [u64; 16] = [1, 1, 0, 3, 1024, 0, 1, 1, 1025, 0, 1, if point { 2 } else { 1 }, 3072, 0, 1, 32630]
+    for key in keys { image.file.bytes.push_u16_le(key.to_u16()) }
+    image.file.bytes.push_str("-3\0")
+    image.file.fields.push(Field { tag: PIXEL_SCALE, kind: DOUBLE, count: 3, at: 150 })
+    image.file.fields.push(Field { tag: TIEPOINT, kind: DOUBLE, count: 6, at: 174 })
+    image.file.fields.push(Field { tag: GEO_KEYS, kind: SHORT, count: 16, at: 222 })
+    image.file.fields.push(Field { tag: NO_DATA, kind: TEXT, count: 3, at: 254 })
+    image
+}
+
+test "strips keep their logical order in either byte order, even stored backwards" {
+    for big in [true, false] {
+        let image = Image.parse(strips(big))?
+        assert image.cols == 2 && image.rows == 2 && image.samples == .I16 && image.strips == [146, 142] && image.strip_rows == 1
+        assert image.layout().strips == 2 && image.layout().order == (if big { .Big } else { .Little })
+        let g = image.placed(terrain.Point { x: 10.0, y: -20.0 }, 7.5)?
+        assert g.z == kit.heights("-3 5 7 9") && g.frame.north() == -5.0 && g.frame.east() == 25.0
+        assert (try image.grid()) is .Err(.Tiff(.Missing(PIXEL_SCALE)))
+    }
+}
+
+test "a cut file is refused" {
+    let whole = strips(false)
+    for size in [0u64, 1, 7, 8, 10, 129, 133, 141, 146, 149] {
+        let cut = std.bytes.Bytes.new()
+        cut.push_bytes(whole.view_range(0, size))
+        assert (try Image.parse(move cut)) is .Err(.Tiff(_))
+    }
+}
+
+test "one damaged byte is refused, not misread" {
+    let damage: [(u64, u8); 22] = [
+        (0, 255), (2, 255), (4, 255), (8, 255), (12, 255), (14, 255), (130, 255), (77, 255), (22, 0),
+        (134, 142), (134, 145), (138, 134), (134, 10), (134, 0), (114, 3), (116, 5), (54, 5), (42, 12), (66, 2), (90, 2), (102, 0), (126, 3),
+    ]
+    for (at, value) in damage {
+        let bytes = strips(false)
+        bytes.set(at, value)
+        assert (try Image.parse(move bytes)).is_err()
+    }
+}
+
+test "any single damaged byte ends in a refusal or a grid of the same size, never a trap" (mut tape: std.Tape) {
+    let good = write(kit.random(mut tape, 5, 4, 50, 20))
+    for _ in 0..200 {
+        let bytes = std.bytes.Bytes.new()
+        bytes.push_bytes(good)
+        bytes.set(tape.pick(bytes.len()), tape.pick(256).to_u8())
+        if (try read(move bytes)) is .Ok(g) { assert g.z.len() == g.frame.len() }
+    }
+}
+
+fn read(move bytes: std.bytes.Bytes) -> terrain.Grid fails { terrain.Refusal } { Image.parse(move bytes)?.grid()? }
+
+test "area and point registration differ by half a cell" {
+    let area = survey(false)?.grid()?
+    let point = survey(true)?.grid()?
+    assert area.frame.west == 99.0 && area.frame.south == 199.0 && point.frame.west == 98.0 && point.frame.south == 200.0
+    assert point.frame.center(3) == terrain.Point { x: 101.0, y: 201.0 }
+    assert area.z == kit.heights("- 5 7 9") && area.z == point.z
+    assert area.frame.crs == .Projected(.Some(32630)) && area.crop(1, 1, 1, 1)?.frame.crs == area.frame.crs
+}
+
+test "a registered image cannot be placed again" {
+    assert (try survey(false)?.placed(terrain.Point { x: 0.0, y: 0.0 }, 1.0)) is .Err(.Tiff(.Placed))
+}
+
+test "broken GeoKeys and an open marker text are refused" {
+    for at in [222u64, 224, 228, 232, 234, 236, 244, 256] {
+        let image = survey(true)?
+        image.file.bytes.set(at, 9)
+        assert (try image.grid()) is .Err(.Tiff(_))
+    }
+}
+
+test "vertical offsets, uneven cells and transforms are refused" {
+    let raised = survey(false)?
+    raised.file.bytes.set(164, 8)
+    let shifted = survey(false)?
+    shifted.file.bytes.set(220, 240)
+    shifted.file.bytes.set(221, 63)
+    let turned = survey(true)?
+    turned.file.fields.push(Field { tag: TRANSFORM, kind: DOUBLE, count: 1, at: 0 })
+    assert (try raised.grid()) is .Err(.Tiff(_)) && (try shifted.grid()) is .Err(.Tiff(.Vertical)) && (try turned.grid()) is .Err(.Tiff(.Transform))
+}
+
+test "a written GeoTIFF keeps fractional origins and every bit of a height" {
+    let g = kit.grid(2, "-9999 - 0.00000001234567 654323.22222223", kit.Spot { cell: 12.5, west: -2.731, south: 0.0000002 })
+    let image = Image.parse(write(g))?
+    assert image.samples == .F64 && image.strips == [8] && image.strip_rows == 2 && image.grid()? == g
+}
+
+test "a short last strip and a projected reference survive writing twice" {
+    let g = kit.plane().refine(22)?
+    g.frame.crs = .Projected(.Some(32702))
+    let image = Image.parse(write(g))?
+    assert image.strip_rows == 15 && image.strips.len() == 3 && image.strips[1] == 8 + 66 * 8 * 15
+    assert image.grid()? == g && read(write(image.grid()?))? == g
+}
+
+test "a point grid is written with area registration and the same centers" {
+    let g = survey(true)?.grid()?
+    let copy = Image.parse(write(g))?
+    assert !geo_keys(copy.file)?.point && copy.grid()? == g
+}

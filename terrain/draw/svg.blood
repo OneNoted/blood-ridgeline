@@ -1,0 +1,15 @@
+namespace draw
+
+pub fn num(x: f64) -> str {
+    let text = ""
+    text.push_f64_shortest_compact(x)
+    text
+}
+
+pub fn cents(x: f64) -> f64 { (x * 100.0).round() / 100.0 }
+
+pub fn px(x: f64) -> str { num(cents(x)) }
+
+pub fn plot(mut path: str, points: Vec<terrain.Point>) {
+    for i in 0..points.len() { path.push("${if i == 0 { "M" } else { "L" }}${px(points[i].x)} ${px(points[i].y)}") }
+}

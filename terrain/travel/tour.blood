@@ -1,0 +1,154 @@
+namespace terrain
+
+pub const MOST_STOPS: u64 = 12
+
+@derive(Copy, Eq, cli.Value, std.Json)
+@std.Json(rename_all: "lowercase")
+pub enum Order { Open, Loop, Fixed }
+
+pub struct Table {
+    pub stops: Vec<u64>
+    searches: Vec<Search> = []
+}
+
+@derive(std.Json)
+pub struct TableReport {
+    stops: Vec<Sample>
+    costs: Vec<Vec<Option<f64>>>
+}
+
+@derive(Copy, Eq)
+pub struct Visit {
+    pub stop: u64
+    pub vertex: u64
+    pub length: f64
+    pub cost: f64
+    pub ascent: f64
+}
+
+@derive(Copy, Eq, std.Json)
+pub struct VisitReport {
+    stop: u64
+    vertex: u64
+    col: u64
+    row: u64
+    length: f64
+    cost: f64
+    ascent: f64
+}
+
+pub struct Tour {
+    pub route: Route
+    pub visits: Vec<Visit> = []
+    pub order: Order
+}
+
+@derive(Copy)
+struct Partial {
+    cost: f64
+    before: u64
+}
+
+pub fn Land.table(land: Land, stops: Vec<u64>) -> Table fails { Refusal } {
+    if stops.len() < 2 || stops.len() > MOST_STOPS { fail .StopCount }
+    for i in 0..stops.len() { if stops[..i].any({ stop => stop == stops[i] }) { fail .RepeatedStop(i) } }
+    let table = Table { stops: stops.clone() }
+    for stop in stops { table.searches.push(land.search(stop, Aim {})?) }
+    table
+}
+
+pub fn Table.cost(table: Table, from: u64, to: u64) -> Option<f64> { table.searches[from].cost[table.stops[to]] }
+
+pub fn Table.report(table: Table, g: Grid) -> TableReport {
+    let n = table.stops.len()
+    TableReport { stops: [g.sample(stop) for stop in table.stops], costs: [[table.cost(from, to) for to in 0..n] for from in 0..n] }
+}
+
+priv fn Table.legs(table: Table) -> Vec<Vec<f64>> fails { Refusal } {
+    let legs: Vec<Vec<f64>> = []
+    for from in 0..table.stops.len() {
+        let row: Vec<f64> = []
+        for to in 0..table.stops.len() { row.push(table.cost(from, to) ?? fail .Unreachable { from, to }) }
+        legs.push(row)
+    }
+    legs
+}
+
+priv fn cheapest_order(legs: Vec<Vec<f64>>, last: u64, between: u64) -> Vec<u64> {
+    let n = between + 1
+    let sets = 1u64 << between
+    let best: Vec<Option<Partial>> = Vec.filled(sets * n, .None)
+    best[0] = .Some(Partial { cost: 0.0, before: 0 })
+    for set in 0..sets {
+        for at in 0..n {
+            let .Some(partial) = best[set * n + at] else { continue }
+            for next in 1..n {
+                let bit = 1u64 << (next - 1)
+                if set & bit != 0 { continue }
+                let state = (set | bit) * n + next
+                let cost = partial.cost + legs[at][next]
+                if best[state] is .Some(known) && known.cost <= cost { continue }
+                best[state] = .Some(Partial { cost, before: at })
+            }
+        }
+    }
+    let set = sets - 1
+    let at: u64 = 0
+    let least = std.f64.INFINITY
+    for i in 0..n {
+        let .Some(partial) = best[set * n + i] else { continue }
+        if partial.cost + legs[i][last] < least {
+            least = partial.cost + legs[i][last]
+            at = i
+        }
+    }
+    let order = [last]
+    while set != 0 {
+        order.push(at)
+        let .Some(partial) = best[set * n + at] else { break }
+        set ^= 1u64 << (at - 1)
+        at = partial.before
+    }
+    order.push(0)
+    order.reverse()
+    order
+}
+
+priv fn Tour.arrive(mut tour: Tour, stop: u64) {
+    let route = tour.route
+    tour.visits.push(Visit { stop, vertex: route.cells.len() - 1, length: route.length, cost: route.cost, ascent: route.ascent })
+}
+
+pub fn Land.tour(land: Land, stops: Vec<u64>, order: Order) -> Tour fails { Refusal } {
+    let table = land.table(stops)?
+    let legs = table.legs()?
+    let n = stops.len()
+    let sequence = match order {
+        .Fixed => [i for i in 0..n],
+        .Open => cheapest_order(legs, n - 1, n - 2),
+        .Loop => cheapest_order(legs, 0, n - 1),
+    }
+    let tour = Tour { route: Route { cells: [stops[0]] }, order }
+    for search in table.searches { tour.route.expanded += search.expanded }
+    tour.arrive(0)
+    for i in 1..sequence.len() {
+        let (from, to) = (sequence[i - 1], sequence[i])
+        tour.route.append(land.grid, table.searches[from].parent, stops[to])
+        tour.route.cost += legs[from][to]
+        tour.arrive(to)
+    }
+    tour
+}
+
+pub fn Land.tour_report(land: Land, tour: Tour) -> geojson.Collection<RouteReport> {
+    let f = land.grid.frame
+    let visits: Vec<VisitReport> = []
+    for visit in tour.visits {
+        let cell = tour.route.cells[visit.vertex]
+        visits.push(VisitReport {
+            stop: visit.stop, vertex: visit.vertex, col: f.col(cell), row: f.row(cell),
+            length: visit.length, cost: visit.cost, ascent: visit.ascent,
+        })
+    }
+    land.collect(tour.route, .Some(tour.order), move visits)
+}

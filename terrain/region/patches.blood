@@ -1,0 +1,84 @@
+namespace terrain
+
+@derive(Copy, Eq)
+pub struct Band {
+    priv low: f64
+    priv high: f64
+}
+
+pub struct Patch {
+    pub cells: Vec<u64>
+    pub sides: u64 = 0
+}
+
+pub struct Patches {
+    pub frame: Frame
+    pub owner: Vec<Option<u64>>
+    pub list: Vec<Patch> = []
+}
+
+pub fn Band.of(low: f64, high: f64) -> Band fails { Refusal } {
+    if !(low < high) || !low.is_finite() || !high.is_finite() { fail .Band }
+    Band { low, high }
+}
+
+pub fn Grid.selected(g: Grid, band: Option<Band>) -> Vec<bool> {
+    let mask: Vec<bool> = []
+    for z in g.z {
+        let .Some(height) = z else {
+            mask.push(false)
+            continue
+        }
+        mask.push(if band is .Some(limits) { height >= limits.low && height < limits.high } else { true })
+    }
+    mask
+}
+
+priv fn spread(mut patches: Patches, mask: Vec<bool>, seed: u64) {
+    let part = patches.list.len()
+    let patch = Patch { cells: [seed] }
+    patches.owner[seed] = .Some(part)
+    let head: u64 = 0
+    while head < patch.cells.len() {
+        for side in SIDES {
+            let next = patches.frame.neighbor(patch.cells[head], side)
+            if next is .Some(cell) && mask[cell] {
+                if patches.owner[cell] is .None {
+                    patches.owner[cell] = .Some(part)
+                    patch.cells.push(cell)
+                }
+            } else { patch.sides += 1 }
+        }
+        head += 1
+    }
+    patches.list.push(move patch)
+}
+
+pub fn Patches.of(frame: Frame, mask: Vec<bool>) -> Patches {
+    let patches = Patches { frame, owner: Vec.filled(mask.len(), .None) }
+    for cell in 0..mask.len() { if mask[cell] && patches.owner[cell] is .None { spread(mut patches, mask, cell) } }
+    patches
+}
+
+pub fn Patch.label(patch: Patch) -> u64 { patch.cells[0] + 1 }
+
+pub fn Patch.summary(patch: Patch, grid: Grid) -> Summary {
+    let summary = Summary {}
+    for cell in patch.cells { summary.add(grid.z[cell] ?? 0.0, cell) }
+    summary
+}
+
+pub fn Patches.labels(patches: Patches, grid: Grid) -> Grid {
+    let labels = grid.map { _ => 0.0 }
+    for patch in patches.list { for cell in patch.cells { labels.z[cell] = .Some(patch.label().to_f64()) } }
+    labels
+}
+
+pub fn Patches.sieve(patches: Patches, grid: Grid, least: u64) -> Grid {
+    let kept = Grid { frame: grid.frame, z: Vec.filled(grid.z.len(), .None) }
+    for patch in patches.list {
+        if patch.cells.len() < least { continue }
+        for cell in patch.cells { kept.z[cell] = grid.z[cell] }
+    }
+    kept
+}

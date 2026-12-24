@@ -1,0 +1,36 @@
+namespace terrain
+
+priv fn last_number(texts: Vec<str>, expected: str) -> f64 fails { cli.ValueError } {
+    let text = if texts.is_empty() { "" } else { texts[texts.len() - 1].clone() }
+    std.num.parse_f64(text) ?? fail cli.ValueError { text, expected: expected.clone() }
+}
+
+impl cli.Value for Height {
+    fn kind() -> cli.Kind { .One }
+    fn read(move texts: Vec<str>) -> Self fails { cli.ValueError } {
+        let expected = "a height from -1000000 to 1000000"
+        let x = last_number(texts, expected)?
+        Height.check(x) ?? fail cli.ValueError { text: "$x", expected }
+    }
+    fn choices() -> Vec<str> { [] }
+}
+
+impl cli.Value for Share {
+    fn kind() -> cli.Kind { .One }
+    fn read(move texts: Vec<str>) -> Self fails { cli.ValueError } {
+        let expected = "a share from 0 to 1"
+        let x = last_number(texts, expected)?
+        Share.check(x) ?? fail cli.ValueError { text: "$x", expected }
+    }
+    fn choices() -> Vec<str> { [] }
+}
+
+impl cli.Value for Grade {
+    fn kind() -> cli.Kind { .One }
+    fn read(move texts: Vec<str>) -> Self fails { cli.ValueError } {
+        let expected = "a slope in percent from zero"
+        let x = last_number(texts, expected)?
+        Grade.check(x) ?? fail cli.ValueError { text: "$x", expected }
+    }
+    fn choices() -> Vec<str> { [] }
+}

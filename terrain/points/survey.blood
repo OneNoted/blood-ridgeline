@@ -1,0 +1,132 @@
+namespace points
+
+pub const MAX_READINGS: u64 = 1_048_576
+
+const LONGEST_LINE: u64 = 256
+
+@derive(Copy, Copy, Eq)
+pub struct Reading {
+    pub id: u64
+    pub at: terrain.Point
+    pub z: f64
+}
+
+@derive(Copy, Eq)
+pub struct Envelope {
+    pub west: f64 = std.f64.INFINITY
+    pub south: f64 = std.f64.INFINITY
+    pub east: f64 = std.f64.NEG_INFINITY
+    pub north: f64 = std.f64.NEG_INFINITY
+}
+
+pub struct Survey { pub readings: Vec<Reading> = [] }
+
+@derive(Eq, std.Json)
+pub struct SurveyInfo {
+    count: u64
+    west: f64
+    south: f64
+    east: f64
+    north: f64
+    min: f64
+    max: f64
+    mean: f64
+    stddev: f64
+}
+
+@derive(Copy, Eq)
+pub enum CsvFault {
+    LongLine
+    Columns
+    NotNumber
+    Coordinate
+    Height
+}
+
+impl std.Show for CsvFault {
+    fn show(fault: CsvFault, mut out: str) {
+        out.push(match fault {
+            .LongLine => "a point line may hold at most $LONGEST_LINE bytes",
+            .Columns => "expected three comma-separated numbers",
+            .NotNumber => "expected a decimal number",
+            .Coordinate => "coordinates must be within one billion units of zero",
+            .Height => "elevation outside -1000000..1000000",
+        })
+    }
+}
+
+pub fn Envelope.around(readings: [Reading]) -> Envelope {
+    let box = Envelope {}
+    for reading in readings {
+        box.west = box.west.min(reading.at.x)
+        box.south = box.south.min(reading.at.y)
+        box.east = box.east.max(reading.at.x)
+        box.north = box.north.max(reading.at.y)
+    }
+    box
+}
+
+priv fn parse_reading(line: str, id: u64) -> Reading fails { CsvFault } {
+    if line.len() > LONGEST_LINE { fail .LongLine }
+    let fields = line.split(",")
+    if fields.len() != 3 { fail .Columns }
+    let x = terrain.finite(fields[0].trim()) ?? fail .NotNumber
+    let y = terrain.finite(fields[1].trim()) ?? fail .NotNumber
+    let z = terrain.finite(fields[2].trim()) ?? fail .NotNumber
+    if x.abs() > 1e9 || y.abs() > 1e9 { fail .Coordinate }
+    if z.abs() > terrain.MAX_HEIGHT { fail .Height }
+    Reading { id, at: terrain.Point { x, y }, z }
+}
+
+priv fn check_distinct(readings: Vec<Reading>) fails { terrain.Refusal } {
+    let ordered = readings.clone()
+    ordered.sort_by { a, b => a.at.x.cmp(b.at.x).then(a.at.y.cmp(b.at.y)).then(a.id.cmp(b.id)) }
+    for i in 1..ordered.len() {
+        if ordered[i - 1].at == ordered[i].at { fail .SamePlace { first: ordered[i - 1].id, second: ordered[i].id } }
+    }
+}
+
+pub fn Survey.parse(text: str) -> Survey fails { terrain.Refusal } {
+    if text.len() > terrain.MAX_BYTES { fail .LargeFile }
+    let survey = Survey {}
+    let line: u64 = 0
+    let first = true
+    for raw in text.split("\n") {
+        line += 1
+        let row = raw.trim()
+        if row.is_empty() { continue }
+        let titles = first && std.text.ascii_lower_str(row) == "x,y,z"
+        first = false
+        if titles { continue }
+        if survey.readings.len() == MAX_READINGS { fail .ManyReadings }
+        let reading = try { parse_reading(row, survey.readings.len())? } catch { fault => fail .Csv { line, fault } }
+        survey.readings.push(reading)
+    }
+    if survey.readings.is_empty() { fail .NoReadings }
+    check_distinct(survey.readings)?
+    survey
+}
+
+pub fn Survey.info(survey: Survey) -> SurveyInfo {
+    let box = Envelope.around(survey.readings)
+    let heights = terrain.Summary {}
+    for reading in survey.readings { heights.add(reading.z, reading.id) }
+    SurveyInfo {
+        count: heights.count, west: box.west, south: box.south, east: box.east, north: box.north,
+        min: heights.minimum, max: heights.maximum, mean: heights.mean, stddev: heights.deviation(),
+    }
+}
+
+pub fn to_csv(grid: terrain.Grid) -> str fails { terrain.Refusal } {
+    grid.frame.planar()?
+    let text = "x,y,z"
+    for cell in 0..grid.z.len() {
+        let .Some(z) = grid.z[cell] else { continue }
+        let p = grid.frame.center(cell)
+        for (mark, value) in [("\n", p.x), (",", p.y), (",", z)] {
+            text.push(mark)
+            text.push_f64_shortest_compact(value)
+        }
+    }
+    text
+}

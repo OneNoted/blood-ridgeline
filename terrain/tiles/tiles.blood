@@ -1,0 +1,88 @@
+namespace tiles
+
+pub const MAX_TILES: u64 = 16
+
+@derive(Copy, Eq)
+struct Corner {
+    left: u64
+    top: u64
+}
+
+pub struct Tiles {
+    pub grids: Vec<terrain.Grid>
+    pub frame: terrain.Frame
+    corners: Vec<Corner> = []
+}
+
+@derive(Copy, Eq, cli.Value)
+pub enum Policy { First, Last, Min, Max, Mean, Strict, Count, Level }
+
+priv fn lattice_steps(edge: f64, base: f64, step: f64) -> u64 fails { terrain.Refusal } {
+    let steps = terrain.snapped(terrain.cells_between(base, edge, step), 1e-8)
+    if !(steps >= 0.0 && steps <= terrain.MAX_SIDE.to_f64()) || steps.floor() != steps { fail .Lattice }
+    steps.to_u64()
+}
+
+pub fn Tiles.arrange(move grids: Vec<terrain.Grid>) -> Tiles fails { terrain.Refusal } {
+    if grids.len() < 2 || grids.len() > MAX_TILES { fail .TileCount }
+    let frame = grids[0].frame
+    for grid in grids {
+        let f = grid.frame
+        if frame.cell != f.cell { fail .TileSpacing }
+        frame.crs = frame.crs.joined(f.crs)?
+        frame.west = frame.west.min(f.west)
+        frame.south = frame.south.min(f.south)
+    }
+    let low: Vec<Corner> = []
+    for grid in grids {
+        let f = grid.frame
+        let left = lattice_steps(f.west, frame.west, frame.cell)?
+        let top = lattice_steps(f.south, frame.south, frame.cell)? + f.rows
+        frame.cols = std.num.max(frame.cols, left + f.cols)
+        frame.rows = std.num.max(frame.rows, top)
+        low.push(Corner { left, top })
+    }
+    frame.check()?
+    Tiles { grids: move grids, frame, corners: [Corner { left: c.left, top: frame.rows - c.top } for c in low] }
+}
+
+priv fn Policy.choose(by: Policy, old: f64, new: f64, count: u64, cell: u64) -> f64 fails { terrain.Refusal } {
+    match by {
+        .First => old,
+        .Last => new,
+        .Min => old.min(new),
+        .Max => old.max(new),
+        .Mean | .Level => (old + (new - old) / count.to_f64()).clamp(old.min(new), old.max(new)),
+        .Strict => if old == new { new } else { fail .Disagree(cell) },
+        .Count => count.to_f64(),
+    }
+}
+
+priv fn join(tiles: Tiles, by: Policy, offsets: Vec<f64>) -> terrain.Grid fails { terrain.Refusal } {
+    let frame = tiles.frame
+    let counts = Vec.filled(frame.len(), 0u64)
+    let blank: Option<f64> = if by is .Count { .Some(0.0) } else { .None }
+    let joined = terrain.Grid { frame, z: Vec.filled(frame.len(), blank) }
+    for i in 0..tiles.grids.len() {
+        let grid = tiles.grids[i]
+        let corner = tiles.corners[i]
+        for cell in 0..grid.z.len() {
+            let .Some(raw) = grid.z[cell] else { continue }
+            let z = raw + offsets[i]
+            if z.abs() > terrain.MAX_HEIGHT { fail .LeveledAway(i) }
+            let to = (corner.top + grid.frame.row(cell)) * frame.cols + corner.left + grid.frame.col(cell)
+            counts[to] += 1
+            joined.z[to] = .Some(by.choose(joined.z[to] ?? z, z, counts[to], to)?)
+        }
+    }
+    joined
+}
+
+pub fn Tiles.merge(tiles: Tiles, by: Policy) -> terrain.Grid fails { terrain.Refusal } {
+    if by is .Level {
+        let fit = tiles.fit()
+        if fit.groups != 1 { fail .Unconnected }
+        return join(tiles, by, fit.offsets)?
+    }
+    join(tiles, by, Vec.filled(tiles.grids.len(), 0.0))?
+}

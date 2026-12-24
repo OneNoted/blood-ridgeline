@@ -1,0 +1,160 @@
+namespace mesh
+
+@derive(Copy, Eq)
+pub struct Triangle {
+    pub a: u64
+    pub b: u64
+    pub c: u64
+}
+
+pub struct Mesh {
+    pub frame: terrain.Frame
+    pub faces: Vec<Triangle> = []
+    pub vertex: Vec<Option<u64>>
+    pub rim: Vec<u64>
+    pub vertices: u64 = 0
+    pub boundary: u64 = 0
+    pub pinches: u64 = 0
+    pub orphans: u64 = 0
+}
+
+@derive(Copy, Eq)
+pub struct Areas {
+    pub slope: f64
+    pub plan: f64
+    pub integral: f64
+    pub perimeter: f64
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct MeshReport {
+    origin: Vec<f64>
+    vertices: u64
+    faces: u64
+    orphaned: u64
+    boundary_edges: u64
+    pinches: u64
+    area: f64
+    plan_area: f64
+    perimeter: f64
+    elevation_integral: f64
+    grid_reference: terrain.Reference
+}
+
+@derive(Copy, Eq)
+pub enum Origin { Map, Corner }
+
+const DIAGONALS: u64 = 0b10101010
+
+priv fn Mesh.link(mut mesh: Mesh, from: u64, to: u64, toward: terrain.Direction) {
+    let back = toward.opposite().bit()
+    if mesh.rim[to] & back != 0 { mesh.rim[to] ^= back } else { mesh.rim[from] |= toward.bit() }
+}
+
+priv fn Mesh.add(mut mesh: Mesh, g: terrain.Grid, corner: u64, toward: terrain.Direction) {
+    if g.z[corner] is .None { return }
+    let .Some(b) = g.frame.neighbor(corner, toward) else { return }
+    let .Some(c) = g.frame.neighbor(corner, toward.turned(6)) else { return }
+    mesh.faces.push(Triangle { a: corner, b, c })
+    mesh.link(corner, b, toward)
+    mesh.link(b, c, toward.turned(5))
+    mesh.link(c, corner, toward.turned(2))
+}
+
+priv fn drop(a: Option<f64>, b: Option<f64>) -> Option<f64> {
+    if a is .Some(from) && b is .Some(to) { .Some((from - to).abs()) } else { .None }
+}
+
+priv fn Mesh.split(mut mesh: Mesh, g: terrain.Grid, northwest: u64) {
+    let northeast = northwest + 1
+    let southwest = northwest + g.frame.cols
+    let southeast = southwest + 1
+    let falling = drop(g.z[northwest], g.z[southeast])
+    let rising = drop(g.z[northeast], g.z[southwest])
+    let along_falling = if falling is .Some(one) && rising is .Some(other) { one <= other } else { falling is .Some(_) }
+    if along_falling {
+        mesh.add(g, southwest, .East)
+        mesh.add(g, northeast, .West)
+    } else if rising is .Some(_) {
+        mesh.add(g, northwest, .South)
+        mesh.add(g, southeast, .North)
+    }
+}
+
+pub fn Mesh.over(g: terrain.Grid) -> Mesh fails { terrain.Refusal } {
+    g.frame.planar()?
+    let f = g.frame
+    let mesh = Mesh { frame: f, vertex: Vec.filled(g.z.len(), .None), rim: Vec.filled(g.z.len(), 0) }
+    for row in 0..f.rows - 1 { for col in 0..f.cols - 1 { mesh.split(g, row * f.cols + col) } }
+    let used = Vec.filled(g.z.len(), false)
+    for face in mesh.faces { for corner in [face.a, face.b, face.c] { used[corner] = true } }
+    for cell in 0..g.z.len() {
+        if !used[cell] {
+            if g.z[cell] is .Some(_) { mesh.orphans += 1 }
+            continue
+        }
+        mesh.vertex[cell] = .Some(mesh.vertices)
+        mesh.vertices += 1
+        let edges = mesh.rim[cell].popcount()
+        if edges > 1 { mesh.pinches += 1 }
+        mesh.boundary += edges
+    }
+    mesh
+}
+
+pub fn Mesh.require_faces(mesh: Mesh) fails { terrain.Refusal } { if mesh.faces.is_empty() { fail .NoFaces } }
+
+pub fn Mesh.number(mesh: Mesh, cell: u64) -> u64 { mesh.vertex[cell] ?? 0 }
+
+pub fn Mesh.areas(mesh: Mesh, g: terrain.Grid) -> Areas {
+    let cell = mesh.frame.cell
+    let half = cell * cell * 0.5
+    let slope = terrain.Total {}
+    let heights = terrain.Total {}
+    for face in mesh.faces {
+        let a = g.z[face.a] ?? 0.0
+        let b = g.z[face.b] ?? 0.0
+        let c = g.z[face.c] ?? 0.0
+        slope.add(cell * cell.hypot((b - a).hypot(c - a)) * 0.5)
+        heights.add((a + b + c) / 3.0)
+    }
+    let diagonals: u64 = 0
+    for edges in mesh.rim { diagonals += (edges & DIAGONALS).popcount() }
+    let around = (mesh.boundary - diagonals).to_f64() + terrain.ROOT_TWO * diagonals.to_f64()
+    Areas { slope: slope.sum, plan: half * mesh.faces.len().to_f64(), integral: heights.sum * half, perimeter: cell * around }
+}
+
+pub fn Mesh.report(mesh: Mesh, g: terrain.Grid) -> MeshReport {
+    let f = mesh.frame
+    let origin = f.center((f.rows - 1) * f.cols)
+    let areas = mesh.areas(g)
+    MeshReport {
+        origin: [origin.x, origin.y], vertices: mesh.vertices, faces: mesh.faces.len(), orphaned: mesh.orphans,
+        boundary_edges: mesh.boundary, pinches: mesh.pinches, area: areas.slope, plan_area: areas.plan,
+        perimeter: areas.perimeter, elevation_integral: areas.integral, grid_reference: f.crs,
+    }
+}
+
+pub fn local(f: terrain.Frame, cell: u64) -> terrain.Point {
+    terrain.Point { x: f.col(cell).to_f64() * f.cell, y: (f.rows - 1 - f.row(cell)).to_f64() * f.cell }
+}
+
+pub fn Mesh.to_obj(mesh: Mesh, g: terrain.Grid, origin: Origin) -> str fails { terrain.Refusal } {
+    mesh.require_faces()?
+    let text = ""
+    for cell in 0..g.z.len() {
+        if mesh.vertex[cell] is .None { continue }
+        let p = if origin is .Corner { local(mesh.frame, cell) } else { mesh.frame.center(cell) }
+        text.push("v ")
+        text.push_f64_shortest_compact(p.x)
+        text.push(" ")
+        text.push_f64_shortest_compact(p.y)
+        text.push(" ")
+        text.push_f64_shortest_compact(g.z[cell] ?? 0.0)
+        text.push("\n")
+    }
+    let lines = ["f ${mesh.number(t.a) + 1} ${mesh.number(t.b) + 1} ${mesh.number(t.c) + 1}" for t in mesh.faces]
+    text.push(std.text.join(lines, "\n"))
+    text
+}

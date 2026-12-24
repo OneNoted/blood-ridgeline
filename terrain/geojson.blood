@@ -1,0 +1,39 @@
+namespace geojson
+
+@derive(std.Json)
+@std.Json(tag: "type")
+pub enum Geometry {
+    Point { coordinates: Vec<f64> }
+    LineString { coordinates: Vec<Vec<f64>> }
+    Polygon { coordinates: Vec<Vec<Vec<f64>>> }
+}
+
+@derive(std.Json)
+@std.Json(tag: "type")
+pub enum Feature<P> { Feature { properties: P, geometry: Geometry } }
+
+@derive(std.Json)
+@std.Json(tag: "type")
+pub enum Collection<P> {
+    FeatureCollection {
+        @std.Json(rename: "gridReference") reference: terrain.Reference
+        features: Vec<Feature<P>>
+    }
+}
+
+pub fn collection<P>(reference: terrain.Reference, move features: Vec<Feature<P>>) -> Collection<P> {
+    .FeatureCollection { reference, features: move features }
+}
+
+pub fn line(points: Vec<terrain.Point>, z: f64) -> Geometry {
+    .LineString([[p.x, p.y, z] for p in points])
+}
+
+pub fn path(grid: terrain.Grid, cells: Vec<u64>) -> Geometry {
+    let positions: Vec<Vec<f64>> = []
+    for cell in cells {
+        let p = grid.frame.center(cell)
+        positions.push([p.x, p.y, grid.z[cell] ?? 0.0])
+    }
+    if positions.len() == 1 { .Point(positions[0].clone()) } else { .LineString(move positions) }
+}

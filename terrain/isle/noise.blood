@@ -1,0 +1,38 @@
+namespace isle
+
+priv fn lattice(x: f64, y: f64) -> f64 {
+    let v = (x * 157.73 + y * 113.09).sin() * 31971.839
+    (v - v.floor()) * 2.0 - 1.0
+}
+
+pub fn ease(t: f64) -> f64 { t * t * (3.0 - 2.0 * t) }
+
+pub fn noise(x: f64, y: f64, scale: f64) -> f64 {
+    let u = (x + 0.37 * y) / scale
+    let v = (y - 0.37 * x) / scale
+    let i = u.floor()
+    let j = v.floor()
+    let tx = ease(u - i)
+    let ty = ease(v - j)
+    let above = lattice(i, j) * (1.0 - tx) + lattice(i + 1.0, j) * tx
+    let below = lattice(i, j + 1.0) * (1.0 - tx) + lattice(i + 1.0, j + 1.0) * tx
+    above * (1.0 - ty) + below * ty
+}
+
+@derive(Copy)
+pub struct Hill {
+    rise: f64
+    x: f64
+    y: f64
+    width: f64
+    height: f64
+    skew: f64
+}
+
+pub fn dome(x: f64, y: f64, width: f64, height: f64, skew: f64) -> f64 {
+    let u = x / width
+    let v = (y + x * skew) / height
+    (-(u * u + v * v)).exp()
+}
+
+pub fn Hill.at(hill: Hill, x: f64, y: f64) -> f64 { hill.rise * dome(x - hill.x, y - hill.y, hill.width, hill.height, hill.skew) }

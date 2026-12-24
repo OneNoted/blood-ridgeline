@@ -1,0 +1,34 @@
+namespace terrain
+
+@derive(Copy, Eq, std.Json)
+pub struct Residuals {
+    pub mae: f64
+    pub rmse: f64
+    pub median: f64
+    pub mad: f64
+}
+
+priv fn median(ordered: Vec<f64>) -> f64 {
+    let middle = ordered.len() / 2
+    if ordered.len() % 2 == 1 { ordered[middle] } else { (ordered[middle - 1] + ordered[middle]) * 0.5 }
+}
+
+pub fn Residuals.of(errors: Vec<f64>) -> Option<Residuals> {
+    if errors.is_empty() { return .None }
+    let scale: f64 = 0.0
+    for error in errors { scale = scale.max(error.abs()) }
+    let total = Total {}
+    let squares = Total {}
+    for error in errors {
+        total.add(error.abs())
+        let ratio = if scale > 0.0 { error / scale } else { 0.0 }
+        squares.add(ratio * ratio)
+    }
+    let count = errors.len().to_f64()
+    let ordered = errors.clone()
+    ordered.sort()
+    let middle = median(ordered)
+    let spread = [(error - middle).abs() for error in ordered]
+    spread.sort()
+    .Some(Residuals { mae: total.sum / count, rmse: scale * (squares.sum / count).sqrt(), median: middle, mad: median(spread) })
+}

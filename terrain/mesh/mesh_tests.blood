@@ -1,0 +1,107 @@
+namespace mesh
+
+fn close(a: f64, b: f64) -> bool { (a - b).abs() < 1e-10 }
+
+test "a flat square splits from northwest to southeast with one rim" {
+    let m = Mesh.over(kit.block(2, "1 1 1 1"))?
+    assert m.faces.len() == 2 && m.vertices == 4 && m.boundary == 4 && m.pinches == 0
+    assert m.faces[0].a == 2 && m.faces[1].a == 1 && m.rim == [4, 16, 1, 64]
+}
+
+test "the smaller step decides the crease" {
+    let g = kit.block(2, "0 4 5 9")
+    let m = Mesh.over(g)?
+    let areas = m.areas(g)
+    assert m.faces[0].a == 0 && m.faces[1].a == 3 && close(areas.slope, 42.0f64.sqrt()) && areas.plan == 1.0 && areas.integral == 4.5
+}
+
+test "a missing corner leaves one triangle" {
+    let m = Mesh.over(kit.corner())?
+    let areas = m.areas(kit.corner())
+    assert m.faces.len() == 1 && m.vertices == 3 && m.boundary == 3
+    assert areas.plan == 2.0 && areas.integral == 40.0 && close(areas.perimeter, 4.0 + 2.0 * terrain.ROOT_TWO)
+}
+
+test "a hole has a boundary of its own" {
+    let g = kit.donut("2")
+    let m = Mesh.over(g)?
+    let areas = m.areas(g)
+    assert m.vertices == 24 && m.boundary == 20 && m.pinches == 0 && areas.plan == 14.0 && areas.slope == 14.0
+    assert close(areas.perimeter, 16.0 + 4.0 * terrain.ROOT_TWO)
+}
+
+test "triangles that touch at one cell are told apart from a hole" {
+    let m = Mesh.over(kit.pinch())?
+    assert m.faces.len() == 2 && m.boundary == 6 && m.pinches == 1 && m.vertices == 5 && m.vertex[4] == .Some(2)
+    let lone = Mesh.over(kit.block(3, "1 1 - - - 1"))?
+    assert lone.vertices == 0 && lone.boundary == 0 && lone.faces.is_empty() && lone.orphans == 3
+}
+
+test "an OBJ starts at the corner or at the map origin" {
+    let g = kit.corner()
+    let local = Mesh.over(g)?.to_obj(g, .Corner)?
+    assert local.starts_with("v 0 2 10\n") && local.ends_with("f 1 3 2") && Mesh.over(g)?.to_obj(g, .Map)?.starts_with("v 5 -3 10\n")
+}
+
+fn solid(g: terrain.Grid, floor: f64, stretch: f64) -> Solid fails { terrain.Refusal } { Mesh.over(g)?.solid(g, Floor(floor), Stretch(stretch))? }
+
+test "a flat square becomes a closed box" {
+    let box = solid(kit.block(2, "10 10 10 10"), 8.0, 1.5)?
+    let report = box.report()
+    let stl = box.to_stl()
+    assert report.facets == 12 && report.bytes == 684 && stl.len() == 684 && stl.byte(80) == 12 && stl.byte(83) == 0
+    assert report.area == 14.0 && report.volume == 3.0 && report.min_thickness == 3.0 && report.max_thickness == 3.0
+}
+
+test "inner walls add area and do not fill the hole" {
+    let report = solid(kit.donut("4"), 0.0, 1.0)?.report()
+    assert report.facets == 96 && report.volume == 56.0 && close(report.area, 28.0 + 4.0 * (16.0 + 4.0 * terrain.ROOT_TWO))
+}
+
+test "a ramp has the volume of its three heights and ignores lone cells" {
+    let ramp = solid(kit.corner(), -5.0, 2.0)?.report()
+    assert ramp.facets == 8 && ramp.volume == 100.0 && ramp.min_thickness == 30.0 && ramp.max_thickness == 70.0
+    let slab = solid(kit.block(4, "1 2 - -10 4 - - -"), 0.0, 1.0)?.report()
+    assert slab.min_thickness == 1.0 && slab.max_thickness == 4.0
+}
+
+test "terrain that cannot be printed is refused" {
+    assert (try solid(kit.pinch(), 0.0, 1.0)) is .Err(.Pinched(1)) && (try solid(kit.block(1, "1 2"), 0.0, 1.0)) is .Err(.NoFaces)
+    assert (try solid(kit.corner(), 10.0, 1.0)) is .Err(.HighFloor) && (try solid(kit.block(2, "1e-54 1 1 1"), 0.0, 1.0)) is .Err(.HighFloor)
+    for scale in [0.0f64, 1001.0] { assert Stretch.check(scale) is .None }
+}
+
+test "a printed relief holds the volume under its triangles" (mut tape: std.Tape) {
+    for _ in 0..10 {
+        let g = kit.random(mut tape, 6, 6, 20, 0).map { z => z + 1.0 }
+        assert (solid(g, 0.0, 1.0)?.report().volume - Mesh.over(g)?.areas(g).integral).abs() < 1e-6
+    }
+}
+
+test "a model stands on its lowest used cell with up as y" {
+    let g = kit.block(4, "22 27 - -82 20 21 - -")
+    let model = Mesh.over(g)?.model(g, Stretch(1.5))?
+    let (low, high) = model.bounds()
+    assert model.mesh.vertices == 4 && model.base == 20.0 && model.corners[0] == Corner { x: 0.0, y: 3.0, z: -1.0 }
+    assert high.x == 1.0 && high.y == 10.5 && low.z == -1.0 && low.x == 0.0 && low.y == 0.0 && high.z == 0.0
+}
+
+test "all corners of a plane share one unit normal" {
+    let g = kit.block(2, "0 4 5 9")
+    let size = 42.0f64.sqrt()
+    for v in Mesh.over(g)?.model(g, Stretch(1.0))?.normals {
+        let n = v.unit()
+        assert close(n.x, -4.0 / size) && close(n.y, 1.0 / size) && close(n.z, -5.0 / size)
+    }
+}
+
+test "a GLB is aligned and holds both chunks" {
+    let g = kit.corner()
+    let data = Mesh.over(g)?.model(g, Stretch(1.0))?.buffer(g)
+    assert data.len() == 96 && data.byte(27) == 255 && data.byte(84) == 0 && data.byte(88) == 2 && data.byte(92) == 1
+    let glb = to_glb(g, Stretch(1.0))?
+    assert glb.len() % 4 == 0 && glb.view_range(0, 4) == b"glTF" && glb.view_range(16, 20) == b"JSON"
+    assert glb.view_range(glb.len() - 100, glb.len() - 96) == b"BIN\0"
+    assert linear(0.0) == 0 && linear(255.0) == 255 && linear(128.0) == 55
+    assert (try to_glb(kit.block(1, "1"), Stretch(1.0))) is .Err(.NoFaces)
+}

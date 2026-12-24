@@ -1,0 +1,86 @@
+namespace terrain
+
+pub const MAX_CELLS: u64 = 4_194_304
+pub const MAX_SIDE: u64 = 4096
+
+@derive(Copy, Eq, std.Json)
+pub struct Point {
+    pub x: f64
+    pub y: f64
+}
+
+@derive(Copy, Eq)
+pub struct Frame {
+    pub cols: u64
+    pub rows: u64
+    pub west: f64
+    pub south: f64
+    pub cell: f64
+    pub crs: Reference = .Local
+}
+
+pub fn check_size(cols: u64, rows: u64) fails { Refusal } {
+    if cols == 0 || rows == 0 || cols > MAX_SIDE || rows > MAX_SIDE || cols * rows > MAX_CELLS { fail .Size { cols, rows } }
+}
+
+priv fn on_map(edge: f64) -> bool { edge.abs() <= 1e9 }
+
+pub fn Frame.check(f: Frame) fails { Refusal } {
+    check_size(f.cols, f.rows)?
+    if !(f.cell >= 0.00001 && f.cell <= 1_000_000.0) { fail .Spacing(f.cell) }
+    if !(on_map(f.west) && on_map(f.south) && on_map(f.east()) && on_map(f.north())) { fail .Extent }
+}
+
+pub fn Frame.planar(f: Frame) fails { Refusal } { if f.crs is .Geographic(_) { fail .Angular } }
+
+pub fn Frame.len(f: Frame) -> u64 { f.cols * f.rows }
+
+pub fn Frame.width(f: Frame) -> f64 { f.cell * f.cols.to_f64() }
+
+pub fn Frame.height(f: Frame) -> f64 { f.cell * f.rows.to_f64() }
+
+pub fn Frame.east(f: Frame) -> f64 { f.west + f.width() }
+
+pub fn Frame.north(f: Frame) -> f64 { f.south + f.height() }
+
+pub fn Frame.cell_area(f: Frame) -> f64 { f.cell * f.cell }
+
+pub fn Frame.col(f: Frame, cell: u64) -> u64 { cell % f.cols }
+
+pub fn Frame.row(f: Frame, cell: u64) -> u64 { cell / f.cols }
+
+pub fn Frame.at(f: Frame, col: u64, row: u64) -> u64 fails { Refusal } {
+    if col >= f.cols || row >= f.rows { fail .Outside { col, row, cols: f.cols, rows: f.rows } }
+    row * f.cols + col
+}
+
+pub fn Frame.center(f: Frame, cell: u64) -> Point {
+    Point {
+        x: f.west + (f.col(cell).to_f64() + 0.5) * f.cell,
+        y: f.south + ((f.rows - f.row(cell)).to_f64() - 0.5) * f.cell,
+    }
+}
+
+pub fn Frame.contains(f: Frame, p: Point) -> bool {
+    p.x >= f.west && p.x <= f.east() && p.y >= f.south && p.y <= f.north()
+}
+
+pub fn Frame.on_edge(f: Frame, cell: u64) -> bool {
+    let col = f.col(cell)
+    let row = f.row(cell)
+    col == 0 || row == 0 || col + 1 == f.cols || row + 1 == f.rows
+}
+
+pub fn Frame.neighbor(f: Frame, cell: u64, toward: Direction) -> Option<u64> {
+    let col = f.col(cell).to_i64() + toward.columns()
+    let row = f.row(cell).to_i64() + toward.rows()
+    if col < 0 || row < 0 || col >= f.cols.to_i64() || row >= f.rows.to_i64() { return .None }
+    .Some(row.to_u64() * f.cols + col.to_u64())
+}
+
+pub fn Frame.matches(f: Frame, other: Frame) -> bool {
+    let slack = f.cell * 0.00000001
+    f.cols == other.cols && f.rows == other.rows && f.cell == other.cell &&
+        (f.west - other.west).abs() <= slack && (f.south - other.south).abs() <= slack &&
+        (try f.crs.joined(other.crs)).is_ok()
+}

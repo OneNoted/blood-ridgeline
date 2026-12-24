@@ -1,0 +1,100 @@
+namespace terrain
+
+pub type Rise = f64 where self >= 0.0 && self <= 2_000_000.0
+
+@derive(Copy, Eq)
+pub struct Pass {
+    pub saddle: u64
+    pub parent: u64
+    pub rise: f64
+}
+
+@derive(Copy, Eq)
+pub struct Summit {
+    pub cell: u64
+    pub pass: Option<Pass> = .None
+}
+
+@derive(Eq, std.Json)
+pub struct SummitReport {
+    peak: Sample
+    rise: Option<f64>
+    parent: Option<Sample>
+    saddle: Option<Sample>
+}
+
+struct Ridges {
+    root: Vec<Option<u64>>
+    saddle: Vec<Option<u64>>
+    parent: Vec<Option<u64>>
+}
+
+priv fn Ridges.summit(mut ridges: Ridges, from: u64) -> u64 {
+    let at = from
+    while ridges.root[at] is .Some(up) && up != at {
+        ridges.root[at] = ridges.root[up]
+        at = ridges.root[at] ?? at
+    }
+    at
+}
+
+priv fn Ridges.raise(mut ridges: Ridges, g: Grid, cell: u64) -> Vec<u64> {
+    let joined: Vec<u64> = []
+    let peak = cell
+    let level = g.z[cell] ?? 0.0
+    ridges.root[cell] = .Some(cell)
+    for side in SIDES {
+        let .Some(next) = g.frame.neighbor(cell, side) else { continue }
+        if ridges.root[next] is .None { continue }
+        let other = ridges.summit(next)
+        if other == peak { continue }
+        let mine = g.z[peak] ?? 0.0
+        let theirs = g.z[other] ?? 0.0
+        let (winner, loser) = if mine > theirs || (mine == theirs && peak < other) { (peak, other) } else { (other, peak) }
+        ridges.root[loser] = .Some(winner)
+        peak = winner
+        if mine.min(theirs) > level {
+            ridges.saddle[loser] = .Some(cell)
+            joined.push(loser)
+        }
+    }
+    joined
+}
+
+pub fn Grid.summits(g: Grid, least: Rise) -> Vec<Summit> {
+    let order = [cell for cell in 0..g.z.len() if g.z[cell] is .Some(_)]
+    order.sort_by_key { cell => -(g.z[cell] ?? 0.0) }
+    let size = g.z.len()
+    let ridges = Ridges { root: Vec.filled(size, .None), saddle: Vec.filled(size, .None), parent: Vec.filled(size, .None) }
+    let at: u64 = 0
+    while at < order.len() {
+        let level = g.z[order[at]]
+        let joined: Vec<u64> = []
+        while at < order.len() && g.z[order[at]] == level {
+            joined.append_move(ridges.raise(g, order[at]))
+            at += 1
+        }
+        for loser in joined { ridges.parent[loser] = .Some(ridges.summit(loser)) }
+    }
+    let summits: Vec<Summit> = []
+    for cell in order {
+        if ridges.root[cell] == .Some(cell) { summits.push(Summit { cell }) }
+        let .Some(saddle) = ridges.saddle[cell] else { continue }
+        let .Some(parent) = ridges.parent[cell] else { continue }
+        let rise = (g.z[cell] ?? 0.0) - (g.z[saddle] ?? 0.0)
+        if rise >= least { summits.push(Summit { cell, pass: .Some(Pass { saddle, parent, rise }) }) }
+    }
+    summits
+}
+
+pub fn Grid.peaks(g: Grid, summits: Vec<Summit>) -> Grid {
+    let mask = g.map { _ => 0.0 }
+    for summit in summits { mask.z[summit.cell] = .Some(1.0) }
+    mask
+}
+
+pub fn Summit.report(summit: Summit, g: Grid) -> SummitReport {
+    let peak = g.sample(summit.cell)
+    let .Some(pass) = summit.pass else { return SummitReport { peak, rise: .None, parent: .None, saddle: .None } }
+    SummitReport { peak, rise: .Some(pass.rise), parent: .Some(g.sample(pass.parent)), saddle: .Some(g.sample(pass.saddle)) }
+}

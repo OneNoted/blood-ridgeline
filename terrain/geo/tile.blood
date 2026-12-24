@@ -1,0 +1,122 @@
+namespace geo
+
+const COARSE: u64 = 1201
+const FINE: u64 = 3601
+const OVERVIEW: u64 = 401
+const GAP: i16 = -32768
+
+pub const MAX_TILE_BYTES: u64 = FINE * FINE * 2
+
+@derive(Copy, Eq)
+pub enum TileFault { Size, Name, Corner, Window }
+
+impl std.Show for TileFault {
+    fn show(fault: TileFault, mut out: str) {
+        out.push(match fault {
+            .Size => "expected a 1201 or 3601 square signed HGT tile",
+            .Name => "expected an HGT tile name such as N00E000.hgt",
+            .Corner => "HGT southwest corner outside longitude and latitude limits",
+            .Window => "HGT window or stride outside tile posts",
+        })
+    }
+}
+
+@derive(Copy, Eq)
+pub struct Tile {
+    pub west: f64
+    pub south: f64
+    pub side: u64
+}
+
+@derive(Copy, Eq)
+pub struct Window {
+    pub col: u64
+    pub row: u64
+    pub cols: u64
+    pub rows: u64
+    pub stride: u64 = 1
+}
+
+@derive(Copy, Eq, std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct TileInfo {
+    side: u64
+    arc_seconds: u64
+    overview_stride: u64
+    west: f64
+    south: f64
+    east: f64
+    north: f64
+}
+
+priv fn degrees(digits: [u8]) -> f64 fails { terrain.Refusal } {
+    let value: f64 = 0.0
+    for digit in digits {
+        if digit < '0' || digit > '9' { fail .Hgt(.Name) }
+        value = value * 10.0 + (digit - '0').to_f64()
+    }
+    value
+}
+
+pub fn Tile.named(path: str, bytes: u64) -> Tile fails { terrain.Refusal } {
+    let side = if bytes == COARSE * COARSE * 2 { COARSE } else if bytes == FINE * FINE * 2 { FINE } else { fail .Hgt(.Size) }
+    let parts = path.replace("\\", "/").split("/")
+    let name = std.text.ascii_lower_str(parts[parts.len() - 1])
+    let b: [u8] = name
+    if b.len() != 11 || !name.ends_with(".hgt") { fail .Hgt(.Name) }
+    let south = match b[0] {
+        'n' => degrees(b[1..3])?,
+        's' => -degrees(b[1..3])?,
+        _ => fail .Hgt(.Name),
+    }
+    let west = match b[3] {
+        'e' => degrees(b[4..7])?,
+        'w' => -degrees(b[4..7])?,
+        _ => fail .Hgt(.Name),
+    }
+    if south < -90.0 || south >= 90.0 || west < -180.0 || west >= 180.0 { fail .Hgt(.Corner) }
+    Tile { west, south, side }
+}
+
+pub fn Tile.overview(tile: Tile) -> Window {
+    Window { col: 0, row: 0, cols: OVERVIEW, rows: OVERVIEW, stride: (tile.side - 1) / (OVERVIEW - 1) }
+}
+
+pub fn Tile.info(tile: Tile) -> TileInfo {
+    TileInfo {
+        side: tile.side, arc_seconds: 3600 / (tile.side - 1), overview_stride: tile.overview().stride,
+        west: tile.west, south: tile.south, east: tile.west + 1.0, north: tile.south + 1.0,
+    }
+}
+
+pub fn Tile.frame(tile: Tile, window: Window) -> terrain.Frame fails { terrain.Refusal } {
+    let spans = tile.side - 1
+    let Window { col, row, cols, rows, stride } = window
+    terrain.check_size(cols, rows)?
+    if stride == 0 || stride > spans || col > spans || row > spans || cols - 1 > (spans - col) / stride || rows - 1 > (spans - row) / stride {
+        fail .Hgt(.Window)
+    }
+    let across = spans.to_f64()
+    let cell = stride.to_f64() / across
+    let last = row + (rows - 1) * stride
+    terrain.Frame {
+        cols, rows, cell, crs: .Geographic(.Some(terrain.WGS84)),
+        west: tile.west + col.to_f64() / across - cell * 0.5,
+        south: tile.south + (spans - last).to_f64() / across - cell * 0.5,
+    }
+}
+
+pub fn post(bytes: [u8], index: u64) -> Option<f64> {
+    let height = std.bytes.load_u16_be(bytes, 2 * index).to_i16()
+    if height == GAP { .None } else { .Some(height.to_f64()) }
+}
+
+pub fn Tile.grid(tile: Tile, bytes: [u8], window: Window) -> terrain.Grid fails { terrain.Refusal } {
+    let frame = tile.frame(window)?
+    let grid = terrain.Grid { frame }
+    for row in 0..window.rows {
+        let first = (window.row + row * window.stride) * tile.side + window.col
+        for col in 0..window.cols { grid.z.push(post(bytes, first + col * window.stride)) }
+    }
+    grid
+}

@@ -1,0 +1,212 @@
+namespace terrain
+
+fn height(z: Option<f64>) -> f64 { z ?? std.f64.NAN }
+
+test "two hollows fill to the height of their own sills" {
+    let g = kit.kettles()
+    let filled = g.filled()
+    assert filled.z[8] == .Some(4.0) && filled.z[11] == .Some(7.0) && filled.z[17] == .Some(7.0)
+    let report = g.fill_report(filled)
+    assert report.raised == 12 && report.max_depth == 4.0 && report.volume == (6.0 * 3.0 + 6.0 * 4.0) * 4.0 && filled.filled() == filled
+}
+
+test "a gap or a low corner opens a closed basin" {
+    for (outlet, open) in [("-", true), ("2", false)] {
+        let g = kit.nine("$outlet 8 8 8 3 8 8 8 8")
+        assert g.filled() == g && g.drains_freely(4) == open
+    }
+}
+
+test "filling keeps the mask and never lowers the ground" {
+    let g = kit.nine("-9 -9 -9 -7 -12 -7 -8 -9 -9")
+    assert g.depth_below(g.filled()).z == kit.heights("0 0 0 0 3 0 0 0 0")
+    let masked = kit.nine("1 2 1 2 - 2 1 2 1")
+    assert masked.depth_below(masked.filled()).z[4] is .None
+}
+
+test "empty and one-row grids hold no water" {
+    for text in ["- - -", "4 0 4"] {
+        let g = kit.grid(3, text)
+        assert g.filled() == g && g.fill_report(g).volume == 0.0
+    }
+}
+
+fn lowest_escape(g: Grid, from: u64) -> f64 {
+    let reach = [if g.drains_freely(cell) { g.z[cell] } else { Option<f64>.None } for cell in 0..g.z.len()]
+    for _ in 0..g.z.len() {
+        for cell in 0..g.z.len() {
+            let .Some(ground) = g.z[cell] else { continue }
+            for way in AROUND {
+                let .Some(next) = g.frame.neighbor(cell, way) else { continue }
+                let .Some(level) = reach[next] else { continue }
+                if reach[cell] is .Some(known) && known <= level.max(ground) { continue }
+                reach[cell] = .Some(level.max(ground))
+            }
+        }
+    }
+    height(reach[from])
+}
+
+test "the filled height is the lowest pass to open ground" (mut tape: std.Tape) {
+    for _ in 0..5 {
+        let g = kit.random(mut tape, 6, 6, 9, 8)
+        let filled = g.filled()
+        for cell in 0..36 { if g.z[cell] is .Some(_) { assert height(filled.z[cell]) == lowest_escape(g, cell) } }
+    }
+}
+
+test "a slope collects every cell at its outlet" {
+    let flow = kit.nine("5 4 5 4 2 4 3 0 3").flow()?
+    let mouth = flow.channel(7)?
+    assert mouth.next is .None && mouth.count == 9 && mouth.order == 2 && flow.downstream.len() == 9
+    assert flow.channel(4)?.next == .Some(Hop { to: 7, toward: .South }) && flow.channel(0)?.next == .Some(Hop { to: 1, toward: .East })
+    for channel in flow.channels { assert channel is .Some(c) && c.outlet == 7 }
+    assert flow.layer(.Direction).z[4] == .Some(4.0) && flow.layer(.Basin).z[0] == .Some(8.0)
+}
+
+test "equal slopes take the first direction clockwise from east" {
+    let flow = kit.nine("8 3 8 3 6 3 8 3 8").flow()?
+    assert flow.channel(4)?.next == .Some(Hop { to: 5, toward: .East }) && flow.layer(.Direction).z[5] == .Some(0.0)
+}
+
+test "flat ground drains to the edge in the fewest steps" {
+    let flow = Grid { frame: Frame { cols: 5, rows: 5, west: 0.0, south: 0.0, cell: 1.0 }, z: Vec.filled(25, .Some(4.0)) }.flow()?
+    assert flow.channel(12)?.next == .Some(Hop { to: 6, toward: .NorthWest }) && flow.channel(12)?.outlet == 0
+    let total: u64 = 0
+    for channel in flow.channels { if channel is .Some(c) && c.next is .None { total += c.count } }
+    assert total == 25
+}
+
+test "a watershed agrees with the count of its cell and keeps holes" {
+    let flow = kit.nine("5 4 5 - 2 4 3 0 3").flow()?
+    let shed = flow.watershed(4)?
+    assert shed.z[3] is .None && shed.z[4] == .Some(1.0) && shed.z[7] == .Some(0.0)
+    assert flow.channel(4)?.count == shed.z.count { z => z == .Some(1.0) }
+    assert (try flow.watershed(3)) is .Err(.Unmeasured(_))
+}
+
+test "water always runs down to an open outlet and only grows" (mut tape: std.Tape) {
+    for _ in 0..10 {
+        let g = kit.random(mut tape, 8, 7, 6, 10)
+        let flow = g.flow()?
+        for start in 0..g.z.len() {
+            let at = start
+            while flow.channels[at] is .Some(here) && here.next is .Some(hop) {
+                let below = flow.channel(hop.to)?
+                assert height(flow.filled.z[hop.to]) <= height(flow.filled.z[at]) && below.count > here.count && below.order >= here.order
+                at = hop.to
+            }
+            if flow.channels[start] is .Some(channel) { assert g.drains_freely(at) && channel.outlet == at }
+        }
+    }
+}
+
+test "empty ground has no outlets" {
+    let g = kit.nine("- - - - - - - - -")
+    let flow = g.flow()?
+    assert flow.downstream.is_empty() && flow.report(g).largest is .None && flow.layer(.Basin) == g
+}
+
+test "a trace follows the filled ground to its outlet" {
+    let flow = kit.kettles().flow()?
+    let trace = flow.trace(12)?
+    assert trace.cells[0] == 12 && trace.cells[trace.cells.len() - 1] == 14 && trace.length > 10.0 && trace.drop == 3.0
+    assert std.json.encode(flow.collect([trace])).contains("\"LineString\"") && std.json.encode(flow.collect([flow.trace(14)?])).contains("\"Point\"")
+}
+
+test "streams cover every busy link once, each at one order" {
+    let flow = kit.kettles().flow()?
+    for least in [1u64, 2, 4, 8, 36] {
+        let used: Vec<u64> = Vec.filled(flow.channels.len(), 0)
+        for reach in flow.streams(least)? {
+            assert reach.cells.len() > 1 && reach.length > 0.0 && reach.drop >= 0.0
+            for i in 1..reach.cells.len() {
+                let from = flow.channel(reach.cells[i - 1])?
+                assert from.next is .Some(hop) && hop.to == reach.cells[i] && from.order == flow.channel(reach.cells[0])?.order
+                used[reach.cells[i - 1]] += 1
+            }
+        }
+        for cell in 0..used.len() {
+            let busy = flow.channels[cell] is .Some(c) && c.count >= least && c.next is .Some(_)
+            assert used[cell] == (if busy { 1 } else { 0 })
+        }
+    }
+}
+
+test "the stream limit is inclusive and an outlet alone is no stream" {
+    let flow = kit.grid(4, "4 3 2 1", kit.Spot { cell: 2.0, west: 10.0, south: 80.0 }).flow()?
+    let text = std.json.encode(flow.collect(flow.streams(2)?))
+    assert text.contains("\"from\":2,\"to\":4") && text.contains("\"length\":4.0,\"drop\":2.0") && flow.streams(4)?.is_empty()
+    assert (try flow.streams(0)) is .Err(.NoThreshold) && (try kit.nine("1 2 3 4 - 6 7 8 9").flow()?.trace(4)) is .Err(.Unmeasured(_))
+}
+
+fn pool(g: Grid, flood: Flood, stage: f64) -> Grid { flood.pool(g, Height(stage)) }
+
+test "a hollow joins the water when its sill goes under" {
+    let g = kit.lock()
+    let flood = g.connected_water(.None)?
+    assert flood.level.z[8] == .Some(5.0) && flood.level.z[9] == .Some(7.0)
+    assert pool(g, flood, 4.0).z[5..9] == kit.heights("4 2 - -")[..] && pool(g, flood, 5.0).z[5..10] == kit.heights("5 3 0 4 -")[..]
+    for i in 1..flood.order.len() { assert height(flood.level.z[flood.order[i]]) >= height(flood.level.z[flood.order[i - 1]]) }
+}
+
+test "water can start inside the hollow" {
+    let g = kit.lock()
+    let flood = g.connected_water(.Some(8))?
+    assert flood.level.z[8] == .Some(1.0) && flood.level.z[5] == .Some(5.0)
+    assert pool(g, flood, 1.0).heights() == [0.0] && pool(g, flood, 0.0).heights().is_empty()
+}
+
+test "a corner or a gap does not leak through a dam" {
+    let g = kit.grid(3, "0 9 9 9 1 - 9 9 9")
+    assert g.filled().z[4] == .Some(1.0) && g.connected_water(.None)?.level.z[4] == .Some(9.0)
+    let cut = kit.square("0 - - 2")
+    assert cut.connected_water(.Some(0))?.level.z[3] is .None && cut.connected_water(.None)?.level.z[3] == .Some(2.0)
+}
+
+test "water needs a measured source or a measured edge" {
+    let g = kit.nine("- - - - 1 - - - -")
+    assert (try g.connected_water(.Some(0))) is .Err(.Unmeasured(_)) && (try g.connected_water(.None)) is .Err(.NoInlet)
+    assert g.connected_water(.Some(4))?.order.len() == 1
+}
+
+test "stages count blocked hollows and cells that just touch the water" {
+    let g = kit.lock()
+    let storage = g.connected_water(.None)?.storage(g, kit.levels("-1 0 4 5 7")?)
+    let s = storage.stages
+    assert s[0].cells == 0 && s[0].max_depth == 0.0 && s[1].cells == 1 && s[1].volume == 0.0
+    assert s[2].cells == 2 && s[2].isolated == 1 && s[2].volume == 24.0 && s[3].cells == 4 && s[3].isolated == 0 && s[3].volume == 48.0
+    assert s[4].cells == 5 && s[4].max_depth == 7.0 && s[4].volume == 80.0
+}
+
+fn capacity(g: Grid, source: Option<u64>, volume: f64) -> Capacity fails { Refusal } { g.connected_water(source)?.capacity(g, Volume(volume))? }
+
+test "between two events the volume grows in a straight line" {
+    let start = capacity(kit.lock(), .None, 12.0)?
+    assert start.stage == 2.5 && start.volume == 12.0 && start.before == 12.0 && start.cells == 2 && start.status is .Interpolated
+    let high = capacity(kit.lock(), .None, 49.0)?
+    assert high.stage == 5.0625 && high.cells == 4 && capacity(kit.lock(), .None, 180.0)?.stage == 10.0
+}
+
+test "an opening hollow makes the volume jump" {
+    for volume in [32.0f64, 33.25, 40.0, 48.0] {
+        let found = capacity(kit.lock(), .None, volume)?
+        assert found.stage == 5.0 && found.before == 32.0 && found.volume == 48.0
+        assert found.status == (if volume < 48.0 { .Jump } else { .Threshold })
+    }
+    let inner = capacity(kit.lock(), .Some(7), 1.0)?
+    assert inner.stage == 5.0 && inner.before == 0.0 && inner.volume == 48.0 && inner.status is .Jump && inner.cells == 4
+}
+
+test "a volume above the supported heights is refused" {
+    let g = kit.square("1000000 1000000 1000000 1000000")
+    for volume in [1.0f64, 1e30] { assert (try capacity(g, .None, volume)) is .Err(.TooMuchWater) }
+    assert Volume.check(0.0) is .None && Volume.check(-1.0) is .None
+}
+
+test "decimal volumes right at a threshold are recognized" {
+    let g = kit.grid(3, "0 0.1 0.2")
+    let exact = capacity(g, .None, 0.3)?
+    assert exact.status is .Threshold && exact.stage == 0.2 && exact.cells == 3
+    assert capacity(g, .None, 0.30000001)?.status is .Interpolated && capacity(g, .None, 0.29999999)?.status is .Interpolated
+}

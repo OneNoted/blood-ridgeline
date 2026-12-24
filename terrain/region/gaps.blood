@@ -1,0 +1,82 @@
+namespace terrain
+
+@derive(Copy, Eq, std.Enum)
+pub enum GapKind { Small, Large, Edge }
+
+pub struct Gaps {
+    pub patches: Patches
+    pub kinds: Vec<GapKind> = []
+}
+
+@derive(Copy, Eq, std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct GapReport {
+    pub missing: u64 = 0
+    pub edge_groups: u64 = 0
+    pub edge_cells: u64 = 0
+    pub enclosed_groups: u64 = 0
+    pub largest_enclosed: u64 = 0
+    pub eligible_groups: u64 = 0
+    pub eligible_cells: u64 = 0
+}
+
+pub fn Grid.gaps(g: Grid, largest: u64) -> Gaps fails { Refusal } {
+    if largest == 0 { fail .GapSize }
+    let patches = Patches.of(g.frame, [z is .None for z in g.z])
+    let kinds: Vec<GapKind> = []
+    for patch in patches.list {
+        kinds.push(if patch.cells.any({ cell => g.frame.on_edge(cell) }) { .Edge } else if patch.cells.len() <= largest { .Small } else { .Large })
+    }
+    Gaps { patches: move patches, kinds }
+}
+
+pub fn Gaps.report(gaps: Gaps) -> GapReport {
+    let report = GapReport {}
+    for i in 0..gaps.kinds.len() {
+        let cells = gaps.patches.list[i].cells.len()
+        report.missing += cells
+        if gaps.kinds[i] is .Edge {
+            report.edge_groups += 1
+            report.edge_cells += cells
+            continue
+        }
+        report.enclosed_groups += 1
+        report.largest_enclosed = std.num.max(report.largest_enclosed, cells)
+        if gaps.kinds[i] is .Small {
+            report.eligible_groups += 1
+            report.eligible_cells += cells
+        }
+    }
+    report
+}
+
+pub fn Gaps.labels(gaps: Gaps) -> Grid {
+    let labels = Grid { frame: gaps.patches.frame, z: Vec.filled(gaps.patches.owner.len(), .Some(0.0)) }
+    for patch in gaps.patches.list { for cell in patch.cells { labels.z[cell] = .Some(patch.label().to_f64()) } }
+    labels
+}
+
+pub fn Gaps.mask(gaps: Gaps) -> Grid {
+    let mask = Grid { frame: gaps.patches.frame, z: Vec.filled(gaps.patches.owner.len(), .Some(0.0)) }
+    for i in 0..gaps.kinds.len() {
+        for cell in gaps.patches.list[i].cells { mask.z[cell] = .Some((gaps.kinds[i].index() + 1).to_f64()) }
+    }
+    mask
+}
+
+pub fn Grid.steps_to_data(g: Grid) -> Grid {
+    let steps = g.map { _ => 0.0 }
+    let queue = [cell for cell in 0..g.z.len() if g.z[cell] is .Some(_)]
+    let head: u64 = 0
+    while head < queue.len() {
+        let here = steps.z[queue[head]] ?? 0.0
+        for side in SIDES {
+            let .Some(next) = g.frame.neighbor(queue[head], side) else { continue }
+            if steps.z[next] is .Some(_) { continue }
+            steps.z[next] = .Some(here + 1.0)
+            queue.push(next)
+        }
+        head += 1
+    }
+    steps
+}

@@ -1,0 +1,50 @@
+namespace terrain
+
+@derive(Copy, Eq, std.Json)
+pub struct Station {
+    pub d: f64
+    pub x: f64
+    pub y: f64
+    pub z: Option<f64>
+}
+
+@derive(std.Json)
+pub struct Profile {
+    pub length: f64
+    pub unknown: f64 = 0.0
+    pub ascent: f64 = 0.0
+    pub descent: f64 = 0.0
+    pub samples: Vec<Station> = []
+}
+
+priv fn Profile.visit(mut path: Profile, f: Frame, line: Section, t: f64, z: Option<f64>) {
+    let p = line.point(f, t)
+    let d = t * line.length
+    if path.samples.len() > 0 {
+        let last = path.samples[path.samples.len() - 1]
+        if d <= last.d { return }
+        if last.z is .Some(before) && z is .Some(now) {
+            if now > before { path.ascent += now - before } else { path.descent += before - now }
+        } else { path.unknown += d - last.d }
+    }
+    path.samples.push(Station { d, x: p.x, y: p.y, z })
+}
+
+pub fn Grid.profile(g: Grid, from: u64, to: u64) -> Profile fails { Refusal } {
+    let f = g.frame
+    f.planar()?
+    let line = f.section(from, to)
+    let path = Profile { length: line.length }
+    path.visit(f, line, 0.0, g.z[from])
+    let walk = line.walk(g, from)
+    while walk.next(line, g) is .Some(span) {
+        let middle = (span.start + span.end) * 0.5
+        let turn = if span.arc() is .Some(arc) && arc.turn() is .Some(share) { snapped(2.0 * share, 1e-10) * 0.5 } else { 0.0 }
+        let crest = span.arc().map { move arc => arc.at(turn) }
+        if turn > 0.0 && turn < 0.5 { path.visit(f, line, span.time(turn), crest) }
+        path.visit(f, line, middle, span.middle)
+        if turn > 0.5 && turn < 1.0 { path.visit(f, line, span.time(turn), crest) }
+        path.visit(f, line, span.end, span.right)
+    }
+    path
+}

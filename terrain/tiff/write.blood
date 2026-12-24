@@ -1,0 +1,88 @@
+namespace tiff
+
+const STRIP_BYTES: u64 = 8192
+const GAP: str = "-9999999\0"
+
+priv fn key_directory(crs: terrain.Reference) -> Vec<u64> {
+    let keys: Vec<u64> = []
+    let (model, code_key, code): (u64, u64, Option<u16>) = match crs {
+        .Local => (UNDEFINED, 0, .None),
+        .Projected { epsg } => (1, PROJECTED_KEY, epsg),
+        .Geographic { epsg } => (2, GEOGRAPHIC_KEY, epsg),
+    }
+    if model != UNDEFINED { keys.append_copy([MODEL_KEY, 0, 1, model]) }
+    keys.append_copy([RASTER_KEY, 0, 1, 1])
+    if code is .Some(epsg) { keys.append_copy([code_key, 0, 1, epsg.to_u64()]) }
+    let directory: Vec<u64> = [1, 1, 0, keys.len() / 4]
+    directory.append_copy(keys)
+    directory
+}
+
+priv fn put_doubles(mut out: std.bytes.Bytes, values: [f64]) -> u64 {
+    let start = out.len()
+    for value in values { out.push_u64_le(value.to_bits()) }
+    start
+}
+
+priv fn put_longs(mut out: std.bytes.Bytes, tag: u64, values: Vec<u64>) -> Field {
+    if values.len() == 1 { return Field { tag, kind: LONG, count: 1, at: values[0] } }
+    let at = out.len()
+    for value in values { out.push_u32_le(value.to_u32()) }
+    Field { tag, kind: LONG, count: values.len(), at }
+}
+
+pub fn write(grid: terrain.Grid) -> std.bytes.Bytes {
+    let f = grid.frame
+    let strip_rows = std.num.clamp(STRIP_BYTES / (f.cols * 8), 1, f.rows)
+    let strip_cells = strip_rows * f.cols
+    let out = std.bytes.Bytes.with_capacity(1024 + 8 * grid.z.len())
+    out.push_str("II")
+    out.push_u16_le(42)
+    out.push_u32_le(0)
+    let starts: Vec<u64> = []
+    let lengths: Vec<u64> = []
+    let gap: f64 = -9999999.0
+    for i in 0..grid.z.len() {
+        if i % strip_cells == 0 {
+            starts.push(out.len())
+            lengths.push(8 * std.num.min(strip_cells, grid.z.len() - i))
+        }
+        out.push_u64_le((grid.z[i] ?? gap).to_bits())
+    }
+    let scale = put_doubles(mut out, [f.cell, f.cell, 0.0])
+    let tie = put_doubles(mut out, [0.0, f.rows.to_f64(), 0.0, f.west, f.south, 0.0])
+    let offsets = put_longs(mut out, STRIP_OFFSETS, starts)
+    let sizes = put_longs(mut out, STRIP_LENGTHS, lengths)
+    let keys = key_directory(f.crs)
+    let key_start = out.len()
+    for key in keys { out.push_u16_le(key.to_u16()) }
+    let gap_start = out.len()
+    out.push_str(GAP)
+    if out.len() % 2 == 1 { out.push_byte(0) }
+    let fields = [
+        Field { tag: WIDTH, kind: LONG, count: 1, at: f.cols },
+        Field { tag: HEIGHT, kind: LONG, count: 1, at: f.rows },
+        Field { tag: BITS, kind: SHORT, count: 1, at: 64 },
+        Field { tag: COMPRESSION, kind: SHORT, count: 1, at: 1 },
+        Field { tag: PHOTOMETRIC, kind: SHORT, count: 1, at: 1 },
+        offsets,
+        Field { tag: BANDS, kind: SHORT, count: 1, at: 1 },
+        Field { tag: STRIP_ROWS, kind: LONG, count: 1, at: strip_rows },
+        sizes,
+        Field { tag: SAMPLE_FORMAT, kind: SHORT, count: 1, at: 3 },
+        Field { tag: PIXEL_SCALE, kind: DOUBLE, count: 3, at: scale },
+        Field { tag: TIEPOINT, kind: DOUBLE, count: 6, at: tie },
+        Field { tag: GEO_KEYS, kind: SHORT, count: keys.len(), at: key_start },
+        Field { tag: NO_DATA, kind: TEXT, count: GAP.len(), at: gap_start },
+    ]
+    out.put_u32_le(4, out.len().to_u32())
+    out.push_u16_le(fields.len().to_u16())
+    for field in fields {
+        out.push_u16_le(field.tag.to_u16())
+        out.push_u16_le(field.kind.to_u16())
+        out.push_u32_le(field.count.to_u32())
+        out.push_u32_le(field.at.to_u32())
+    }
+    out.push_u32_le(0)
+    out
+}

@@ -1,0 +1,90 @@
+namespace terrain
+
+pub const MAX_LEVELS: u64 = 256
+
+@derive(Eq)
+pub struct Levels { priv heights: Vec<f64> }
+
+@derive(Eq, std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct Level {
+    pub height: f64
+    pub below: u64
+    pub equal: u64
+    pub above: u64
+    pub below_area: f64
+    pub equal_area: f64
+    pub above_area: f64
+    pub fill: f64
+    pub cut: f64
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct Hypsometry {
+    pub measured_area: f64
+    pub unknown_area: f64
+    pub levels: Vec<Level>
+}
+
+pub fn Levels.of(heights: Vec<f64>) -> Levels fails { Refusal } {
+    if heights.is_empty() || heights.len() > MAX_LEVELS { fail .Levels }
+    for i in 0..heights.len() {
+        if !(heights[i].abs() <= MAX_HEIGHT) || (i > 0 && heights[i] <= heights[i - 1]) { fail .Levels }
+    }
+    Levels { heights: heights.clone() }
+}
+
+pub fn Levels.view_of(levels: Levels) -> [f64] { levels.heights }
+
+pub fn count_up_to(ordered: [f64], z: f64) -> u64 { ordered.partition_point { height => height <= z } }
+
+priv fn fills(levels: [f64], heights: Vec<f64>) -> Vec<f64> {
+    let volume = Total {}
+    let next: u64 = 0
+    let last = levels[0]
+    let result: Vec<f64> = []
+    for level in levels {
+        volume.add((level - last) * next.to_f64())
+        while next < heights.len() && heights[next] <= level {
+            volume.add(level - heights[next])
+            next += 1
+        }
+        result.push(volume.sum)
+        last = level
+    }
+    result
+}
+
+priv fn upside_down(heights: [f64]) -> Vec<f64> {
+    let flipped = [-z for z in heights]
+    flipped.reverse()
+    flipped
+}
+
+pub fn Grid.hypsometry(g: Grid, levels: Levels) -> Hypsometry fails { Refusal } {
+    g.frame.planar()?
+    let area = g.frame.cell_area()
+    let heights = g.heights()
+    heights.sort()
+    let planes: [f64] = levels.heights
+    let fill = fills(planes, heights)
+    let cut = fills(upside_down(planes), upside_down(heights))
+    let results: Vec<Level> = []
+    for i in 0..planes.len() {
+        let up_to = count_up_to(heights, planes[i])
+        let equal: u64 = 0
+        while equal < up_to && heights[up_to - 1 - equal] == planes[i] { equal += 1 }
+        let below = up_to - equal
+        let above = heights.len() - up_to
+        results.push(Level {
+            height: planes[i], below, equal, above,
+            below_area: below.to_f64() * area, equal_area: equal.to_f64() * area, above_area: above.to_f64() * area,
+            fill: fill[i] * area, cut: cut[planes.len() - 1 - i] * area,
+        })
+    }
+    let measured = heights.len()
+    Hypsometry { measured_area: measured.to_f64() * area, unknown_area: (g.z.len() - measured).to_f64() * area, levels: results }
+}
+
+pub fn Grid.bands(g: Grid, levels: Levels) -> Grid { g.map { z => count_up_to(levels.heights, z).to_f64() } }

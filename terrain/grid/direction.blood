@@ -1,0 +1,35 @@
+namespace terrain
+
+pub const ROOT_TWO: f64 = 1.4142135623730951
+
+@derive(Copy, Eq, std.Enum)
+pub enum Direction { East, SouthEast, South, SouthWest, West, NorthWest, North, NorthEast }
+
+pub const AROUND: [Direction; 8] = [.East, .SouthEast, .South, .SouthWest, .West, .NorthWest, .North, .NorthEast]
+pub const SIDES: [Direction; 4] = [.East, .South, .West, .North]
+
+pub fn Direction.turned(d: Direction, eighths: u64) -> Direction { AROUND[(d.index() + eighths) % 8] }
+
+pub fn Direction.opposite(d: Direction) -> Direction { d.turned(4) }
+
+pub fn Direction.is_diagonal(d: Direction) -> bool { d.index() % 2 == 1 }
+
+pub fn Direction.run(d: Direction) -> f64 { if d.is_diagonal() { ROOT_TWO } else { 1.0 } }
+
+pub fn Direction.bit(d: Direction) -> u64 { 1 << d.index() }
+
+pub fn Direction.columns(d: Direction) -> i64 {
+    match d {
+        .East | .SouthEast | .NorthEast => 1,
+        .West | .SouthWest | .NorthWest => -1,
+        .North | .South => 0,
+    }
+}
+
+pub fn Direction.rows(d: Direction) -> i64 {
+    match d {
+        .South | .SouthEast | .SouthWest => 1,
+        .North | .NorthEast | .NorthWest => -1,
+        .East | .West => 0,
+    }
+}

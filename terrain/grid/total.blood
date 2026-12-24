@@ -1,0 +1,44 @@
+namespace terrain
+
+@derive(Copy, Eq)
+pub struct Total {
+    pub sum: f64 = 0.0
+    error: f64 = 0.0
+}
+
+pub fn Total.add(mut t: Total, amount: f64) {
+    let corrected = amount - t.error
+    let next = t.sum + corrected
+    t.error = (next - t.sum) - corrected
+    t.sum = next
+}
+
+@derive(Copy, Eq)
+pub struct Summary {
+    pub count: u64 = 0
+    pub lowest: u64 = 0
+    pub highest: u64 = 0
+    pub minimum: f64 = std.f64.INFINITY
+    pub maximum: f64 = std.f64.NEG_INFINITY
+    pub mean: f64 = 0.0
+    squares: f64 = 0.0
+}
+
+pub fn Summary.add(mut s: Summary, value: f64, id: u64) {
+    if value < s.minimum {
+        s.minimum = value
+        s.lowest = id
+    }
+    if value > s.maximum {
+        s.maximum = value
+        s.highest = id
+    }
+    s.count += 1
+    let delta = value - s.mean
+    s.mean += delta / s.count.to_f64()
+    s.squares += delta * (value - s.mean)
+}
+
+pub fn Summary.deviation(s: Summary) -> f64 { (s.squares / s.count.to_f64()).sqrt() }
+
+pub fn Summary.reach(s: Summary) -> f64 { s.maximum.abs().max(s.minimum.abs()) }

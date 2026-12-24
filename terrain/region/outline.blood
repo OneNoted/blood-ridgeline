@@ -1,0 +1,131 @@
+namespace terrain
+
+@derive(Copy, Eq)
+struct Wall {
+    cell: u64
+    heading: Direction
+}
+
+pub struct Ring {
+    pub corners: Vec<u64> = []
+    pub area: f64 = 0.0
+}
+
+pub struct Outline {
+    pub rim: Ring = Ring {}
+    pub holes: Vec<Ring> = []
+}
+
+@derive(std.Json)
+pub struct PatchReport {
+    patch: u64
+    cells: u64
+    holes: u64
+    area: Option<f64>
+    perimeter: Option<f64>
+    centroid: Vec<f64>
+    min: f64
+    max: f64
+    mean: f64
+    @std.Json(omit_empty) target: Option<u64>
+}
+
+priv fn Patches.holds(patches: Patches, part: u64, cell: Option<u64>) -> bool {
+    if cell is .Some(inside) { patches.owner[inside] == .Some(part) } else { false }
+}
+
+priv fn corner_before(f: Frame, wall: Wall) -> u64 {
+    let northwest = wall.cell + f.row(wall.cell)
+    match wall.heading {
+        .South => northwest,
+        .West => northwest + 1,
+        .North => northwest + f.cols + 2,
+        _ => northwest + f.cols + 1,
+    }
+}
+
+priv fn Patches.next_wall(patches: Patches, part: u64, wall: Wall) -> Wall {
+    let across = patches.frame.neighbor(wall.cell, wall.heading.turned(1))
+    if across is .Some(cell) && patches.holds(part, across) { return Wall { cell, heading: wall.heading.turned(2) } }
+    let ahead = patches.frame.neighbor(wall.cell, wall.heading)
+    if ahead is .Some(cell) && patches.holds(part, ahead) { return Wall { cell, heading: wall.heading } }
+    Wall { cell: wall.cell, heading: wall.heading.turned(6) }
+}
+
+priv fn Patches.follow(patches: Patches, part: u64, first: Wall, mut seen: Vec<u64>) -> Ring {
+    let f = patches.frame
+    let ring = Ring {}
+    let wall = first
+    loop {
+        seen[wall.cell] |= wall.heading.bit()
+        match wall.heading {
+            .South => ring.area -= f.col(wall.cell).to_f64(),
+            .North => ring.area += (f.col(wall.cell) + 1).to_f64(),
+            _ => {},
+        }
+        let next = patches.next_wall(part, wall)
+        if next.heading != wall.heading { ring.corners.push(corner_before(f, next)) }
+        if next == first { break }
+        wall = next
+    }
+    ring
+}
+
+pub fn Patches.outline(patches: Patches, part: u64) -> Outline {
+    let outline = Outline {}
+    let seen: Vec<u64> = Vec.filled(patches.owner.len(), 0)
+    for cell in patches.list[part].cells {
+        for heading in SIDES {
+            let outside = patches.frame.neighbor(cell, heading.turned(2))
+            if seen[cell] & heading.bit() != 0 || patches.holds(part, outside) { continue }
+            let ring = patches.follow(part, Wall { cell, heading }, mut seen)
+            if ring.area > 0.0 { outline.rim = move ring } else { outline.holes.push(move ring) }
+        }
+    }
+    outline
+}
+
+priv fn centroid(f: Frame, patch: Patch) -> Vec<f64> {
+    let across: u64 = 0
+    let down: u64 = 0
+    for cell in patch.cells {
+        across += f.col(cell)
+        down += f.row(cell)
+    }
+    let count = patch.cells.len().to_f64()
+    [f.west + (across.to_f64() / count + 0.5) * f.cell, f.north() - (down.to_f64() / count + 0.5) * f.cell]
+}
+
+priv fn Ring.positions(ring: Ring, f: Frame) -> Vec<Vec<f64>> {
+    let stride = f.cols + 1
+    let count = ring.corners.len()
+    let positions: Vec<Vec<f64>> = []
+    for i in 0..=count {
+        let corner = ring.corners[i % count]
+        positions.push([f.west + (corner % stride).to_f64() * f.cell, f.south + (f.rows - corner / stride).to_f64() * f.cell])
+    }
+    positions
+}
+
+pub fn Grid.outlines(g: Grid, mask: Vec<bool>, target: Option<u64>) -> geojson.Collection<PatchReport> {
+    let f = g.frame
+    let patches = Patches.of(f, mask)
+    let flat = (try f.planar()).is_ok()
+    let features: Vec<geojson.Feature<PatchReport>> = []
+    for part in 0..patches.list.len() {
+        let patch = patches.list[part]
+        let outline = patches.outline(part)
+        let heights = patch.summary(g)
+        let properties = PatchReport {
+            patch: patch.label(), cells: heights.count, holes: outline.holes.len(),
+            area: if flat { .Some(heights.count.to_f64() * f.cell_area()) } else { .None },
+            perimeter: if flat { .Some(patch.sides.to_f64() * f.cell) } else { .None },
+            centroid: centroid(f, patch), min: heights.minimum, max: heights.maximum, mean: heights.mean,
+            target: if target is .Some(cell) { .Some(cell + 1) } else { .None },
+        }
+        let rings: Vec<Vec<Vec<f64>>> = [outline.rim.positions(f)]
+        for hole in outline.holes { rings.push(hole.positions(f)) }
+        features.push(.Feature { properties, geometry: .Polygon(move rings) })
+    }
+    geojson.collection(f.crs, move features)
+}

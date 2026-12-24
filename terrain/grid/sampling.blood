@@ -1,0 +1,48 @@
+namespace terrain
+
+@derive(Copy, Eq, cli.Value, std.Json)
+@std.Json(rename_all: "lowercase")
+pub enum Sampling { Linear, Nearest }
+
+pub fn snapped(value: f64, slack: f64) -> f64 {
+    let whole = value.round()
+    if (value - whole).abs() <= slack { whole } else { value }
+}
+
+pub fn cells_between(origin: f64, position: f64, cell: f64) -> f64 {
+    let slack = 4.5e-16 * position.abs().max(origin.abs()).max(cell) / cell
+    snapped(2.0 * (position - origin) / cell, 2.0 * slack) * 0.5
+}
+
+priv fn blend(a: Option<f64>, b: Option<f64>, t: f64) -> Option<f64> {
+    if t == 0.0 { return a }
+    if t == 1.0 { return b }
+    let .Some(from) = a else { return .None }
+    let .Some(to) = b else { return .None }
+    .Some((from + (to - from) * t).clamp(from.min(to), from.max(to)))
+}
+
+pub fn Grid.bilinear(g: Grid, col: f64, row: f64) -> Option<f64> {
+    let cols = g.frame.cols
+    let x = col.clamp(0.0, (cols - 1).to_f64())
+    let y = row.clamp(0.0, (g.frame.rows - 1).to_f64())
+    let left = x.floor().to_u64()
+    let top = y.floor().to_u64()
+    let right = std.num.min(left + 1, cols - 1)
+    let bottom = std.num.min(top + 1, g.frame.rows - 1)
+    let across = x - left.to_f64()
+    let upper = blend(g.z[top * cols + left], g.z[top * cols + right], across)
+    let lower = blend(g.z[bottom * cols + left], g.z[bottom * cols + right], across)
+    blend(upper, lower, y - top.to_f64())
+}
+
+pub fn Grid.height_at(g: Grid, p: Point, by: Sampling) -> Option<f64> fails { Refusal } {
+    let f = g.frame
+    if !f.contains(p) { fail .OffMap(p) }
+    let x = cells_between(f.west, p.x, f.cell)
+    let y = f.rows.to_f64() - cells_between(f.south, p.y, f.cell)
+    if by is .Linear { return g.bilinear(x - 0.5, y - 0.5) }
+    let col = std.num.min(x.floor().to_u64(), f.cols - 1)
+    let row = std.num.min(y.floor().to_u64(), f.rows - 1)
+    g.z[row * f.cols + col]
+}

@@ -1,0 +1,126 @@
+namespace terrain
+
+pub const LARGEST_REPAIR: u64 = 4096
+
+const MOST_STEPS: u64 = 768
+
+pub struct Repair {
+    pub grid: Grid
+    pub report: RepairReport
+}
+
+@derive(Copy, Eq, std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct RepairReport {
+    pub groups: u64
+    pub cells: u64
+    pub iterations: u64 = 0
+    pub cell_updates: u64 = 0
+    pub max_defect: f64 = 0.0
+}
+
+struct Unknown {
+    around: [Option<u64>; 4]
+    rim: f64
+}
+
+struct Membrane {
+    rim: Summary = Summary {}
+    unknowns: Vec<Unknown> = []
+}
+
+priv fn membrane(grid: Grid, patch: Patch, place: Vec<u64>) -> Membrane {
+    let system = Membrane {}
+    for cell in patch.cells {
+        let unknown = Unknown { around: [.None, .None, .None, .None], rim: 0.0 }
+        for i in 0..4 {
+            let .Some(next) = grid.frame.neighbor(cell, SIDES[i]) else { continue }
+            if grid.z[next] is .Some(z) {
+                unknown.rim += z
+                system.rim.add(z, next)
+            } else { unknown.around[i] = .Some(place[next]) }
+        }
+        system.unknowns.push(unknown)
+    }
+    system
+}
+
+priv fn stretch(system: Membrane, heights: Vec<f64>) -> Vec<f64> {
+    let pull: Vec<f64> = []
+    for i in 0..heights.len() {
+        let value = 4.0 * heights[i]
+        for next in system.unknowns[i].around { if next is .Some(j) { value -= heights[j] } }
+        pull.push(value)
+    }
+    pull
+}
+
+priv fn dot(a: Vec<f64>, b: Vec<f64>) -> f64 {
+    let sum: f64 = 0.0
+    for i in 0..a.len() { sum += a[i] * b[i] }
+    sum
+}
+
+priv fn relax(system: Membrane, mut report: RepairReport) -> Vec<f64> fails { Refusal } {
+    let n = system.unknowns.len()
+    let residual: Vec<f64> = []
+    for unknown in system.unknowns {
+        let fixed: f64 = 0.0
+        for next in unknown.around { if next is .None { fixed += 1.0 } }
+        residual.push(unknown.rim - fixed * system.rim.mean)
+    }
+    let heights: Vec<f64> = Vec.filled(n, 0.0)
+    let direction = residual.clone()
+    let norm = dot(residual, residual)
+    let steps: u64 = 0
+    while norm > 1e-16 {
+        if steps == MOST_STEPS { fail .Unsettled }
+        steps += 1
+        let pull = stretch(system, direction)
+        let alpha = norm / dot(direction, pull)
+        for i in 0..n {
+            heights[i] += alpha * direction[i]
+            residual[i] -= alpha * pull[i]
+        }
+        let next = dot(residual, residual)
+        let beta = next / norm
+        for i in 0..n { direction[i] = residual[i] + beta * direction[i] }
+        norm = next
+    }
+    report.iterations += steps
+    report.cell_updates += steps * n
+    heights
+}
+
+priv fn defect(grid: Grid, cell: u64) -> f64 {
+    let around: f64 = 0.0
+    for side in SIDES { if grid.frame.neighbor(cell, side) is .Some(next) { around += grid.z[next] ?? 0.0 } }
+    ((grid.z[cell] ?? 0.0) - 0.25 * around).abs()
+}
+
+pub fn Grid.repair(g: Grid, largest: u64) -> Repair fails { Refusal } {
+    g.frame.planar()?
+    if largest == 0 || largest > LARGEST_REPAIR { fail .RepairSize }
+    let gaps = g.gaps(largest)?
+    let found = gaps.report()
+    let report = RepairReport { groups: found.eligible_groups, cells: found.eligible_cells }
+    let filled = g.clone()
+    let place: Vec<u64> = Vec.filled(g.z.len(), 0)
+    for k in 0..gaps.kinds.len() {
+        if gaps.kinds[k] != .Small { continue }
+        let patch = gaps.patches.list[k]
+        for i in 0..patch.cells.len() { place[patch.cells[i]] = i }
+        let system = membrane(g, patch, place)
+        let heights = relax(system, mut report)?
+        for i in 0..patch.cells.len() {
+            filled.z[patch.cells[i]] = .Some((heights[i] + system.rim.mean).clamp(system.rim.minimum, system.rim.maximum))
+        }
+        for cell in patch.cells { report.max_defect = report.max_defect.max(defect(filled, cell)) }
+        if report.max_defect > 1e-7 { fail .Unsettled }
+    }
+    Repair { grid: move filled, report }
+}
+
+pub fn Repair.estimates(repair: Repair, survey: Grid) -> Grid {
+    Grid { frame: survey.frame, z: [if survey.z[cell] is .None { repair.grid.z[cell] } else { Option<f64>.None } for cell in 0..survey.z.len()] }
+}

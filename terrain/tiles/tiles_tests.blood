@@ -1,0 +1,109 @@
+namespace tiles
+
+fn tile(x: f64, y: f64, text: str) -> terrain.Grid { kit.grid(2, text, kit.Spot { cell: 2.0, west: x, south: y }) }
+
+fn merge(grids: Vec<terrain.Grid>, by: Policy) -> terrain.Grid fails { terrain.Refusal } { Tiles.arrange(grids.clone())?.merge(by)? }
+
+fn chain() -> Vec<terrain.Grid> { [tile(0.0, 0.0, "0 1 2 4"), tile(2.0, 0.0, "5 6 8 9"), tile(4.0, 0.0, "1 2 4 5")] }
+
+fn root_mean(squares: Option<f64>) -> f64 { squares ?? -1.0 }
+
+test "a tile in the northeast starts at the top row of the union" {
+    let joined = merge([kit.corner(), tile(6.0, -4.0, "40 60 26 35")], .Mean)?
+    assert joined.frame.cols == 3 && joined.frame.rows == 3 && joined.frame.west == 4.0 && joined.frame.south == -6.0
+    assert joined.z == kit.heights("- 40 60 10 23 35 30 - -")
+}
+
+test "every policy skips missing observations" {
+    let grids: Vec<terrain.Grid> = [kit.corner(), tile(4.0, -6.0, "- 15 60 42")]
+    assert merge(grids, .First)?.z == kit.heights("10 20 30 42") && merge(grids, .Last)?.z == kit.heights("10 15 60 42")
+    assert merge(grids, .Min)?.z == kit.heights("10 15 30 42") && merge(grids, .Max)?.z == kit.heights("10 20 60 42")
+}
+
+test "counts include a measured zero and tell a blank cell apart" {
+    let other = tile(10.0, -6.0, "0 1 2 3")
+    let count = merge([kit.corner(), other.clone(), other], .Count)?
+    assert count.frame.cols == 5 && count.z[3] == .Some(2.0) && count.z[1] == .Some(1.0)
+    assert count.z[2] == .Some(0.0) && count.z[6] == .Some(0.0)
+}
+
+test "strict joining accepts equal data and names a disagreement" {
+    assert merge([kit.corner(), tile(4.0, -6.0, "10 20 30 99")], .Strict)?.z[3] == .Some(99.0)
+    assert (try merge([kit.corner(), tile(4.0, -6.0, "10.00001 20 30 99")], .Strict)) is .Err(.Disagree(0))
+}
+
+test "a known reference spreads to local tiles and cannot disagree" {
+    let swedish = kit.corner()
+    swedish.frame.crs = .Projected(.Some(3006))
+    let german = kit.corner()
+    german.frame.crs = .Projected(.Some(32633))
+    assert merge([kit.corner(), swedish.clone(), kit.corner()], .First)?.frame.crs == .Projected(.Some(3006))
+    assert (try merge([kit.corner(), swedish, german], .First)) is .Err(.References)
+}
+
+test "tiles need one lattice, one spacing and a union that fits" {
+    let g = kit.corner()
+    assert (try merge([g.clone(), tile(4.5, -6.0, "1 2 3 4")], .Mean)) is .Err(.Lattice)
+    assert (try merge([g.clone(), tile(4.0, 100000000.0, "1 2 3 4")], .Mean)) is .Err(.Lattice)
+    assert (try merge([g.clone(), kit.grid(2, "1 2 3 4", kit.Spot { cell: 1.0, west: 4.0, south: -6.0 })], .Mean)) is .Err(.TileSpacing)
+    assert (try merge([g], .Mean)) is .Err(.TileCount)
+}
+
+test "repeated observations take the mean of all of them" {
+    assert merge([kit.corner(), kit.corner(), tile(4.0, -6.0, "- 5 0 -")], .Mean)?.z == kit.heights("10 15 20 -")
+}
+
+test "a chain ties its last tile to the first through a neighbor" {
+    let tiles = Tiles.arrange(chain())?
+    let fit = tiles.fit()
+    let report = fit.report()
+    assert report.pairs == 4 && fit.seams.len() == 2 && fit.groups == 1
+    assert kit.near(fit.offsets[0], 0.0) && kit.near(fit.offsets[1], -4.0) && kit.near(fit.offsets[2], 1.0)
+    assert kit.near(root_mean(report.residual_rms), 0.0) && kit.near(root_mean(report.raw_rms), 4.527692569)
+    let level = tiles.merge(.Level)?
+    assert kit.near(level.z[3] ?? 0.0, 3.0) && kit.near(level.z[7] ?? 0.0, 6.0)
+}
+
+test "the first tile sets the reference height" {
+    let grids = chain()
+    grids.reverse()
+    let level = merge(grids, .Level)?
+    assert kit.near(level.z[0] ?? 0.0, -1.0) && kit.near(level.z[3] ?? 0.0, 2.0)
+}
+
+test "uneven differences leave a residual" {
+    let report = Tiles.arrange([tile(0.0, 0.0, "0 1 0 -"), tile(0.0, 0.0, "3 6 - 6")])?.fit().report()
+    assert report.pairs == 2 && kit.near(report.tiles[1].add, -4.0)
+    assert kit.near(root_mean(report.residual_rms), 1.0) && kit.near(root_mean(report.raw_rms), 4.123105626)
+}
+
+test "tiles that overlap only in gaps are not connected" {
+    let grids: Vec<terrain.Grid> = [tile(0.0, 0.0, "0 - 0 -"), tile(0.0, 0.0, "- 6 - 6")]
+    let report = Tiles.arrange(grids.clone())?.fit().report()
+    assert report.groups == 2 && report.pairs == 0 && report.residual_rms is .None && report.raw_rms is .None
+    assert (try merge(grids, .Level)) is .Err(.Unconnected)
+}
+
+test "every group is anchored at its own first tile" {
+    let grids = chain()
+    let fit = Tiles.arrange([tile(10.0, -10.0, "1 2 3 4"), grids[2].clone(), grids[0].clone(), grids[1].clone()])?.fit()
+    assert fit.groups == 2 && fit.anchors[2] == 1 && fit.anchors[0] == 0
+    assert kit.near(fit.offsets[2], -1.0) && kit.near(fit.offsets[3], -5.0)
+}
+
+test "leveling refuses to push a height out of range" {
+    assert (try merge([tile(0.0, 0.0, "0 1000000 0 -"), tile(2.0, 0.0, "0 45 - -")], .Level)) is .Err(.LeveledAway(1))
+}
+
+test "leveling recovers the offsets of tiles cut from one ground" (mut tape: std.Tape) {
+    for _ in 0..10 {
+        let ground = kit.random(mut tape, 12, 6, 90, 10)
+        let grids: Vec<terrain.Grid> = []
+        for i in 0..4 {
+            let lift = tape.pick(40).to_f64() - 20.0
+            grids.push(ground.crop(i * 2, i % 2, 6, 5)?.map { z => z + lift })
+        }
+        let tiles = Tiles.arrange(move grids)?
+        assert tiles.fit().groups > 1 || kit.near(root_mean(tiles.fit().report().residual_rms), 0.0)
+    }
+}

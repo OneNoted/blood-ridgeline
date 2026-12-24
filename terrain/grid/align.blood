@@ -1,0 +1,84 @@
+namespace terrain
+
+pub type Share = f64 where self >= 0.0 && self <= 1.0
+
+@derive(Copy, Eq)
+pub enum Alignment { Nearest, Linear, Area { least: Share }, Coverage }
+
+struct Overlap {
+    start: u64
+    shares: Vec<f64> = []
+}
+
+priv fn overlaps(from: f64, size: f64, count: u64, to: f64, step: f64, wanted: u64) -> Vec<Overlap> {
+    let origin = cells_between(from, to, size)
+    let ratio = step / size
+    let end = count.to_f64()
+    let slack = 8e-16 * end
+    let found: Vec<Overlap> = []
+    for i in 0..wanted {
+        let left = snapped(origin + i.to_f64() * ratio, slack)
+        let right = snapped(origin + (i + 1).to_f64() * ratio, slack)
+        let base = to - from + i.to_f64() * step
+        let overlap = Overlap { start: left.clamp(0.0, end).floor().to_u64() }
+        for k in overlap.start..right.clamp(0.0, end).ceil().to_u64() {
+            let low = if k.to_f64() <= left { 0.0 } else { (k.to_f64() * size - base) / step }
+            let high = if (k + 1).to_f64() >= right { 1.0 } else { ((k + 1).to_f64() * size - base) / step }
+            overlap.shares.push((high - low).clamp(0.0, 1.0))
+        }
+        found.push(move overlap)
+    }
+    found
+}
+
+@derive(Copy)
+struct Footprint {
+    measured: f64
+    height: f64
+}
+
+priv fn footprint(g: Grid, across: Overlap, up: Overlap) -> Footprint {
+    let height = Total {}
+    let area = Total {}
+    for j in 0..up.shares.len() {
+        let row = g.frame.rows - 1 - up.start - j
+        for i in 0..across.shares.len() {
+            let .Some(z) = g.z[row * g.frame.cols + across.start + i] else { continue }
+            let weight = across.shares[i] * up.shares[j]
+            area.add(weight)
+            height.add(weight * z)
+        }
+    }
+    Footprint { measured: if area.sum > 1.0 - 1e-14 { 1.0 } else { area.sum }, height: height.sum / area.sum }
+}
+
+priv fn footprints(g: Grid, target: Frame, value: Footprint -> Option<f64>) -> Grid {
+    let f = g.frame
+    let columns = overlaps(f.west, f.cell, f.cols, target.west, target.cell, target.cols)
+    let rows = overlaps(f.south, f.cell, f.rows, target.south, target.cell, target.rows)
+    let result = Grid { frame: target }
+    for row in 0..target.rows {
+        for column in columns { result.z.push(value(footprint(g, column, rows[target.rows - 1 - row]))) }
+    }
+    result
+}
+
+priv fn resampled(g: Grid, target: Frame, by: Sampling) -> Grid {
+    Grid { frame: target, z: [g.height_at(target.center(cell), by) ?? .None for cell in 0..target.len()] }
+}
+
+pub fn Grid.aligned(g: Grid, target: Frame, by: Alignment) -> Grid fails { Refusal } {
+    target.check()?
+    g.frame.planar()?
+    target.planar()?
+    let _ = g.frame.crs.joined(target.crs)?
+    match by {
+        .Nearest => resampled(g, target, .Nearest),
+        .Linear => resampled(g, target, .Linear),
+        .Coverage => footprints(g, target) { spot => .Some(spot.measured) },
+        .Area { least } => footprints(g, target) { spot =>
+            if spot.measured == 0.0 || least - spot.measured > least * 1e-12 { .None }
+            else { .Some(spot.height.clamp(-MAX_HEIGHT, MAX_HEIGHT)) }
+        },
+    }
+}

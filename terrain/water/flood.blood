@@ -1,0 +1,99 @@
+namespace terrain
+
+@derive(Copy, Eq, Ord)
+struct Front {
+    cost: f64
+    cell: u64
+}
+
+struct Frontier { heap: std.BinaryHeap<std.Reverse<Front>> }
+
+priv fn frontier() -> Frontier { Frontier { heap: std.BinaryHeap.new() } }
+
+pub fn Frontier.offer(mut open: Frontier, cell: u64, cost: f64) { open.heap.push(std.Reverse.new(Front { cost, cell })) }
+
+pub fn Frontier.next(mut open: Frontier) -> Option<Front> {
+    let .Some(first) = open.heap.pop() else { return .None }
+    .Some(first.value)
+}
+
+pub struct Flood {
+    pub level: Grid
+    pub order: Vec<u64> = []
+}
+
+@derive(Eq, std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct FillReport {
+    pub measured: u64
+    pub raised: u64
+    pub area: f64
+    pub volume: f64
+    pub max_depth: f64
+    pub deepest: Option<Sample>
+}
+
+priv fn flood(g: Grid, inlets: Vec<u64>, ways: [Direction]) -> Flood {
+    let flood = Flood { level: Grid { frame: g.frame, z: Vec.filled(g.z.len(), .None) } }
+    let open = frontier()
+    for cell in inlets {
+        let .Some(height) = g.z[cell] else { continue }
+        flood.level.z[cell] = .Some(height)
+        open.offer(cell, height)
+    }
+    while open.next() is .Some(front) {
+        flood.order.push(front.cell)
+        for way in ways {
+            let .Some(next) = g.frame.neighbor(front.cell, way) else { continue }
+            let .Some(height) = g.z[next] else { continue }
+            if flood.level.z[next] is .Some(_) { continue }
+            let level = height.max(front.cost)
+            flood.level.z[next] = .Some(level)
+            open.offer(next, level)
+        }
+    }
+    flood
+}
+
+pub fn Grid.drains_freely(g: Grid, cell: u64) -> bool {
+    for way in AROUND {
+        let .Some(next) = g.frame.neighbor(cell, way) else { return true }
+        if g.z[next] is .None { return true }
+    }
+    false
+}
+
+pub fn Grid.filled(g: Grid) -> Grid {
+    let outlets = [cell for cell in 0..g.z.len() if g.z[cell] is .Some(_) && g.drains_freely(cell)]
+    flood(g, outlets, AROUND).level
+}
+
+pub fn Grid.depth_below(g: Grid, level: Grid) -> Grid {
+    let depth = Grid { frame: g.frame }
+    for cell in 0..g.z.len() {
+        depth.z.push(if g.z[cell] is .Some(ground) && level.z[cell] is .Some(top) { .Some(top - ground) } else { .None })
+    }
+    depth
+}
+
+pub fn Grid.fill_report(g: Grid, filled: Grid) -> FillReport {
+    let measured: u64 = 0
+    let raised: u64 = 0
+    let volume = Total {}
+    let max_depth: f64 = 0.0
+    let deepest: Option<Sample> = .None
+    let depths = g.depth_below(filled)
+    for cell in 0..depths.z.len() {
+        let .Some(depth) = depths.z[cell] else { continue }
+        measured += 1
+        if depth <= 0.0 { continue }
+        raised += 1
+        volume.add(depth)
+        if depth > max_depth {
+            max_depth = depth
+            deepest = .Some(g.sample(cell))
+        }
+    }
+    let area = g.frame.cell_area()
+    FillReport { measured, raised, area: raised.to_f64() * area, volume: volume.sum * area, max_depth, deepest }
+}

@@ -1,0 +1,128 @@
+namespace terrain
+
+pub type Above = f64 where self >= 0.0 && self <= 1_000_000.0
+pub type Range = f64 where self >= 0.0 && self <= 3_000_000_000.0
+
+pub const ANY_RANGE: Range = 3_000_000_000.0
+
+@derive(Copy, Eq)
+pub struct Lookout {
+    pub cell: u64
+    pub eye: Above
+    priv ground: f64
+}
+
+@derive(Copy, Eq)
+pub struct Sight {
+    pub clearance: f64
+    pub fraction: f64 = 0.0
+    pub lift: f64 = 0.0
+    pub unknown: f64 = 0.0
+    priv tolerance: f64
+}
+
+@derive(Eq, std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct SightReport {
+    visible: Option<bool>
+    clearance: f64
+    extra_target: Option<f64>
+    length: f64
+    unknown: f64
+    d: f64
+    x: f64
+    y: f64
+}
+
+pub fn Grid.lookout(g: Grid, cell: u64, eye: Above) -> Lookout fails { Refusal } {
+    g.frame.planar()?
+    Lookout { cell, eye, ground: g.measured(cell)? }
+}
+
+pub fn Sight.visible(s: Sight) -> Option<bool> {
+    if s.clearance < -s.tolerance { return .Some(false) }
+    if s.unknown > 0.0 { .None } else { .Some(true) }
+}
+
+priv fn Sight.note(mut s: Sight, t: f64, clearance: f64) {
+    if clearance < s.clearance {
+        s.clearance = clearance
+        s.fraction = t
+    }
+    if t > 0.0 { s.lift = s.lift.max(-clearance / t) }
+}
+
+priv fn Sight.lift_over(mut s: Sight, span: Span, arc: Arc) {
+    if arc.bend() <= 0.0 { return }
+    if span.start == 0.0 && arc.left == 0.0 {
+        s.lift = s.lift.max(-(arc.right - arc.left - arc.bend()) / (span.end - span.start))
+    } else if arc.apparent_crest(span, arc.left) is .Some(t) {
+        s.lift = s.lift.max(-arc.at((t - span.start) / (span.end - span.start)) / t)
+    }
+}
+
+@derive(Copy, Eq)
+enum Care { Exact, Verdict }
+
+priv fn look(g: Grid, from: Lookout, goal: u64, ground: f64, target: Above, care: Care) -> Sight {
+    let eye: f64 = from.eye
+    let top: f64 = target
+    let start = from.ground + eye
+    let rise = ground + top - start
+    let tolerance = 1e-12 * start.abs().max((ground + top).abs()).max(1.0)
+    let sight = Sight { clearance: if from.cell == goal { eye.min(top) } else { eye }, tolerance }
+    let line = g.frame.section(from.cell, goal)
+    let walk = line.walk(g, from.cell)
+    while walk.next(line, g) is .Some(span) {
+        if span.right is .Some(z) { sight.note(span.end, if span.end == 1.0 { top } else { start + span.end * rise - z }) }
+        if span.arc() is .Some(heights) {
+            let arc = Arc {
+                left: if span.start == 0.0 { eye } else { start + span.start * rise - heights.left },
+                middle: start + (span.start + span.end) * 0.5 * rise - heights.middle,
+                right: if span.end == 1.0 { top } else { start + span.end * rise - heights.right },
+            }
+            if arc.turn() is .Some(share) { sight.note(span.time(share), arc.at(share)) }
+            if care is .Exact { sight.lift_over(span, arc) }
+        } else { sight.unknown += (span.end - span.start) * line.length }
+        if care is .Verdict && sight.clearance < -tolerance { break }
+    }
+    if sight.clearance >= -tolerance { sight.lift = 0.0 }
+    sight
+}
+
+pub fn Grid.sight(g: Grid, from: Lookout, goal: u64, target: Above) -> Sight fails { Refusal } {
+    look(g, from, goal, g.measured(goal)?, target, .Exact)
+}
+
+pub fn Grid.sight_report(g: Grid, from: Lookout, goal: u64, target: Above) -> SightReport fails { Refusal } {
+    let sight = g.sight(from, goal, target)?
+    let line = g.frame.section(from.cell, goal)
+    let lowest = line.point(g.frame, sight.fraction)
+    SightReport {
+        visible: sight.visible(), clearance: sight.clearance,
+        extra_target: if sight.unknown > 0.0 { .None } else { .Some(sight.lift) },
+        length: line.length, unknown: sight.unknown, d: line.length * sight.fraction, x: lowest.x, y: lowest.y,
+    }
+}
+
+pub fn Grid.each_view(g: Grid, from: Lookout, target: Above, range: Range, tell: (u64, Option<bool>) -> ()) {
+    let f = g.frame
+    let reach = (range / f.cell).min(MAX_SIDE.to_f64()).ceil().to_u64()
+    let col = f.col(from.cell)
+    let row = f.row(from.cell)
+    for r in row.saturating_sub(reach)..std.num.min(row + reach + 1, f.rows) {
+        for c in col.saturating_sub(reach)..std.num.min(col + reach + 1, f.cols) {
+            let goal = r * f.cols + c
+            let .Some(ground) = g.z[goal] else { continue }
+            if f.section(from.cell, goal).length <= range { tell(goal, look(g, from, goal, ground, target, .Verdict).visible()) }
+        }
+    }
+}
+
+pub fn flag(answer: Option<bool>) -> Option<f64> { answer.map { move yes => if yes { 1.0 } else { 0.0 } } }
+
+pub fn Grid.viewshed(g: Grid, from: Lookout, target: Above, range: Range) -> Grid {
+    let seen = Grid { frame: g.frame, z: Vec.filled(g.z.len(), .None) }
+    g.each_view(from, target, range) { goal, visible => seen.z[goal] = flag(visible) }
+    seen
+}

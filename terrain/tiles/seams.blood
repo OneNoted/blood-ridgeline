@@ -1,0 +1,167 @@
+namespace tiles
+
+@derive(Copy, Eq)
+pub struct Seam {
+    pub first: u64
+    pub second: u64
+    pub samples: u64 = 0
+    pub mean: f64 = 0.0
+    scatter: f64 = 0.0
+}
+
+pub struct Fit {
+    pub groups: u64
+    pub anchors: Vec<u64>
+    pub offsets: Vec<f64> = []
+    pub seams: Vec<Seam> = []
+}
+
+@derive(Copy, Eq, std.Json)
+struct TileReport {
+    id: u64
+    anchor: u64
+    add: f64
+}
+
+@derive(Copy, Eq, std.Json)
+@std.Json(rename_all: "camelCase")
+struct SeamReport {
+    first: u64
+    second: u64
+    pairs: u64
+    mean: f64
+    corrected_mean: f64
+    residual_rms: f64
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct FitReport {
+    groups: u64
+    pairs: u64
+    raw_rms: Option<f64>
+    residual_rms: Option<f64>
+    tiles: Vec<TileReport>
+    seams: Vec<SeamReport>
+}
+
+priv fn Seam.add(mut seam: Seam, step: f64) {
+    seam.samples += 1
+    let delta = step - seam.mean
+    seam.mean += delta / seam.samples.to_f64()
+    seam.scatter += delta * (step - seam.mean)
+}
+
+priv fn Tiles.seam(tiles: Tiles, i: u64, j: u64) -> Seam {
+    let a = tiles.grids[i]
+    let b = tiles.grids[j]
+    let (at, other) = (tiles.corners[i], tiles.corners[j])
+    let seam = Seam { first: i, second: j }
+    let right = std.num.min(at.left + a.frame.cols, other.left + b.frame.cols)
+    let bottom = std.num.min(at.top + a.frame.rows, other.top + b.frame.rows)
+    for y in std.num.max(at.top, other.top)..bottom {
+        for x in std.num.max(at.left, other.left)..right {
+            let .Some(here) = a.z[(y - at.top) * a.frame.cols + x - at.left] else { continue }
+            let .Some(there) = b.z[(y - other.top) * b.frame.cols + x - other.left] else { continue }
+            seam.add(there - here)
+        }
+    }
+    seam
+}
+
+priv fn Fit.connect(mut fit: Fit, seam: Seam) {
+    fit.seams.push(seam)
+    let a = fit.anchors[seam.first]
+    let b = fit.anchors[seam.second]
+    if a == b { return }
+    for anchor in mut fit.anchors { if anchor == std.num.max(a, b) { anchor = std.num.min(a, b) } }
+    fit.groups -= 1
+}
+
+priv fn solve_positive(mut matrix: Vec<f64>, mut vector: Vec<f64>) {
+    let n = vector.len()
+    for i in 0..n {
+        for j in 0..=i {
+            let element = matrix[i * n + j]
+            for k in 0..j { element -= matrix[i * n + k] * matrix[j * n + k] }
+            if i == j { matrix[i * n + i] = element.sqrt() }
+            else {
+                matrix[i * n + j] = element / matrix[j * n + j]
+                vector[i] -= matrix[i * n + j] * vector[j]
+            }
+        }
+        vector[i] /= matrix[i * n + i]
+    }
+    for step in 1..=n {
+        let i = n - step
+        for j in i + 1..n { vector[i] -= matrix[j * n + i] * vector[j] }
+        vector[i] /= matrix[i * n + i]
+    }
+}
+
+priv fn least_squares(anchors: Vec<u64>, seams: Vec<Seam>) -> Vec<f64> {
+    let n = anchors.len()
+    let matrix: Vec<f64> = Vec.filled(n * n, 0.0)
+    let offsets: Vec<f64> = Vec.filled(n, 0.0)
+    for i in 0..n { if anchors[i] == i { matrix[i * n + i] = 1.0 } }
+    for seam in seams {
+        let (a, b) = (seam.first, seam.second)
+        let weight = seam.samples.to_f64()
+        if anchors[a] != a {
+            matrix[a * n + a] += weight
+            offsets[a] += weight * seam.mean
+        }
+        if anchors[b] != b {
+            matrix[b * n + b] += weight
+            offsets[b] -= weight * seam.mean
+        }
+        if anchors[a] != a && anchors[b] != b { matrix[b * n + a] -= weight }
+    }
+    solve_positive(mut matrix, mut offsets)
+    offsets
+}
+
+pub fn Tiles.fit(tiles: Tiles) -> Fit {
+    let n = tiles.grids.len()
+    let fit = Fit { groups: n, anchors: [i for i in 0..n] }
+    for i in 0..n {
+        for j in i + 1..n {
+            let seam = tiles.seam(i, j)
+            if seam.samples > 0 { fit.connect(seam) }
+        }
+    }
+    fit.offsets = least_squares(fit.anchors, fit.seams)
+    fit
+}
+
+priv fn Fit.shift(fit: Fit, seam: Seam) -> f64 { fit.offsets[seam.second] - fit.offsets[seam.first] }
+
+priv fn Seam.squares(seam: Seam, shift: f64) -> f64 {
+    let bias = seam.mean + shift
+    seam.scatter.max(0.0) + seam.samples.to_f64() * bias * bias
+}
+
+pub fn Fit.report(fit: Fit) -> FitReport {
+    let pairs: u64 = 0
+    let raw = terrain.Total {}
+    let leveled = terrain.Total {}
+    let seams: Vec<SeamReport> = []
+    for seam in fit.seams {
+        let shift = fit.shift(seam)
+        pairs += seam.samples
+        raw.add(seam.squares(0.0))
+        leveled.add(seam.squares(shift))
+        seams.push(SeamReport {
+            first: seam.first, second: seam.second, pairs: seam.samples, mean: seam.mean,
+            corrected_mean: seam.mean + shift, residual_rms: (seam.squares(shift) / seam.samples.to_f64()).sqrt(),
+        })
+    }
+    let count = pairs.to_f64()
+    FitReport {
+        groups: fit.groups, pairs,
+        raw_rms: if pairs > 0 { .Some((raw.sum / count).sqrt()) } else { .None },
+        residual_rms: if pairs > 0 { .Some((leveled.sum / count).sqrt()) } else { .None },
+        tiles: [TileReport { id: i, anchor: fit.anchors[i], add: fit.offsets[i] } for i in 0..fit.anchors.len()],
+        seams,
+    }
+}

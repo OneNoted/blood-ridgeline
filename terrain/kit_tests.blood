@@ -1,0 +1,54 @@
+namespace kit
+
+pub fn heights(text: str) -> Vec<Option<f64>> { [terrain.finite(word) for word in text.split_whitespace()] }
+
+@derive(Copy)
+pub struct Spot {
+    cell: f64 = 1.0
+    west: f64 = 0.0
+    south: f64 = 0.0
+}
+
+pub fn grid(cols: u64, text: str, at: Spot = Spot {}) -> terrain.Grid {
+    let z = heights(text)
+    terrain.Grid { frame: terrain.Frame { cols, rows: z.len() / cols, west: at.west, south: at.south, cell: at.cell }, z }
+}
+
+pub fn plane() -> terrain.Grid { grid(3, "12 14 16 6 8 10", cell: 2.0, west: -5.0, south: 7.0) }
+
+pub fn corner() -> terrain.Grid { grid(2, "10 20 30 -", cell: 2.0, west: 4.0, south: -6.0) }
+
+pub fn square(text: str) -> terrain.Grid { grid(2, text, cell: 2.0) }
+
+pub fn nine(text: str) -> terrain.Grid { grid(3, text) }
+
+pub fn block(cols: u64, text: str) -> terrain.Grid { grid(cols, text, west: 101.0, south: -5.0) }
+
+pub fn lock() -> terrain.Grid { grid(5, "9 9 9 9 9  0 2 5 1 7  9 9 9 9 9", cell: 2.0) }
+
+pub fn kettles() -> terrain.Grid {
+    grid(7, "9 9 9 9 9 9 9  9 1 1 7 3 3 9  4 1 1 7 3 3 8  9 1 1 7 3 3 9  9 9 9 9 9 9 9", cell: 2.0)
+}
+
+pub fn pinch() -> terrain.Grid { block(3, "1 1 -  - 1 -  - 1 1") }
+
+pub fn donut(height: str) -> terrain.Grid {
+    let cells = [if cell == 12 { "-" } else { height.clone() } for cell in 0..25]
+    block(5, std.text.join(cells, " "))
+}
+
+pub fn angular(g: terrain.Grid) -> terrain.Grid {
+    terrain.Grid { frame: terrain.Frame { crs: .Geographic(.Some(terrain.WGS84)), ..g.frame }, z: g.z.clone() }
+}
+
+pub fn random(mut tape: std.Tape, cols: u64, rows: u64, top: u64, gaps: u64) -> terrain.Grid {
+    let z: Vec<Option<f64>> = []
+    for _ in 0..cols * rows { z.push(if tape.pick(100) < gaps { .None } else { .Some(tape.pick(top + 1).to_f64()) }) }
+    terrain.Grid { frame: terrain.Frame { cols, rows, west: 0.0, south: 0.0, cell: 2.0 }, z }
+}
+
+pub fn near(a: f64, b: f64) -> bool { (a - b).abs() <= 1e-7 }
+
+pub fn levels(text: str) -> terrain.Levels fails { terrain.Refusal } {
+    terrain.Levels.of([z ?? 0.0 for z in heights(text)])?
+}

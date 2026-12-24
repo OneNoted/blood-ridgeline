@@ -1,0 +1,35 @@
+namespace terrain
+
+@derive(Copy, Eq, std.Json)
+@std.Json(tag: "model", rename_all: "lowercase")
+pub enum Reference {
+    Local
+    Projected { epsg: Option<u16> }
+    Geographic { epsg: Option<u16> }
+}
+
+pub const WGS84: u16 = 4326
+pub const MAX_EPSG: u16 = 32766
+
+priv fn joined_code(a: Option<u16>, b: Option<u16>) -> Option<u16> fails { Refusal } {
+    if a is .None || a == b { return b }
+    if b is .None { a } else { fail .References }
+}
+
+pub fn Reference.check(crs: Reference) fails { Refusal } {
+    let code: Option<u16> = match crs {
+        .Local => .None,
+        .Projected { epsg } | .Geographic { epsg } => epsg,
+    }
+    if code is .Some(number) && (number == 0 || number > MAX_EPSG) { fail .Epsg }
+}
+
+pub fn Reference.joined(a: Reference, b: Reference) -> Reference fails { Refusal } {
+    match (a, b) {
+        (.Local, _) => b,
+        (_, .Local) => a,
+        (.Projected { epsg }, .Projected { epsg: other }) => .Projected(joined_code(epsg, other)?),
+        (.Geographic { epsg }, .Geographic { epsg: other }) => .Geographic(joined_code(epsg, other)?),
+        _ => fail .References,
+    }
+}

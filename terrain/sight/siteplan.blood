@@ -1,0 +1,110 @@
+namespace terrain
+
+@derive(Copy, Eq)
+pub enum Redundancy { Once, Twice }
+
+@derive(Copy, Eq)
+pub struct Choice {
+    pub chosen: u64 = 0
+    pub confirmed: u64 = 0
+    pub possible: u64 = 0
+}
+
+pub struct Plan {
+    pub demand: u64
+    pub redundancy: Redundancy
+    pub choices: Vec<Choice>
+}
+
+@derive(Copy, Eq, std.Json)
+struct CandidateReport {
+    id: u64
+    col: u64
+    row: u64
+    eye: f64
+    x: f64
+    y: f64
+}
+
+@derive(std.Json)
+struct ChoiceReport {
+    confirmed: u64
+    possible: u64
+    sites: Vec<u64>
+}
+
+@derive(std.Json)
+pub struct PlanReport {
+    demand: u64
+    required: u64
+    candidates: Vec<CandidateReport>
+    choices: Vec<ChoiceReport>
+}
+
+pub fn Grid.even_demand(g: Grid) -> Vec<u64> { [if z is .Some(_) { 1u64 } else { 0 } for z in g.z] }
+
+pub fn Grid.demand(g: Grid, weights: Grid) -> Vec<u64> fails { Refusal } {
+    weights.frame.planar()?
+    if !g.frame.matches(weights.frame) { fail .Misaligned(.Demand) }
+    let demand: Vec<u64> = []
+    for cell in 0..g.z.len() {
+        let weight = weights.z[cell] ?? 0.0
+        if weight < 0.0 || weight != weight.floor() { fail .Demand }
+        demand.push(if g.z[cell] is .Some(_) { weight.to_u64() } else { 0 })
+    }
+    demand
+}
+
+priv fn subset_totals(masks: Vec<u64>, weights: Vec<u64>, bits: u64) -> Vec<u64> {
+    let sums: Vec<u64> = Vec.filled(1u64 << bits, 0)
+    for i in 0..masks.len() { sums[masks[i]] += weights[i] }
+    for bit in 0..bits { for set in 0..sums.len() { if set & (1u64 << bit) != 0 { sums[set] += sums[set ^ (1u64 << bit)] } } }
+    sums
+}
+
+priv fn covered(sums: Vec<u64>, chosen: u64, redundancy: Redundancy) -> u64 {
+    let all = sums.len() - 1
+    let unused = all ^ chosen
+    let unseen = sums[unused]
+    let seen = sums[all] - unseen
+    if redundancy is .Once { return seen }
+    let rest = chosen
+    while rest != 0 {
+        let bit = 1u64 << rest.trailing_zeros()
+        seen -= sums[unused | bit] - unseen
+        rest ^= bit
+    }
+    seen
+}
+
+pub fn Coverage.plan(links: Coverage, demand: Vec<u64>, most: u64, redundancy: Redundancy) -> Plan fails { Refusal } {
+    let candidates = links.lookouts.len()
+    if most == 0 || most > candidates { fail .PlanSize(candidates) }
+    let lower = subset_totals(links.confirmed, demand, candidates)
+    let upper = subset_totals(links.possible, demand, candidates)
+    let choices = Vec.filled(most, Choice {})
+    for chosen in 1..lower.len() {
+        let used = chosen.popcount()
+        if used > most { continue }
+        let best = choices[used - 1]
+        let choice = Choice { chosen, confirmed: covered(lower, chosen, redundancy), possible: covered(upper, chosen, redundancy) }
+        let better = choice.confirmed > best.confirmed || (choice.confirmed == best.confirmed && choice.possible > best.possible)
+        if best.chosen == 0 || better { choices[used - 1] = choice }
+    }
+    Plan { demand: lower[lower.len() - 1], redundancy, choices }
+}
+
+pub fn Coverage.plan_report(links: Coverage, plan: Plan, f: Frame) -> PlanReport {
+    let candidates: Vec<CandidateReport> = []
+    for id in 0..links.lookouts.len() {
+        let lookout = links.lookouts[id]
+        let p = f.center(lookout.cell)
+        candidates.push(CandidateReport { id, col: f.col(lookout.cell), row: f.row(lookout.cell), eye: lookout.eye, x: p.x, y: p.y })
+    }
+    let choices: Vec<ChoiceReport> = []
+    for choice in plan.choices {
+        let sites = [id for id in 0..links.lookouts.len() if choice.chosen & (1u64 << id) != 0]
+        choices.push(ChoiceReport { confirmed: choice.confirmed, possible: choice.possible, sites })
+    }
+    PlanReport { demand: plan.demand, required: if plan.redundancy is .Twice { 2 } else { 1 }, candidates, choices }
+}

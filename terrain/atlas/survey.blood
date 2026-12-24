@@ -1,0 +1,64 @@
+namespace atlas
+
+@derive(Copy, Eq, std.Json)
+@std.Json(rename_all: "lowercase")
+pub enum PlaceKind { Landing, Summit, Pass, Basin, Islet, Lookout }
+
+@derive(Eq)
+pub struct Place {
+    pub name: str
+    pub kind: PlaceKind
+    pub col: u64
+    pub row: u64
+    pub dx: f64
+    pub dy: f64
+}
+
+pub struct Caption {
+    pub text: str
+    pub x: u64
+    pub y: u64
+}
+
+pub struct Survey {
+    pub land: terrain.Grid
+    pub bed: Option<terrain.Grid> = .None
+    pub friction: Option<terrain.Grid> = .None
+    pub places: Vec<Place> = []
+    pub captions: Vec<Caption> = []
+    pub title: str = "Terrain survey"
+    pub subtitle: str = "LOCAL COORDINATES"
+    pub unit: str = "u"
+}
+
+@derive(std.Json)
+pub struct Site {
+    name: str
+    kind: PlaceKind
+    cell: terrain.Sample
+}
+
+pub fn Survey.ground(survey: Survey) -> terrain.Grid { if survey.bed is .Some(bed) { bed.clone() } else { survey.land.clone() } }
+
+pub fn Survey.terrain_land(survey: Survey) -> terrain.Land fails { terrain.Refusal } {
+    let land = terrain.Land.new(survey.land.clone())?
+    if survey.friction is .Some(cover) { land.with_friction(cover.clone())? } else { land }
+}
+
+pub fn Place.cell(place: Place, f: terrain.Frame) -> u64 { place.row * f.cols + place.col }
+
+pub fn Survey.sites(survey: Survey) -> Vec<Site> {
+    [Site { name: place.name.clone(), kind: place.kind, cell: survey.land.sample(place.cell(survey.land.frame)) } for place in survey.places]
+}
+
+pub fn Survey.landings(survey: Survey) -> Vec<u64> {
+    [place.cell(survey.land.frame) for place in survey.places if place.kind is .Landing]
+}
+
+pub fn Survey.expedition(survey: Survey) -> Vec<u64> {
+    let landings = survey.landings()
+    let stops: Vec<u64> = [landings[0]]
+    for place in survey.places { if place.kind != .Landing && place.kind != .Islet { stops.push(place.cell(survey.land.frame)) } }
+    stops.push(landings[landings.len() - 1])
+    stops
+}

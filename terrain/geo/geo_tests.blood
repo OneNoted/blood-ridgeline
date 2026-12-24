@@ -1,0 +1,107 @@
+namespace geo
+
+const COARSE_BYTES: u64 = 2 * COARSE * COARSE
+const FINE_BYTES: u64 = 2 * FINE * FINE
+
+fn around(longitude: f64, latitude: f64, step: f64) -> terrain.Frame {
+    terrain.Frame {
+        west: longitude - 1.5 * step, south: latitude - 1.5 * step, cols: 3, rows: 3, cell: step,
+        crs: .Geographic(.Some(terrain.WGS84)),
+    }
+}
+
+test "a tile name gives the southwest post while rows start in the north" {
+    assert Tile.named("hills/n08W011.HGt", COARSE_BYTES)? == Tile { side: 1201, west: -11.0, south: 8.0 }
+    let tile = Tile.named("S80E117.hgt", FINE_BYTES)?
+    assert tile == Tile { side: 3601, west: 117.0, south: -80.0 }
+    let f = tile.frame(Window { col: 900, row: 1800, cols: 11, rows: 4, stride: 3 })?
+    assert f.crs == .Geographic(.Some(terrain.WGS84)) && kit.near(f.cell, 1.0 / 1200.0)
+    assert kit.near(f.center(0).x, 117.25) && kit.near(f.center(0).y, -79.5)
+    assert kit.near(f.center(43).x, 117.25 + 10.0 / 1200.0) && kit.near(f.center(43).y, -79.5025)
+}
+
+test "an overview keeps the outer posts at both resolutions" {
+    for bytes in [COARSE_BYTES, FINE_BYTES] {
+        let tile = Tile.named("N89W180.hgt", bytes)?
+        let f = tile.frame(tile.overview())?
+        assert f.cols == 401 && f.rows == 401
+        assert kit.near(f.center(0).x, -180.0) && kit.near(f.center(0).y, 90.0)
+        assert kit.near(f.center(f.len() - 1).x, -179.0) && kit.near(f.center(f.len() - 1).y, 89.0)
+    }
+}
+
+test "wrong tile names, corners and sizes are refused" {
+    for name in ["N90E001.hgt", "S91E000.hgt", "N00E180.hgt", "S08W181.hgt"] { assert (try Tile.named(name, COARSE_BYTES)) is .Err(.Hgt(.Corner)) }
+    for name in ["N0E000.hgt", "N20e0+2.hgt", "N00E123.hgt.zip", "n00z001.hgt", "N1é000.hgt", "prefixN30E123.hgt"] {
+        assert (try Tile.named(name, COARSE_BYTES)) is .Err(.Hgt(.Name))
+    }
+    assert (try Tile.named("S90E179.hgt", FINE_BYTES - 2)) is .Err(.Hgt(.Size))
+}
+
+test "a window must stay on the posts of the tile" {
+    let tile = Tile.named("N00E000.hgt", COARSE_BYTES)?
+    assert tile.frame(Window { col: 1200, row: 1200, cols: 1, rows: 1 })?.rows == 1
+    let refused = [
+        Window { col: 1201, row: 0, cols: 1, rows: 1 }, Window { col: 1, row: 0, cols: 11, rows: 2, stride: 120 },
+        Window { col: 0, row: 0, cols: 3, rows: 4, stride: 0 }, Window { col: 0, row: 1, cols: 1, rows: 1201 },
+        Window { col: 0, row: 0, cols: 4, rows: 4, stride: std.u64.MAX },
+    ]
+    for window in refused { assert (try tile.frame(window)) is .Err(.Hgt(.Window)) }
+}
+
+test "only the smallest integer marks a void" {
+    let row: Vec<u8> = [127, 255, 128, 0, 128, 1, 255, 255, 0, 0]
+    assert [post(row, i) for i in 0..5] == kit.heights("32767 - -32767 -1 0")
+}
+
+test "the tangent plane starts at zero and points east and north" {
+    let plane = TangentPlane.over(around(0.0, 0.0, 1.0))?
+    assert plane.east_north(Position { longitude: 0.0, latitude: 0.0 }) == terrain.Point { x: 0.0, y: 0.0 }
+    let west = plane.east_north(Position { longitude: -1.0, latitude: 0.0 })
+    assert kit.near(west.x, -6378137.0 * (1.0 / terrain.DEGREES).sin()) && kit.near(west.y, 0.0)
+    let north = plane.east_north(Position { longitude: 0.0, latitude: 1.0 })
+    assert kit.near(north.x, 0.0) && kit.near(north.y, 110568.77482456663)
+}
+
+test "positions survive the way to the plane and back at every latitude" {
+    for latitude in [-84.5f64, -12.0, 0.0, 54.0, 87.0] {
+        let f = around(176.5, latitude, 2.0)
+        let plane = TangentPlane.over(f)?
+        for cell in 0..9 {
+            let from = position(f, cell)
+            let to = plane.position(plane.east_north(from))
+            assert (from.longitude - to.longitude).abs() < 1e-11 && (from.latitude - to.latitude).abs() < 1e-11
+        }
+    }
+}
+
+test "projecting keeps the center post, the mask and the edge of support" {
+    let g = terrain.Grid { frame: around(12.0, 43.0, 0.001), z: kit.heights("- - - - 88 - - - -") }
+    let linear = to_metric(g, 40.0, .Linear)?
+    let nearest = to_metric(g, 40.0, .Nearest)?
+    assert linear.frame.cols == 7 && linear.frame.rows == 7 && linear.frame.crs == .Local
+    assert linear.z[24] == .Some(88.0) && linear.heights().len() == 1 && nearest.z[24] == .Some(88.0) && nearest.heights().len() > 1
+    assert nearest.z[0] is .None && nearest.z[48] is .None && linear.frame.center(24) == terrain.Point { x: 0.0, y: 0.0 }
+}
+
+test "other references, wide grids and poles are refused" {
+    let datum = around(0.0, 0.0, 0.1)
+    datum.crs = .Geographic(.Some(4269))
+    assert (try TangentPlane.over(datum)) is .Err(.NotGeographic) && (try TangentPlane.over(kit.plane().frame)) is .Err(.NotGeographic)
+    assert (try TangentPlane.over(around(0.0, 0.0, 3.1))) is .Err(.Wide)
+    assert (try TangentPlane.over(around(180.0, 50.0, 0.1))) is .Err(.OffGlobe) && (try TangentPlane.over(around(0.0, -89.5, 0.5))) is .Err(.OffGlobe)
+}
+
+test "an exact tie between four posts goes southeast" {
+    let step = 1.0 / 3600.0
+    let frame = terrain.Frame { west: 12.0 - step, south: 51.25 - step, cols: 2, rows: 2, cell: step, crs: .Geographic(.Some(terrain.WGS84)) }
+    let g = terrain.Grid { frame, z: kit.heights("1 2 3 4") }
+    assert to_metric(g, 5000.0, .Linear)?.z[4] == .Some(2.5) && to_metric(g, 5000.0, .Nearest)?.z[4] == .Some(4.0)
+}
+
+test "metric spacing is checked before a grid is made" {
+    let f = around(9.0, 59.0, 1.0)
+    let plane = TangentPlane.over(f)?
+    for step in [0.0f64, -2.0, 1000001.0] { assert (try plane.frame(f, step)) is .Err(.Spacing(_)) }
+    for step in [0.00001f64, 0.1] { assert (try plane.frame(f, step)) is .Err(.Size { .. }) }
+}

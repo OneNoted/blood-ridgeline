@@ -1,0 +1,95 @@
+namespace terrain
+
+fn edges(g: Grid, text: str) -> Vec<Vec<Edge>> fails { Refusal } { g.contour_edges(kit.levels(text)?)? }
+
+fn lines(g: Grid, text: str) -> Vec<Isoline> fails { Refusal } { g.isolines(kit.levels(text)?)? }
+
+test "all sixteen signs of a square give the expected number of crossings" {
+    for bits in 0u64..16 {
+        let g = Grid { frame: kit.square("0 0 0 0").frame, z: [Option.Some(if bits & (1u64 << i) != 0 { 1.0f64 } else { -1.0 }) for i in 0..4] }
+        let expected: u64 = if bits == 0 || bits == 15 { 0 } else if bits == 6 || bits == 9 { 2 } else { 1 }
+        let found = edges(g, "0")?
+        assert found[0].len() == expected
+        for edge in found[0] { assert edge.a != edge.b }
+    }
+}
+
+test "a saddle joins the corners with the larger product, and a tie always the same way" {
+    let (north, west, east, south): (u64, u64, u64, u64) = (1, 2, 5, 7)
+    for text in ["8 -2 -1 1", "1 -1 -1 1", "3 -1 -45 15", "-2 1 1 -3", "8e-250 -2e-250 -1e-250 1e-250"] {
+        assert edges(kit.square(text), "0")?[0] == [Edge.between(north, east), Edge.between(west, south)]
+    }
+    assert edges(kit.square("2 -8 -1 2"), "0")?[0] == [Edge.between(north, west), Edge.between(east, south)]
+}
+
+test "a ridge shared by two squares counts once" {
+    let g = kit.nine("0 4 0 0 4 0 0 4 0")
+    let found = edges(g, "0 4 5")?
+    assert found[0].is_empty() && found[1] == [Edge.between(3, 12), Edge.between(12, 21)] && found[2].is_empty()
+    assert g.crossing_point(4.0, 3) == g.frame.center(1)
+}
+
+test "a touched maximum has no line and a missing corner removes the square" {
+    for text in ["0 0 0 0", "0 -1 -1 -1", "0 -1 -1 -", "- 1 -1 1"] { assert edges(kit.square(text), "0")?[0].is_empty() }
+    assert edges(kit.grid(3, "1 -1 1"), "0")?[0].is_empty()
+}
+
+test "neighboring squares share one crossing point" {
+    let g = kit.nine("0 3 6 0 3 6 0 3 6")
+    let found = edges(g, "1")?
+    let p = g.crossing_point(1.0, 10)
+    assert found[0].len() == 2 && kit.near(p.x, 0.8333333333) && p.y == 1.5 && found[0][0].b == 10 && found[0][1].a == 10
+}
+
+test "a summit closes a diamond with its length and area" {
+    let found = lines(kit.nine("0 0 0 0 8 0 0 0 0"), "4")?
+    let ring = found[0]
+    assert found.len() == 1 && ring.closed && ring.points.len() == 5 && ring.points[0] == ring.points[4]
+    assert kit.near(ring.length(), 2.0 * ROOT_TWO) && kit.near(ring.area() ?? 0.0, 0.5)
+}
+
+test "areas stay exact far from the map origin" {
+    let g = kit.grid(3, "0 0 0 0 8 0 0 0 0", kit.Spot { cell: 0.25, west: 900000000.0, south: -700000000.0 })
+    assert kit.near(lines(g, "4")?[0].area() ?? 0.0, 0.03125)
+}
+
+test "a line through cell centers is stitched from edge to edge" {
+    let g = kit.nine("0 4 8 0 4 8 0 4 8")
+    let found = lines(g, "2 4 6")?
+    assert found.len() == 3 && found[1].points[1] == g.frame.center(4)
+    for line in found { assert !line.closed && line.points.len() == 3 && kit.near(line.length(), 2.0) && line.area() is .None }
+}
+
+test "a crossing of four lines ends all of them" {
+    let g = kit.nine("-1 1 -1 -1 0 -1 -1 1 -1")
+    let found = lines(g, "0")?
+    assert found.len() == 4
+    for line in found { assert line.points.len() == 2 && !line.closed && (line.points[0] == g.frame.center(4) || line.points[1] == g.frame.center(4)) }
+}
+
+test "stitching neither loses nor repeats a segment" (mut tape: std.Tape) {
+    for _ in 0..10 {
+        let g = kit.random(mut tape, 7, 7, 9, 5).map { z => z + 0.25 }
+        let segments = edges(g, "3")?
+        let steps: u64 = 0
+        for line in lines(g, "3")? { steps += line.points.len() - 1 }
+        assert steps == segments[0].len()
+    }
+}
+
+test "fine and odd intervals are refused" {
+    for step in [0.0000001f64, 0.0, -1.0, 2000000.0, std.f64.NAN] { assert (try kit.plane().regular_levels(step)) is .Err(.Interval) }
+    assert (try kit.plane().regular_levels(0.01)) is .Err(.FineInterval)
+}
+
+test "decimal intervals stay aligned across zero and at exact ends" {
+    let .Some(levels) = kit.square("-0.3 0.3 0.2 -0.1").regular_levels(0.1)? else { return std.test.fail_msg("no levels") }
+    assert levels.view_of() == [-0.2, -0.1, 0.0, 0.1, 0.2, 0.3]
+    assert kit.square("1 1 1 1").regular_levels(1.0)? is .None && kit.square("- - - -").regular_levels(5.0)? is .None
+}
+
+test "lines on a geographic grid have no length" {
+    let g = kit.angular(kit.nine("0 0 0 0 8 0 0 0 0"))
+    let text = std.json.encode(g.contour_report(lines(g, "4")?))
+    assert text.contains("\"epsg\":4326") && text.contains("\"length\":null,\"area\":null")
+}

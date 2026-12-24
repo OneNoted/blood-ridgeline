@@ -1,0 +1,47 @@
+namespace isle
+
+test "the layers share one extent, one water mask and open sea all around" {
+    let bed = grid(Spacing(120), .Bed)?
+    let land = grid(Spacing(120), .Land)?
+    let cover = grid(Spacing(120), .Cover)?
+    assert bed.frame == land.frame && land.frame == cover.frame && bed.frame.cols == 40 && bed.frame.rows == 30
+    assert bed.frame.west == 10000.0 && bed.frame.east() == 14800.0 && bed.frame.south == 20000.0 && bed.frame.north() == 23600.0
+    for cell in 0..bed.z.len() {
+        let water = (bed.z[cell] ?? 0.0) <= 0.0
+        assert land.z[cell] is .None == water && cover.z[cell] is .None == water
+        if !water { assert land.z[cell] == bed.z[cell] && (cover.z[cell] ?? 0.0) >= 1.0 }
+        if bed.frame.on_edge(cell) { assert water }
+    }
+}
+
+test "heights agree wherever two spacings share a center" {
+    let fine = grid(Spacing(40), .Bed)?
+    let coarse = grid(Spacing(120), .Bed)?
+    for cell in 0..coarse.z.len() {
+        let same = (3 * coarse.frame.row(cell) + 1) * fine.frame.cols + 3 * coarse.frame.col(cell) + 1
+        assert coarse.frame.center(cell) == fine.frame.center(same) && coarse.z[cell] == fine.z[same]
+    }
+}
+
+test "the island has relief, a deep sound and the same shape every time" {
+    let land = grid(Spacing(120), .Land)?
+    let s = land.summary()
+    assert s.count > 300 && s.count < 800 && s.minimum > 0.0 && s.minimum < 10.0 && s.maximum > 200.0
+    assert grid(Spacing(120), .Bed)?.summary().minimum < -25.0 && land == grid(Spacing(120), .Land)?
+}
+
+test "a spacing must divide the island" {
+    for step in [17u64, 119] { assert (try grid(Spacing(step), .Land)) is .Err(.IslandSpacing) }
+    for step in [0u64, 5, 300, std.u64.MAX] { assert Spacing.check(step) is .None }
+}
+
+test "every place stands on its own dry cell" {
+    let survey = gannet_reach()?
+    let seen: Vec<u64> = []
+    for place in survey.places {
+        let cell = survey.land.frame.at(place.col, place.row)?
+        assert !seen.contains(cell) && survey.land.z[cell] is .Some(_)
+        seen.push(cell)
+    }
+    assert survey.expedition() == [59 * 160 + 20, 38 * 160 + 51, 56 * 160 + 80, 55 * 160 + 105, 49 * 160 + 112, 93 * 160 + 103, 65 * 160 + 123]
+}

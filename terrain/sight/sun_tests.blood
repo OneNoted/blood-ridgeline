@@ -1,0 +1,46 @@
+namespace terrain
+
+fn plain() -> Grid { kit.block(3, "0 0 0 0 0 0 0 0 0") }
+
+fn equinox(minutes: u64 = 10) -> SunStudy { SunStudy { latitude: Latitude(0.0), declination: Declination(0.0), minutes } }
+
+fn day(g: Grid, eye: f64, study: SunStudy) -> SunDay fails { Refusal } { g.sun_day(g.lookout(4, Above(eye))?, study)? }
+
+test "at the equator an equinox day lasts twelve hours" {
+    let track = day(plain(), 0.0, equinox(5))?
+    assert track.minutes(.Lit) == 720 && track.minutes(.Night) == 720 && track.minutes(.Shade) == 0 && track.minutes(.Unknown) == 0
+    assert (track.hours - 24.0 / std.f64.PI).abs() < 0.001 && track.samples[78].azimuth == 90.0 && track.samples[188].azimuth == 270.0
+}
+
+test "the poles trade day for night" {
+    let summer = day(plain(), 0.0, SunStudy { latitude: Latitude(90.0), declination: Declination(17.0), minutes: 60 })?
+    assert summer.minutes(.Lit) == 1440 && kit.near(summer.hours, 24.0 * (17.0 / DEGREES).sin())
+    let winter = day(plain(), 0.0, SunStudy { latitude: Latitude(-90.0), declination: Declination(17.0), minutes: 60 })?
+    assert winter.minutes(.Night) == 1440 && winter.hours == 0.0
+}
+
+test "a wall in the east hides exactly the early morning" {
+    let g = kit.block(3, "0 0 1 0 0 1 0 0 1")
+    let track = day(g, 0.0, equinox())?
+    assert track.minutes(.Shade) == 180 && track.minutes(.Lit) == 540 && track.minutes(.Unknown) == 0
+    assert day(g, 1.0, equinox())?.minutes(.Lit) == 720
+}
+
+test "a missing half of the sky leaves a range of hours" {
+    let track = day(kit.block(3, "0 0 - 0 0 - 0 0 -"), 1.0, equinox())?
+    assert track.minutes(.Unknown) == 360 && track.minutes(.Lit) == 360 && kit.near(track.hours, track.uncertain)
+}
+
+test "samples must divide the day and angles stay on the globe" {
+    for minutes in [0u64, 4, 7, 61] { assert (try day(plain(), 1.0, equinox(minutes))) is .Err(.SunStep) }
+    assert Latitude.check(90.1) is .None && Declination.check(-25.0) is .None
+}
+
+test "straight above no ground is needed" {
+    let g = kit.block(3, "- - - - 4 - - - -")
+    let track = day(g, 0.0, equinox(32))?
+    let noon = track.samples[22]
+    assert noon.altitude == 90.0 && noon.state is .Lit && noon.crest is .None && track.minutes(.Lit) == 32
+    let light = g.shadow(Bearing(0.0), Altitude(90.0), Range(30.0))?
+    assert light.z[4] == .Some(1.0) && light.z[0] is .None
+}

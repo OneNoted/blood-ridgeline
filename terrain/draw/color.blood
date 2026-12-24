@@ -1,0 +1,93 @@
+namespace draw
+
+@derive(Copy, Eq)
+pub struct Color {
+    pub r: f64
+    pub g: f64
+    pub b: f64
+}
+
+@derive(Copy)
+struct Stop {
+    from: f64
+    width: f64
+    color: Color
+}
+
+priv fn rgb(r: f64, g: f64, b: f64) -> Color { Color { r, g, b } }
+
+const HEIGHTS: [Stop; 5] = [
+    Stop { from: 0.0, width: 0.25, color: rgb(43.0, 100.0, 88.0) },
+    Stop { from: 0.25, width: 0.25, color: rgb(141.0, 173.0, 115.0) },
+    Stop { from: 0.5, width: 0.25, color: rgb(224.0, 201.0, 132.0) },
+    Stop { from: 0.75, width: 0.25, color: rgb(174.0, 124.0, 95.0) },
+    Stop { from: 1.0, width: 1.0, color: rgb(253.0, 248.0, 232.0) },
+]
+
+const LAND: [Stop; 5] = [
+    Stop { from: 0.0, width: 0.24, color: rgb(192.0, 203.0, 148.0) },
+    Stop { from: 0.24, width: 0.30, color: rgb(117.0, 161.0, 115.0) },
+    Stop { from: 0.54, width: 0.23, color: rgb(192.0, 193.0, 125.0) },
+    Stop { from: 0.77, width: 0.23, color: rgb(211.0, 168.0, 111.0) },
+    Stop { from: 1.0, width: 1.0, color: rgb(245.0, 229.0, 193.0) },
+]
+
+const SEA: [Stop; 4] = [
+    Stop { from: 0.0, width: 17.0, color: rgb(219.0, 235.0, 214.0) },
+    Stop { from: 17.0, width: 33.0, color: rgb(153.0, 206.0, 195.0) },
+    Stop { from: 50.0, width: 42.0, color: rgb(116.0, 181.0, 196.0) },
+    Stop { from: 92.0, width: 1.0, color: rgb(87.0, 145.0, 173.0) },
+]
+
+pub fn Color.toward(a: Color, b: Color, share: f64) -> Color {
+    Color { r: a.r + (b.r - a.r) * share, g: a.g + (b.g - a.g) * share, b: a.b + (b.b - a.b) * share }
+}
+
+priv fn ramp(stops: [Stop], at: f64) -> Color {
+    let i: u64 = 0
+    while i + 2 < stops.len() && at >= stops[i + 1].from { i += 1 }
+    stops[i].color.toward(stops[i + 1].color, ((at - stops[i].from) / stops[i].width).min(1.0))
+}
+
+pub fn height_color(share: f64) -> Color { ramp(HEIGHTS, share.clamp(0.0, 1.0)) }
+
+pub fn land_color(share: f64) -> Color { ramp(LAND, share.clamp(0.0, 1.0)) }
+
+pub fn sea_color(depth: f64) -> Color { ramp(SEA, depth) }
+
+pub fn Color.paint(color: Color, gain: f64, mut out: std.bytes.Bytes) {
+    for channel in [color.r, color.g, color.b] { out.push_byte((channel * gain).round().min(255.0).to_u8()) }
+}
+
+@derive(Copy, Eq)
+pub struct HeightRange {
+    pub low: f64
+    pub high: f64
+}
+
+pub fn HeightRange.of(g: terrain.Grid) -> HeightRange {
+    let heights = g.summary()
+    HeightRange { low: heights.minimum, high: heights.maximum }
+}
+
+pub fn HeightRange.share(range: HeightRange, z: f64) -> f64 {
+    if range.high == range.low { 0.5 } else { (z - range.low) / (range.high - range.low) }
+}
+
+@derive(Copy, Eq)
+pub struct Sun {
+    east: f64
+    north: f64
+    up: f64
+}
+
+pub fn Sun.at(azimuth: terrain.Bearing, altitude: terrain.Altitude) -> Sun {
+    let bearing = azimuth / terrain.DEGREES
+    let angle = altitude / terrain.DEGREES
+    Sun { east: bearing.sin() * angle.cos(), north: bearing.cos() * angle.cos(), up: angle.sin() }
+}
+
+pub fn Sun.on(sun: Sun, slope: terrain.Gradient) -> f64 {
+    let light = sun.up - sun.east * slope.east - sun.north * slope.north
+    (light / (1.0 + slope.east * slope.east + slope.north * slope.north).sqrt()).clamp(0.0, 1.0)
+}

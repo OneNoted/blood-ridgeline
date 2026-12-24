@@ -1,0 +1,225 @@
+namespace terrain
+
+fn look_from(g: Grid, cell: u64, eye: f64) -> Lookout fails { Refusal } { g.lookout(cell, Above(eye))? }
+
+fn sight(g: Grid, from: u64, to: u64, eye: f64, target: f64) -> Sight fails { Refusal } { g.sight(look_from(g, from, eye)?, to, Above(target))? }
+
+fn ridge() -> Grid { kit.square("0 10 10 0") }
+
+test "a section can crest between two equal ends" {
+    let path = ridge().profile(0, 3)?
+    assert path.samples.len() == 3 && path.samples[1].z == .Some(5.0) && path.ascent == 5.0 && path.descent == 5.0
+    assert kit.near(path.length, ROOT_TWO * 2.0) && path.unknown == 0.0 && path.samples[1].x == 2.0 && path.samples[1].y == 2.0
+}
+
+test "a turning point away from the middle counts for the climb" {
+    let path = kit.square("0 8 8 4").profile(0, 3)?
+    assert path.samples.len() == 4 && kit.near(path.samples[2].d, path.length * 2.0 / 3.0)
+    assert kit.near(path.ascent, 16.0 / 3.0) && kit.near(path.descent, 4.0 / 3.0)
+}
+
+test "a section reads the same both ways" {
+    let path = kit.plane().profile(0, 5)?
+    let back = kit.plane().profile(5, 0)?
+    assert path.samples.len() == 5 && kit.near(path.samples[2].z ?? 0.0, 11.0) && path.ascent == 0.0 && path.descent == 2.0
+    for i in 1..path.samples.len() { assert path.samples[i].d > path.samples[i - 1].d }
+    assert back.ascent == path.descent && back.descent == path.ascent
+}
+
+test "a row stays known beside missing rows and a masked square does not" {
+    let row = kit.nine("- - - 1 4 2 - - -").profile(3, 5)?
+    assert row.ascent == 3.0 && row.descent == 2.0 && row.unknown == 0.0
+    let path = kit.square("1 - 9 10").profile(0, 3)?
+    assert path.samples[1].z is .None && path.ascent == 0.0 && path.descent == 0.0 && path.unknown == path.length
+}
+
+test "equal ends give one station and rounding adds none" {
+    let point = kit.plane().profile(4, 4)?
+    assert point.length == 0.0 && point.samples.len() == 1 && point.samples[0].z == .Some(8.0)
+    assert kit.grid(7, "0 6 - - -3 0 10 3 6 - 6 11 6 2", kit.Spot { cell: 5.0 }).profile(0, 13)?.samples.len() == 13
+}
+
+test "sight finds a crest between the cells and the lift that clears it" {
+    let s = sight(ridge(), 0, 3, 2.0, 2.0)?
+    assert s.visible() == .Some(false) && kit.near(s.clearance, -3.0) && kit.near(s.fraction, 0.5) && kit.near(s.lift, 20.0 - 2.0 * 40.0f64.sqrt())
+    let raised = sight(ridge(), 0, 3, 2.0, 2.0 + s.lift)?
+    assert raised.visible() == .Some(true) && kit.near(raised.clearance, 0.0)
+    assert sight(ridge(), 0, 3, 2.0, 2.0 + s.lift - 0.001)?.visible() == .Some(false)
+}
+
+test "an eye on the ground looks along the slope" {
+    assert sight(ridge(), 0, 3, 0.0, 0.0)?.lift == 20.0 && sight(ridge(), 0, 3, 0.0, 20.0)?.visible() == .Some(true)
+}
+
+test "grazing the ground still counts as seeing" {
+    for (from, to) in [(0u64, 5u64), (5, 0), (1, 4), (3, 3)] {
+        let s = sight(kit.plane(), from, to, 0.0, 0.0)?
+        assert s.visible() == .Some(true) && kit.near(s.clearance, 0.0)
+    }
+}
+
+test "a known obstacle decides even when data is missing behind it" {
+    let g = kit.grid(5, "1 8 2 - 1")
+    let blocked = sight(g, 0, 4, 1.0, 1.0)?
+    let unknown = sight(g, 0, 4, 10.0, 10.0)?
+    assert blocked.visible() == .Some(false) && kit.near(blocked.unknown, 2.0) && unknown.visible() is .None && kit.near(unknown.unknown, 2.0)
+    assert g.sight_report(look_from(g, 0, 10.0)?, 4, Above(10.0))?.extra_target is .None
+}
+
+fn viewshed(g: Grid, from: u64, eye: f64, target: f64, range: f64) -> Grid fails { Refusal } { g.viewshed(look_from(g, from, eye)?, Above(target), Range(range)) }
+
+test "a viewshed leaves out far and missing cells" {
+    let g = kit.nine("0 0 0 0 0 - 0 0 0")
+    assert viewshed(g, 4, 1.0, 1.0, 1.0)?.z == kit.heights("- 1 - 1 1 - - 1 -") && viewshed(g, 4, 1.0, 1.0, 0.0)?.z[4] == .Some(1.0)
+    assert viewshed(kit.grid(5, "0 0 5 0 0", kit.Spot { cell: 2.0 }), 0, 1.0, 0.0, 8.0)?.z == kit.heights("1 1 1 0 0")
+}
+
+test "observers and targets must be measured" {
+    let g = kit.square("1 - 1 1")
+    assert (try sight(g, 0, 1, 1.0, 1.0)) is .Err(.Unmeasured(_)) && (try viewshed(g, 1, 1.0, 1.0, 8.0)) is .Err(.Unmeasured(_))
+}
+
+test "with equal heights above the ground, seeing is mutual" (mut tape: std.Tape) {
+    for _ in 0..10 {
+        let g = kit.random(mut tape, 6, 6, 9, 5)
+        for _ in 0..20 {
+            let (a, b) = (tape.pick(36), tape.pick(36))
+            if g.z[a] is .None || g.z[b] is .None { continue }
+            let there = sight(g, a, b, 1.5, 1.5)?
+            let back = sight(g, b, a, 1.5, 1.5)?
+            assert there.visible() == back.visible() || (there.clearance.abs() < 1e-9 && back.clearance.abs() < 1e-9)
+        }
+    }
+}
+
+fn links(text: str, target: f64, range: f64) -> Coverage fails { Refusal } {
+    let g = kit.block(5, text)
+    g.coverage(g.lookouts(points.Survey.parse("101.5,-4.5,2\n105.5,-4.5,2")?)?, Above(target), Range(range))
+}
+
+test "coverage tells confirmed from possible links" {
+    let g = kit.block(5, "0 - 0 0 0")
+    let found = links("0 - 0 0 0", 0.0, 10.0)?
+    assert found.confirmed[0] == 1 && found.possible[0] == 3 && found.confirmed[2] == 2 && found.possible[2] == 3
+    assert found.counts(g, 3, .Confirmed).z == kit.heights("1 - 1 1 1") && found.counts(g, 3, .Possible).z[0] == .Some(2.0)
+    assert found.counts(g, 1, .Confirmed).z[2] == .Some(0.0)
+}
+
+test "an obstacle closes a link next to missing data, and the range includes its end" {
+    let hidden = links("0 - 8 0 0", 0.0, 8.0)?
+    assert hidden.possible[0] == 1 && hidden.possible[4] == 2
+    assert links("0 0 0 0 0", 1.0, 0.0)?.confirmed == [1, 0, 0, 0, 2]
+    let near = links("0 0 0 0 0", 0.0, 2.0)?
+    assert near.confirmed[2] == 3 && near.possible[1] == 1
+}
+
+test "observers stand at measured cell centers, above the ground and alone" {
+    let g = kit.corner()
+    let stations = g.lookouts(points.Survey.parse("7,-3,2\n5,-5,2")?)?
+    assert stations[0].cell == 1 && stations[1].cell == 2
+    assert (try g.lookouts(points.Survey.parse("7,-3.1,2")?)) is .Err(.OffCenter(0)) && (try g.lookouts(points.Survey.parse("8,-3,2")?)) is .Err(.OffCenter(0))
+    assert (try g.lookouts(points.Survey.parse("7,-5,2")?)) is .Err(.Unmeasured(_)) && (try g.lookouts(points.Survey.parse("5,-3,-1")?)) is .Err(.Buried(0))
+    assert (try g.lookouts(points.Survey.parse("5,-3,1\n5.00000000001,-3,2")?)) is .Err(.SharedLookout(1))
+}
+
+fn trio(confirmed: Vec<u64>, possible: Vec<u64>) -> Coverage fails { Refusal } {
+    let g = kit.block(3, "0 0 0")
+    Coverage { lookouts: [look_from(g, 0, 2.0)?, look_from(g, 1, 2.0)?, look_from(g, 2, 2.0)?], confirmed: confirmed.clone(), possible: possible.clone() }
+}
+
+const SEEN: [u64; 6] = [3, 3, 5, 5, 2, 4]
+
+fn same_links() -> Coverage fails { Refusal } { trio(SEEN[..].to_vec(), SEEN[..].to_vec())? }
+
+test "the best pair can leave out the best single site" {
+    let plan = same_links()?.plan([1, 1, 1, 1, 1, 1], 3, .Once)?
+    assert plan.demand == 6 && plan.choices[0].chosen == 1 && plan.choices[0].confirmed == 4
+    assert plan.choices[1].chosen == 6 && plan.choices[1].confirmed == 6 && plan.choices[2].chosen == 7 && plan.choices[2].possible == 6
+}
+
+test "seen twice gives nothing for a single link" {
+    let plan = same_links()?.plan([1, 1, 1, 1, 1, 1], 3, .Twice)?
+    assert plan.choices[0].confirmed == 0 && plan.choices[1].chosen == 3 && plan.choices[1].confirmed == 2 && plan.choices[2].confirmed == 4
+}
+
+test "possible links break ties but never beat a confirmed one" {
+    let best = trio([1, 2, 0, 0, 0, 0], [5, 6, 6, 4, 4, 4])?.plan([1, 1, 1, 1, 1, 1], 1, .Once)?.choices[0]
+    assert best.chosen == 2 && best.confirmed == 1 && best.possible == 2
+}
+
+test "weights can change the best site, and sizes must be possible" {
+    let plan = same_links()?.plan([1, 1, 1, 1, 8, 1], 2, .Once)?
+    assert plan.demand == 13 && plan.choices[0].chosen == 2 && plan.choices[0].confirmed == 10 && plan.choices[1].confirmed == 13
+    let idle = same_links()?.plan([0, 0, 0, 0, 0, 0], 2, .Once)?
+    assert idle.demand == 0 && idle.choices[1].chosen == 3
+    for most in [0u64, 4] { assert (try same_links()?.plan([0, 0, 0, 0, 0, 0], most, .Once)) is .Err(.PlanSize(3)) }
+}
+
+test "missing cells carry no demand and weights are whole numbers" {
+    let g = kit.corner()
+    assert g.demand(Grid { frame: g.frame, z: kit.heights("- 0 4 9") })? == [0, 0, 4, 0]
+    assert (try g.demand(Grid { frame: g.frame, z: kit.heights("- 0.5 4 9") })) is .Err(.Demand)
+}
+
+test "a plan counts exactly what a direct count finds" (mut tape: std.Tape) {
+    for _ in 0..20 {
+        let masks: Vec<u64> = []
+        let demand: Vec<u64> = []
+        for _ in 0..12 {
+            masks.push(tape.pick(8))
+            demand.push(tape.pick(5))
+        }
+        for redundancy in [Redundancy.Once, .Twice] {
+            for choice in trio(masks, masks)?.plan(demand, 3, redundancy)?.choices {
+                let seen: u64 = 0
+                for i in 0..12 { if (masks[i] & choice.chosen).popcount() >= (if redundancy is .Twice { 2 } else { 1 }) { seen += demand[i] } }
+                assert choice.confirmed == seen
+            }
+        }
+    }
+}
+
+fn horizon(g: Grid, from: u64, eye: f64, bearing: f64, range: f64) -> Horizon fails { Refusal } { g.horizon(look_from(g, from, eye)?, Bearing(bearing), Range(range))? }
+
+fn crest(h: Horizon) -> Crest { h.crest ?? Crest { angle: std.f64.NAN, d: -1.0, z: std.f64.NAN } }
+
+test "a diagonal crest stands highest before its summit" {
+    let h = horizon(kit.block(2, "0 10 10 0"), 0, 1.25, 135.0, 100.0)?
+    assert kit.near(h.length, ROOT_TWO) && kit.near(h.unknown, 0.0)
+    assert kit.near(crest(h).d, 0.25 * ROOT_TWO) && kit.near(crest(h).z, 3.75) && kit.near(crest(h).angle, 2.5f64.atan2(0.25 * ROOT_TWO) * DEGREES)
+    assert kit.near(crest(h).x, 101.75) && kit.near(crest(h).y, -3.75)
+}
+
+test "for an eye on the ground the slope itself can be the horizon" {
+    let h = horizon(kit.block(2, "0 10 10 0"), 0, 0.0, 135.0, 15.0)?
+    assert crest(h).d == 0.0 && kit.near(crest(h).angle, 20.0f64.atan2(ROOT_TWO) * DEGREES)
+}
+
+test "over flat ground the horizon is the end of the range and the sky is open" {
+    let g = kit.block(3, "0 0 0 0 0 0 0 0 0")
+    let h = horizon(g, 4, 1.0, 45.0, 0.75)?
+    assert kit.near(crest(h).d, 0.75) && kit.near(crest(h).angle, -1.0f64.atan2(0.75) * DEGREES)
+    assert kit.near(g.skyline(look_from(g, 4, 1.0)?, Bearings(16), Range(5.0))?.sky_view ?? 0.0, 1.0)
+}
+
+test "a ray along a row ignores the missing row beside it" {
+    let g = kit.block(4, "0 1 4 0 - - - -")
+    let h = horizon(g, 0, 0.0, 90.0, 20.0)?
+    assert kit.near(crest(h).angle, 2.0f64.atan() * DEGREES) && crest(h).d == 2.0 && h.unknown == 0.0 && crest(h).z == 4.0
+    let edge = horizon(g, 0, 1.0, 360.0, 20.0)?
+    assert edge.length == 0.0 && edge.crest is .None
+}
+
+test "a known crest behind a gap still proves a shadow" {
+    let g = kit.block(5, "0 - 6 2 0")
+    let h = horizon(g, 0, 0.0, 90.0, 20.0)?
+    assert h.unknown == 2.0 && kit.near(crest(h).angle, 3.0f64.atan() * DEGREES) && h.shows(15.0) == .Some(false) && h.shows(80.0) is .None
+    let light = g.shadow(Bearing(90.0), Altitude(15.0), Range(20.0))?
+    assert light.z[0] == .Some(0.0) && light.z[1] is .None && light.z[4] == .Some(1.0)
+    assert (try horizon(g, 0, 1.0, 0.0, 0.0)) is .Err(.ShortRange)
+}
+
+test "angles outside the compass do not become bearings" {
+    for x in [-0.1f64, 361.0, std.f64.NAN] { assert Bearing.check(x) is .None }
+    for x in [-0.5f64, 91.0] { assert Altitude.check(x) is .None }
+}

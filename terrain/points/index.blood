@@ -1,0 +1,106 @@
+namespace points
+
+pub type Reach = f64 where self >= 0.0 && self <= 3_000_000_000.0
+pub type Neighbors = u64 where self >= 1 && self <= 32
+
+@derive(Eq)
+struct Branch {
+    reading: Reading
+    bounds: Envelope
+    by_x: bool
+    lower: Option<u64>
+    upper: Option<u64>
+}
+
+pub struct Index {
+    branches: Vec<Branch> = []
+    root: Option<u64> = .None
+}
+
+@derive(Copy, Copy, Eq)
+pub struct Search {
+    pub limit: Neighbors
+    pub radius: Reach
+    pub except: Option<u64> = .None
+}
+
+@derive(Copy, Eq)
+pub struct Hit {
+    pub reading: Reading
+    pub distance: f64
+}
+
+pub struct Found {
+    pub hits: Vec<Hit> = []
+    pub visits: u64 = 0
+}
+
+@derive(Copy, Eq, std.Json)
+struct NeighborReport {
+    id: u64
+    distance: f64
+    x: f64
+    y: f64
+    z: f64
+}
+
+@derive(std.Json)
+pub struct NearbyReport {
+    x: f64
+    y: f64
+    neighbors: Vec<NeighborReport>
+}
+
+priv fn grow(mut index: Index, move readings: Vec<Reading>) -> Option<u64> {
+    if readings.is_empty() { return .None }
+    let bounds = Envelope.around(readings)
+    let by_x = bounds.east - bounds.west >= bounds.north - bounds.south
+    readings.sort_by_key { reading => if by_x { reading.at.x } else { reading.at.y } }
+    let middle = readings.len() / 2
+    let lower = grow(mut index, readings.slice(0, middle))
+    let upper = grow(mut index, readings.slice(middle + 1, readings.len()))
+    index.branches.push(Branch { reading: readings[middle], bounds, by_x, lower, upper })
+    .Some(index.branches.len() - 1)
+}
+
+pub fn Survey.index(survey: Survey) -> Index {
+    let index = Index {}
+    index.root = grow(mut index, survey.readings.clone())
+    index
+}
+
+priv fn Found.offer(mut found: Found, hit: Hit, limit: u64) {
+    found.hits.insert_top_k(hit, limit) { a, b => a.distance < b.distance || (a.distance == b.distance && a.reading.id < b.reading.id) }
+}
+
+priv fn visit(index: Index, at: Option<u64>, p: terrain.Point, search: Search, mut found: Found) {
+    let .Some(id) = at else { return }
+    let branch = index.branches[id]
+    let box = branch.bounds
+    let full = found.hits.len() == search.limit
+    let farthest: f64 = if full { found.hits[search.limit - 1].distance } else { search.radius }
+    if (p.x.clamp(box.west, box.east) - p.x).hypot(p.y.clamp(box.south, box.north) - p.y) > farthest { return }
+    found.visits += 1
+    let reading = branch.reading
+    let distance = (reading.at.x - p.x).hypot(reading.at.y - p.y)
+    if distance <= farthest && search.except != .Some(reading.id) { found.offer(Hit { reading, distance }, search.limit) }
+    let below = if branch.by_x { p.x < reading.at.x } else { p.y < reading.at.y }
+    visit(index, if below { branch.lower } else { branch.upper }, p, search, mut found)
+    visit(index, if below { branch.upper } else { branch.lower }, p, search, mut found)
+}
+
+pub fn Index.near(index: Index, p: terrain.Point, search: Search) -> Found {
+    let found = Found {}
+    visit(index, index.root, p, search, mut found)
+    found
+}
+
+pub fn Index.nearby(index: Index, p: terrain.Point, search: Search) -> NearbyReport {
+    NearbyReport {
+        x: p.x, y: p.y,
+        neighbors: [
+            NeighborReport { id: hit.reading.id, distance: hit.distance, x: hit.reading.at.x, y: hit.reading.at.y, z: hit.reading.z }
+            for hit in index.near(p, search).hits
+        ],
+    }
+}

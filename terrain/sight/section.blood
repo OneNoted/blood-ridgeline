@@ -1,0 +1,98 @@
+namespace terrain
+
+@derive(Copy, Eq)
+pub struct Section {
+    pub col: f64
+    pub row: f64
+    pub dx: f64
+    pub dy: f64
+    pub length: f64
+}
+
+@derive(Copy)
+struct Walk {
+    across: u64
+    down: u64
+    next_across: u64 = 1
+    next_down: u64 = 1
+    time: f64 = 0.0
+    z: Option<f64>
+}
+
+@derive(Copy, Eq)
+struct Arc {
+    left: f64
+    middle: f64
+    right: f64
+}
+
+@derive(Copy)
+struct Span {
+    start: f64
+    end: f64
+    left: Option<f64>
+    middle: Option<f64>
+    right: Option<f64>
+}
+
+pub fn Frame.section(f: Frame, from: u64, to: u64) -> Section {
+    let col = f.col(from).to_f64()
+    let row = f.row(from).to_f64()
+    let dx = f.col(to).to_f64() - col
+    let dy = f.row(to).to_f64() - row
+    Section { col, row, dx, dy, length: f.cell * dx.hypot(dy) }
+}
+
+pub fn Section.point(line: Section, f: Frame, t: f64) -> Point {
+    let col = line.col + t * line.dx
+    let row = line.row + t * line.dy
+    Point { x: f.west + (col + 0.5) * f.cell, y: f.south + (f.rows.to_f64() - row - 0.5) * f.cell }
+}
+
+pub fn Section.height(line: Section, g: Grid, t: f64) -> Option<f64> {
+    g.bilinear(snapped(line.col + t * line.dx, 1e-10), snapped(line.row + t * line.dy, 1e-10))
+}
+
+pub fn Section.walk(line: Section, g: Grid, from: u64) -> Walk {
+    Walk { across: line.dx.abs().to_u64(), down: line.dy.abs().to_u64(), z: g.z[from] }
+}
+
+pub fn Walk.next(mut walk: Walk, line: Section, g: Grid) -> Option<Span> {
+    if walk.time >= 1.0 || walk.across + walk.down == 0 { return .None }
+    let x = walk.next_across * walk.down
+    let y = walk.next_down * walk.across
+    let end = if x <= y { walk.next_across.to_f64() / walk.across.to_f64() } else { walk.next_down.to_f64() / walk.down.to_f64() }
+    if x <= y { walk.next_across += 1 }
+    if y <= x { walk.next_down += 1 }
+    let start = walk.time
+    let span = Span { start, end, left: walk.z, middle: line.height(g, (start + end) * 0.5), right: line.height(g, end) }
+    walk.time = end
+    walk.z = span.right
+    .Some(span)
+}
+
+pub fn Span.arc(span: Span) -> Option<Arc> {
+    let (.Some(left), .Some(middle), .Some(right)) = (span.left, span.middle, span.right) else { return .None }
+    .Some(Arc { left, middle, right })
+}
+
+pub fn Span.time(span: Span, share: f64) -> f64 { span.start + (span.end - span.start) * share }
+
+pub fn Arc.bend(arc: Arc) -> f64 { 2.0 * ((arc.left - arc.middle) + (arc.right - arc.middle)) }
+
+pub fn Arc.at(arc: Arc, share: f64) -> f64 { arc.left + share * ((arc.right - arc.left) + (share - 1.0) * arc.bend()) }
+
+pub fn Arc.turn(arc: Arc) -> Option<f64> {
+    let bend = arc.bend()
+    if bend == 0.0 { return .None }
+    let share = (bend - (arc.right - arc.left)) / (2.0 * bend)
+    if share > 0.0 && share < 1.0 { .Some(share) } else { .None }
+}
+
+pub fn Arc.apparent_crest(arc: Arc, span: Span, above_eye: f64) -> Option<f64> {
+    let bend = arc.bend()
+    let rise = arc.right - arc.left - bend
+    let width = span.end - span.start
+    let squared = span.start * span.start + width * (width * above_eye - rise * span.start) / bend
+    if squared > span.start * span.start && squared < span.end * span.end { .Some(squared.sqrt()) } else { .None }
+}

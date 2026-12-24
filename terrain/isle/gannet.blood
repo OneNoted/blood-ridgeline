@@ -1,0 +1,130 @@
+namespace isle
+
+priv fn hill(rise: f64, x: f64, y: f64, width: f64, height: f64, skew: f64) -> Hill { Hill { rise, x, y, width, height, skew } }
+
+const LANDMASSES: [Hill; 8] = [
+    hill(151.0, 50.0, 43.0, 52.0, 40.0, -0.18),
+    hill(137.0, 78.0, 67.0, 57.0, 37.0, -0.56),
+    hill(148.0, 111.0, 64.0, 43.0, 53.0, 0.48),
+    hill(124.0, 47.0, 84.0, 27.0, 20.0, -0.27),
+    hill(111.0, 133.0, 87.0, 25.0, 17.0, -0.31),
+    hill(120.0, 27.0, 67.0, 19.0, 10.0, 0.28),
+    hill(107.0, 26.0, 91.0, 14.0, 9.0, 0.17),
+    hill(101.0, 133.0, 24.0, 12.0, 16.0, 0.9),
+]
+
+const INLETS: [Hill; 4] = [
+    hill(65.0, 48.0, 72.0, 16.0, 8.0, 0.3),
+    hill(86.0, 136.0, 69.0, 19.0, 11.0, 0.13),
+    hill(61.0, 77.0, 31.0, 12.0, 22.0, -0.8),
+    hill(52.0, 69.0, 96.0, 13.0, 24.0, 0.8),
+]
+
+const RIDGES: [Hill; 7] = [
+    hill(138.0, 52.0, 42.0, 26.0, 11.0, -0.48),
+    hill(154.0, 48.0, 37.0, 12.0, 19.0, 0.78),
+    hill(99.0, 84.0, 72.0, 23.0, 8.0, -1.03),
+    hill(187.0, 110.0, 54.0, 19.0, 19.0, 0.2),
+    hill(-145.0, 108.0, 55.0, 7.0, 6.0, -0.32),
+    hill(91.0, 116.0, 75.0, 13.0, 6.0, 0.94),
+    hill(54.0, 48.0, 86.0, 15.0, 6.0, -0.25),
+]
+
+const SEA_LEVEL: f64 = 86.0
+const WIDTH: u64 = 4800
+const HEIGHT: u64 = 3600
+
+pub type Spacing = u64 where self >= 15 && self <= 120
+
+@derive(Copy, Eq, cli.Value)
+pub enum Layer { Land, Bed, Cover }
+
+priv fn merged(a: f64, b: f64) -> f64 {
+    let overlap = (10.0 - (a - b).abs()).max(0.0)
+    a.max(b) + overlap * overlap / 40.0
+}
+
+priv fn shelf(x: f64, y: f64) -> f64 {
+    let coast = LANDMASSES[0].at(x, y)
+    for i in 1..LANDMASSES.len() { coast = merged(coast, LANDMASSES[i].at(x, y)) }
+    coast -= SEA_LEVEL
+    for inlet in INLETS { coast -= inlet.at(x, y) }
+    coast
+}
+
+priv fn ridges(x: f64, y: f64) -> f64 {
+    let sum: f64 = 0.0
+    for ridge in RIDGES { sum += ridge.at(x, y) }
+    sum
+}
+
+pub fn height(u: f64, v: f64) -> f64 {
+    let broad = noise(u + 51.0, v, 27.5)
+    let medium = noise(u - 19.0, v + 40.0, 9.75)
+    let fine = noise(u, v, 3.25)
+    let small = noise(u + 5.0, v, 1.45)
+    let x = u + 5.2 * broad + 2.35 * medium + 0.85 * fine
+    let y = v + 5.6 * noise(v, u, 20.0) + 2.1 * noise(u, v + 19.0, 6.0) - 0.6 * small
+    let base = shelf(x, y) + 9.0 * broad + 7.0 * fine + 3.7 * small
+    let inland = ease((base / 32.0).clamp(0.0, 1.0))
+    let upland = ridges(x, y)
+    let gullies = 9.0 * medium + 5.0 * fine + 2.5 * small - 15.0 * noise(x, y, 4.65).abs()
+    ((base + inland * (upland + (1.0 + upland / 170.0) * gullies)) * 10.0).round() / 10.0
+}
+
+priv fn cover(x: f64, y: f64, height: f64) -> f64 {
+    if height < 5.0 { return 1.7 }
+    if height > 195.0 { return 1.45 }
+    if dome(x - 77.0, y - 55.0, 13.0, 12.0, -0.2) > 0.44 { return 3.2 }
+    if height < 125.0 && noise(x - 19.0, y + 20.0, 10.0) > 0.05 { 1.8 } else { 1.0 }
+}
+
+pub fn frame(step: Spacing) -> terrain.Frame fails { terrain.Refusal } {
+    let spacing: u64 = step
+    if WIDTH % spacing != 0 || HEIGHT % spacing != 0 { fail .IslandSpacing }
+    terrain.Frame { cols: WIDTH / spacing, rows: HEIGHT / spacing, west: 10000.0, south: 20000.0, cell: spacing.to_f64() }
+}
+
+pub fn grid(step: Spacing, layer: Layer) -> terrain.Grid fails { terrain.Refusal } {
+    let f = frame(step)?
+    let spacing: u64 = step
+    let result = terrain.Grid { frame: f }
+    for cell in 0..f.len() {
+        let u = ((2 * f.col(cell) + 1) * spacing).to_f64() / 60.0
+        let v = ((2 * f.row(cell) + 1) * spacing).to_f64() / 60.0
+        let z = height(u, v)
+        result.z.push(match layer {
+            .Bed => .Some(z),
+            .Land => if z > 0.0 { .Some(z) } else { .None },
+            .Cover => if z > 0.0 { .Some(cover(u, v, z)) } else { .None },
+        })
+    }
+    result
+}
+
+pub fn places() -> Vec<atlas.Place> {
+    [
+        atlas.Place { name: "Westhaven", kind: .Landing, col: 20, row: 59, dx: -13.0, dy: 17.0 },
+        atlas.Place { name: "Beacon Quay", kind: .Landing, col: 123, row: 65, dx: 16.0, dy: 17.0 },
+        atlas.Place { name: "Needle Fell", kind: .Summit, col: 51, row: 38, dx: -12.0, dy: -13.0 },
+        atlas.Place { name: "The Narrows", kind: .Pass, col: 80, row: 56, dx: 0.0, dy: -14.0 },
+        atlas.Place { name: "Rim Hollow", kind: .Basin, col: 105, row: 55, dx: -12.0, dy: 7.0 },
+        atlas.Place { name: "East Crag", kind: .Summit, col: 112, row: 49, dx: 14.0, dy: -8.0 },
+        atlas.Place { name: "Oak Holm", kind: .Islet, col: 49, row: 84, dx: 0.0, dy: 28.0 },
+        atlas.Place { name: "Rook Skerry", kind: .Islet, col: 28, row: 92, dx: 0.0, dy: 27.0 },
+        atlas.Place { name: "Southwatch", kind: .Lookout, col: 103, row: 93, dx: 12.0, dy: 14.0 },
+    ]
+}
+
+pub fn gannet_reach() -> atlas.Survey fails { terrain.Refusal } {
+    let step = Spacing(30)
+    atlas.Survey {
+        land: grid(step, .Land)?, bed: .Some(grid(step, .Bed)?), friction: .Some(grid(step, .Cover)?), places: places(),
+        captions: [
+            atlas.Caption { text: "North Sound", x: 603, y: 299 },
+            atlas.Caption { text: "Eider Bay", x: 365, y: 589 },
+            atlas.Caption { text: "The Banks", x: 954, y: 853 },
+        ],
+        title: "Gannet Reach", subtitle: "FICTIONAL ISLAND", unit: "m",
+    }
+}

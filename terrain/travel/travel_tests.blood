@@ -1,0 +1,252 @@
+namespace terrain
+
+struct Habits {
+    flat: bool = false
+    steepest: Option<f64> = .None
+    friction: str = ""
+}
+
+fn land(g: Grid, habits: Habits = Habits {}) -> Land fails { Refusal } {
+    let land = Land.new(g.clone())?
+    land.flat_only = habits.flat
+    land.steepest = if habits.steepest is .Some(limit) { .Some(Grade(limit)) } else { .None }
+    if habits.friction == "" { return land }
+    land.with_friction(Grid { frame: g.frame, z: kit.heights(habits.friction) })?
+}
+
+fn row(cols: u64) -> Grid { Grid { frame: Frame { cols, rows: 1, west: 101.0, south: -5.0, cell: 1.0 }, z: Vec.filled(cols, .Some(0.0)) } }
+
+test "a flat route cuts every corner it can" {
+    let route = land(kit.nine("3 3 3 3 3 3 3 3 3"))?.route(0, 7)?
+    assert route.cells.len() == 3 && route.cells[0] == 0 && route.cells[2] == 7 && kit.near(route.cost, ROOT_TWO + 1.0)
+    assert route.length == route.cost && route.ascent == 0.0 && route.descent == 0.0 && route.max_grade == 0.0
+}
+
+test "climbing costs more than going down" {
+    let hill = land(kit.square("0 1 4 9"))?
+    let up = hill.route(0, 1)?
+    let down = hill.route(1, 0)?
+    assert up.cost == 10.0 && down.cost == 4.5 && up.length == 2.0 && kit.near(up.ground, 5.0f64.sqrt())
+    assert up.max_grade == 50.0 && up.ascent == 1.0 && down.descent == 1.0
+}
+
+test "a route walks around a peak unless distance alone counts" {
+    let g = kit.nine("0 0 0 0 8 0 0 0 0")
+    let around = land(g)?.route(3, 5)?
+    let over = land(g, Habits { flat: true })?.route(3, 5)?
+    assert around.cells == [3, 1, 5] && kit.near(around.length, 2.0 * ROOT_TWO)
+    assert over.cells == [3, 4, 5] && over.length == 2.0 && over.max_grade == 800.0 && over.ascent == 8.0 && over.descent == 8.0
+}
+
+test "a diagonal cannot slip past a gap" {
+    let g = land(kit.square("1 - 1 1"))?
+    assert g.route(0, 3)?.cells == [0, 2, 3] && (try land(kit.square("1 - - 1"))?.route(0, 3)) is .Err(.NoRoute)
+    assert (try g.route(1, 3)) is .Err(.Impassable(_)) && (try g.route(0, 1)) is .Err(.Impassable(_))
+}
+
+test "a grade limit includes its exact value in both directions" {
+    let g = kit.grid(2, "5 7", kit.Spot { cell: 10.0 })
+    let steep = land(g, Habits { steepest: .Some(20.0) })?
+    assert steep.route(0, 1)?.max_grade == 20.0 && steep.route(1, 0)?.max_grade == 20.0
+    assert (try land(g, Habits { flat: true, steepest: .Some(19.9) })?.route(0, 1)) is .Err(.NoRoute)
+}
+
+test "a route to its own start is a point" {
+    let plane = land(kit.plane())?
+    let route = plane.route(3, 3)?
+    assert route.cells == [3] && route.cost == 0.0 && route.ground == 0.0 && std.json.encode(plane.route_report(route)).contains("\"Point\"")
+}
+
+test "the estimate never exceeds a step plus the estimate from there" (mut tape: std.Tape) {
+    for _ in 0..10 {
+        let hills = land(kit.random(mut tape, 4, 4, 12, 10))?
+        for goal in 0..16 {
+            for from in 0..16 {
+                if !hills.open(goal) || !hills.open(from) { continue }
+                for toward in AROUND {
+                    let .Some(step) = hills.step(from, toward, false) else { continue }
+                    assert hills.at_least(from, goal) <= step.cost + hills.at_least(step.to, goal) + 1e-7
+                }
+            }
+        }
+    }
+}
+
+fn relaxed(land: Land, start: u64) -> Vec<Option<f64>> {
+    let costs: Vec<Option<f64>> = Vec.filled(land.grid.z.len(), .None)
+    costs[start] = .Some(0.0)
+    for _ in 0..costs.len() {
+        for cell in 0..costs.len() {
+            let .Some(here) = costs[cell] else { continue }
+            for toward in AROUND {
+                let .Some(step) = land.step(cell, toward, false) else { continue }
+                if costs[step.to] is .Some(known) && known <= here + step.cost { continue }
+                costs[step.to] = .Some(here + step.cost)
+            }
+        }
+    }
+    costs
+}
+
+test "routes cost as much as relaxing every step until nothing changes" (mut tape: std.Tape) {
+    for round in 0..8 {
+        let g = kit.random(mut tape, 6, 5, 10, 14)
+        let hills = land(g, Habits { flat: round % 2 == 1, steepest: if round % 4 > 1 { .Some(150.0) } else { .None } })?
+        let start = tape.pick(30)
+        if !hills.open(start) { continue }
+        let costs = relaxed(hills, start)
+        for goal in 0..30 {
+            if !hills.open(goal) { continue }
+            let route = (try hills.route(start, goal))
+            assert route.is_ok() == costs[goal].is_some()
+            let .Ok(found) = route else { continue }
+            let walked: f64 = 0.0
+            for i in 1..found.cells.len() {
+                for toward in AROUND {
+                    if hills.step(found.cells[i - 1], toward, false) is .Some(step) && step.to == found.cells[i] { walked += step.cost }
+                }
+            }
+            assert kit.near(found.cost, costs[goal] ?? -1.0) && kit.near(walked, found.cost)
+        }
+    }
+}
+
+test "costs from and to a cell use opposite slopes" {
+    let hill = land(kit.grid(3, "0 1 2", kit.Spot { cell: 2.0 }))?
+    assert hill.costs(0, false)?.z == kit.heights("0 10 20") && hill.costs(0, true)?.z == kit.heights("0 4.5 9")
+    assert hill.within(0, Budget(9.0), true)?.z == kit.heights("1 1 1") && hill.within(0, Budget(9.0), false)?.z == kit.heights("1 0 0")
+}
+
+test "friction counts half of each end and can move the best route" {
+    let g = kit.nine("0 0 0 0 0 0 0 0 0")
+    let rough = land(g, Habits { friction: "1 1 1 1 20 1 1 1 1" })?
+    assert rough.route(3, 5)?.cells == [3, 1, 5] && rough.route(3, 4)?.cost == 10.5
+}
+
+test "blocked cells differ from cells out of budget" {
+    let fenced = land(kit.square("0 0 0 0"), Habits { friction: "1 0 1 1" })?
+    assert fenced.route(0, 3)?.cells == [0, 2, 3] && fenced.within(0, Budget(2.0), false)?.z == kit.heights("1 - 1 0")
+    assert (try fenced.route(0, 1)) is .Err(.Impassable(_)) && fenced.costs(0, false)?.z == kit.heights("0 - 2 4")
+}
+
+test "a budget of zero reaches the start alone" {
+    assert land(kit.square("1 - - 3"))?.within(0, Budget(0.0), false)?.z == kit.heights("1 - - 0")
+}
+
+test "a corridor without slack holds all tied routes" {
+    assert land(kit.nine("0 0 0 0 9 0 0 0 0"))?.corridor(3, 5, Budget(0.0))?.z == kit.heights("0 1 0 1 0 1 0 1 0")
+    assert (try land(kit.square("1 - - 1"))?.corridor(0, 3, Budget(1.0))) is .Err(.NoRoute)
+}
+
+test "friction must align and stay at one or more" {
+    let g = kit.square("2 2 2 2")
+    for text in ["1 1 0.99 1", "-1 1 1 1"] { assert (try land(g, Habits { friction: text.clone() })) is .Err(.Friction) }
+    let shifted = g.clone()
+    shifted.frame.south = 1.0
+    for cover in [kit.plane(), shifted] { assert (try land(g)?.with_friction(cover.clone())) is .Err(.Misaligned(.Friction)) }
+    assert (try land(g)?.with_friction(kit.angular(g))) is .Err(.Angular)
+}
+
+test "a table lists the cost of every direction" {
+    let table = land(kit.square("0 1 4 9"))?.table([0, 1, 3])?
+    assert table.cost(0, 1) == .Some(10.0) && table.cost(1, 0) == .Some(4.5) && table.cost(1, 1) == .Some(0.0)
+    let split = land(kit.block(4, "0 0 1 1"), Habits { steepest: .Some(15.0) })?
+    let report = split.table([0, 1, 3])?.report(split.grid)
+    assert std.json.encode(report).contains("\"costs\":[[0.0,1.0,null],[1.0,0.0,null],[null,null,0.0]]")
+}
+
+test "friction prices a table and blocks its stops" {
+    let g = land(kit.block(4, "0 0 1 2"), Habits { flat: true, friction: "1 3 2 0" })?
+    let table = g.table([0, 2])?
+    assert table.cost(0, 1) == .Some(4.5) && table.cost(1, 0) == .Some(4.5) && (try g.table([0, 3])) is .Err(.Impassable(_))
+}
+
+test "stops must be measured, different and at least two" {
+    let g = land(kit.square("1 2 - 4"))?
+    assert (try g.table([0, 0])) is .Err(.RepeatedStop(1)) && (try g.table([1, 2])) is .Err(.Impassable(_))
+    assert (try g.table([1])) is .Err(.StopCount) && (try g.table([])) is .Err(.StopCount)
+}
+
+test "an open tour keeps both ends and orders the rest" {
+    let tour = land(row(5))?.tour([0, 3, 1, 4], .Open)?
+    assert tour.route.cells == [0, 1, 2, 3, 4] && tour.route.cost == 4.0 && tour.visits.len() == 4
+    assert [visit.stop for visit in tour.visits] == [0, 2, 1, 3] && tour.visits[2].vertex == 3 && tour.visits[3].length == 4.0
+}
+
+test "a fixed tour walks back and joins its legs at one vertex" {
+    let tour = land(row(5))?.tour([0, 3, 1, 4], .Fixed)?
+    assert tour.route.cells == [0, 1, 2, 3, 2, 1, 2, 3, 4] && tour.route.cost == 8.0
+    assert [visit.vertex for visit in tour.visits] == [0, 3, 5, 8]
+}
+
+test "a loop pays for the way back" {
+    let tour = land(kit.square("0 1 4 9"))?.tour([0, 1], .Loop)?
+    assert tour.route.cells == [0, 1, 0] && tour.route.cost == 14.5 && tour.visits[1].cost == 10.0 && tour.visits[2].stop == 0
+    assert tour.route.ascent == 1.0 && tour.route.descent == 1.0
+}
+
+test "a tour needs every stop connected" {
+    let g = land(kit.block(4, "0 0 - 1"))?
+    for order in [Order.Loop, .Open, .Fixed] { assert (try g.tour([0, 1, 3], order)) is .Err(.Unreachable { .. }) }
+}
+
+test "a tour of twelve stops finds the straight way" {
+    let tour = land(row(12))?.tour([0, 7, 2, 8, 3, 4, 9, 6, 1, 5, 10, 11], .Open)?
+    assert tour.route.cost == 11.0 && tour.visits.len() == 12 && tour.visits[11].vertex == 11
+}
+
+test "no other order of the stops is cheaper" (mut tape: std.Tape) {
+    let hills = land(kit.random(mut tape, 6, 6, 9, 0))?
+    let stops: Vec<u64> = [0, 9, 17, 26, 35]
+    let best = hills.tour(stops, .Open)?.route.cost
+    for (a, b, c) in [(1u64, 2u64, 3u64), (1, 3, 2), (2, 1, 3), (2, 3, 1), (3, 1, 2), (3, 2, 1)] {
+        assert hills.tour([stops[0], stops[a], stops[b], stops[c], stops[4]], .Fixed)?.route.cost >= best - 1e-9
+    }
+}
+
+test "a high detour stays dry longer than the short way" {
+    let g = land(kit.grid(5, "9 9 9 9 9 9 1 1 1 9 9 2 2 2 9", kit.Spot { cell: 2.0 }), Habits { flat: true })?
+    assert g.route(5, 9)?.length == 8.0
+    let crossing = g.crossing(5, 9, .None)?
+    assert crossing.first_blocked == .Some(9.0) && crossing.route.length == 12.0 && crossing.limits.len() == 7
+    let flood = g.grid.connected_water(.None)?
+    assert flood.dry(g.grid, Height(9.0)).z[5] is .None && flood.dry(g.grid, Height(8.9)).z[5] == .Some(9.0)
+}
+
+test "a diagonal step goes under with the cells beside it" {
+    let g = kit.square("9 2 2 9")
+    let crossing = land(g, Habits { steepest: .Some(0.0) })?.crossing(0, 3, .None)?
+    assert crossing.first_blocked == .Some(2.0) && crossing.route.cells.len() == 2 && crossing.limits == [1, 2]
+    assert (try land(g, Habits { steepest: .Some(0.0), friction: "1 0 1 1" })?.crossing(0, 3, .None)) is .Err(.NoRoute)
+}
+
+test "water behind a gap never cuts the route" {
+    let g = land(kit.grid(5, "2 - 7 3 2"))?
+    let crossing = g.crossing(2, 4, .Some(0))?
+    assert crossing.first_blocked is .None && crossing.limits.is_empty()
+    assert std.json.encode(g.crossing_report(crossing)).contains("\"firstBlocked\":null,\"limiting\":[]")
+}
+
+test "a low end stays dry until the sill opens" {
+    let lock = land(kit.lock())?
+    let same = lock.crossing(8, 8, .None)?
+    assert same.first_blocked == .Some(5.0) && same.limits == [8] && same.route.cost == 0.0
+    assert lock.crossing(8, 9, .Some(8))?.first_blocked == .Some(1.0)
+}
+
+test "the last crossing holds just below its stage and is cut at it" (mut tape: std.Tape) {
+    for _ in 0..10 {
+        let g = kit.random(mut tape, 6, 5, 12, 5)
+        let hills = land(g)?
+        if !hills.open(7) || !hills.open(22) || g.inlets().is_empty() { continue }
+        let found = (try hills.crossing(7, 22, .None))
+        let .Ok(crossing) = found else {
+            assert (try hills.route(7, 22)).is_err()
+            continue
+        }
+        let .Some(stage) = crossing.first_blocked else { continue }
+        let flood = g.connected_water(.None)?
+        assert (try land(flood.dry(g, Height(stage)))?.route(7, 22)).is_err()
+        assert (try land(flood.dry(g, Height(stage - 0.5)))?.route(7, 22)).is_ok()
+    }
+}

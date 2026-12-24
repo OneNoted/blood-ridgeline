@@ -1,0 +1,123 @@
+namespace mesh
+
+pub type Stretch = f64 where self >= 0.001 && self <= 1000.0
+pub type Floor = f64 where self >= -2_000_000.0 && self <= 2_000_000.0
+
+@derive(Copy, Eq)
+pub struct Corner {
+    pub x: f64
+    pub y: f64
+    pub z: f64
+}
+
+@derive(Eq)
+struct Facet {
+    a: Corner
+    b: Corner
+    c: Corner
+}
+
+pub struct Solid {
+    facets: Vec<Facet> = []
+    pub floor: Floor
+    pub stretch: Stretch
+    pub thinnest: f64 = std.f64.INFINITY
+    pub thickest: f64 = 0.0
+}
+
+@derive(Copy, std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct SolidReport {
+    base: f64
+    vertical_scale: f64
+    facets: u64
+    bytes: u64
+    min_thickness: f64
+    max_thickness: f64
+    area: f64
+    volume: f64
+}
+
+const HEADER: u64 = 84
+const FACET: u64 = 50
+
+pub fn Corner.minus(a: Corner, b: Corner) -> Corner { Corner { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z } }
+
+pub fn Corner.cross(u: Corner, v: Corner) -> Corner {
+    Corner { x: u.y * v.z - u.z * v.y, y: u.z * v.x - u.x * v.z, z: u.x * v.y - u.y * v.x }
+}
+
+pub fn Corner.length(v: Corner) -> f64 { v.x.hypot(v.y).hypot(v.z) }
+
+pub fn Corner.unit(v: Corner) -> Corner {
+    let length = v.length()
+    Corner { x: v.x / length, y: v.y / length, z: v.z / length }
+}
+
+pub fn normal(a: Corner, b: Corner, c: Corner) -> Corner { b.minus(a).cross(c.minus(a)) }
+
+pub fn Corner.write(v: Corner, mut out: std.bytes.Bytes) {
+    for value in [v.x, v.y, v.z] { out.push_u32_le(value.to_f32().to_bits()) }
+}
+
+pub fn stored(x: f64) -> f64 { x.to_f32().to_f64() }
+
+priv fn on_floor(v: Corner) -> Corner { Corner { z: 0.0, ..v } }
+
+pub fn Mesh.solid(mesh: Mesh, g: terrain.Grid, floor: Floor, stretch: Stretch) -> Solid fails { terrain.Refusal } {
+    mesh.require_faces()?
+    if mesh.pinches > 0 { fail .Pinched(mesh.pinches) }
+    let solid = Solid { floor, stretch }
+    let top: Vec<Corner> = []
+    for cell in 0..g.z.len() {
+        let p = local(mesh.frame, cell)
+        let z = stored(((g.z[cell] ?? 0.0) - floor) * stretch)
+        if mesh.vertex[cell] is .Some(_) {
+            if z <= 0.0 { fail .HighFloor }
+            solid.thinnest = solid.thinnest.min(z)
+            solid.thickest = solid.thickest.max(z)
+        }
+        top.push(Corner { x: stored(p.x), y: stored(p.y), z })
+    }
+    for face in mesh.faces {
+        let (a, b, c) = (top[face.a], top[face.b], top[face.c])
+        solid.facets.push(Facet { a, b, c })
+        solid.facets.push(Facet { a: on_floor(a), b: on_floor(c), c: on_floor(b) })
+    }
+    for cell in 0..mesh.rim.len() {
+        for toward in terrain.AROUND {
+            if mesh.rim[cell] & toward.bit() == 0 { continue }
+            let .Some(next) = mesh.frame.neighbor(cell, toward) else { continue }
+            let (a, b) = (top[cell], top[next])
+            solid.facets.push(Facet { a: b, b: a, c: on_floor(a) })
+            solid.facets.push(Facet { a: b, b: on_floor(a), c: on_floor(b) })
+        }
+    }
+    for facet in solid.facets { if !(normal(facet.a, facet.b, facet.c).length() > 0.0) { fail .FlatFacet } }
+    solid
+}
+
+pub fn Solid.report(solid: Solid) -> SolidReport {
+    let area = terrain.Total {}
+    let volume = terrain.Total {}
+    for facet in solid.facets {
+        let outward = normal(facet.a, facet.b, facet.c)
+        area.add(0.5 * outward.length())
+        volume.add(outward.z * (facet.a.z + facet.b.z + facet.c.z) / 6.0)
+    }
+    SolidReport {
+        base: solid.floor, vertical_scale: solid.stretch, facets: solid.facets.len(), bytes: HEADER + FACET * solid.facets.len(),
+        min_thickness: solid.thinnest, max_thickness: solid.thickest, area: area.sum, volume: volume.sum,
+    }
+}
+
+pub fn Solid.to_stl(solid: Solid) -> std.bytes.Bytes {
+    let out = std.bytes.Bytes.zeroed(HEADER - 4)
+    out.reserve(4 + FACET * solid.facets.len())
+    out.push_u32_le(solid.facets.len().to_u32())
+    for facet in solid.facets {
+        for corner in [normal(facet.a, facet.b, facet.c).unit(), facet.a, facet.b, facet.c] { corner.write(mut out) }
+        out.push_u16_le(0)
+    }
+    out
+}

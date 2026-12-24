@@ -1,0 +1,157 @@
+namespace terrain
+
+@derive(Copy, Eq)
+pub enum Partner { Survey, Friction, Demand }
+
+@derive(Eq)
+pub enum Refusal {
+    Size { cols: u64, rows: u64 }
+    Spacing(f64)
+    Extent
+    Angular
+    References
+    LargeFile
+    Outside { col: u64, row: u64, cols: u64, rows: u64 }
+    OffMap(Point)
+    Unmeasured(Sample)
+    Steep { col: u64, row: u64 }
+    Crop
+    Factor
+    Misaligned(Partner)
+    Ascii { line: u64, fault: AsciiFault }
+    Tiff(tiff.Fault)
+    Hgt(geo.TileFault)
+    Csv { line: u64, fault: points.CsvFault }
+    NotGeographic
+    OffGlobe
+    Wide
+    FarPosition
+    FarPoint
+    ManyReadings
+    NoReadings
+    SamePlace { first: u64, second: u64 }
+    TileCount
+    TileSpacing
+    Lattice
+    Disagree(u64)
+    Unconnected
+    LeveledAway(u64)
+    Levels
+    Interval
+    FineInterval
+    ManySegments
+    Band
+    GapSize
+    RepairSize
+    Unsettled
+    NoInlet
+    TooMuchWater
+    Unresolved
+    NoThreshold
+    Friction
+    Impassable(Sample)
+    NoRoute
+    StopCount
+    RepeatedStop(u64)
+    Unreachable { from: u64, to: u64 }
+    ManyLookouts
+    OffCenter(u64)
+    Buried(u64)
+    SharedLookout(u64)
+    Demand
+    PlanSize(u64)
+    ShortRange
+    SunStep
+    NoFaces
+    Pinched(u64)
+    HighFloor
+    FlatFacet
+    ColorLimit
+    NoHeights
+    LargeAtlas
+    IslandSpacing
+    LeastShare
+    Epsg
+}
+
+priv fn Partner.name(partner: Partner) -> str {
+    match partner {
+        .Survey => "second survey",
+        .Friction => "friction grid",
+        .Demand => "demand grid",
+    }
+}
+
+impl std.Show for Refusal {
+    fn show(refusal: Refusal, mut out: str) {
+        out.push(match refusal {
+            .Size { cols, rows } => "a grid of $cols by $rows cells is empty, longer than $MAX_SIDE on a side or larger than $MAX_CELLS cells",
+            .Spacing(cell) => "a cell size of $cell is outside 0.00001 to 1000000",
+            .Extent => "coordinates must stay within one billion units of zero",
+            .Angular => "expected a planar grid with linear map units",
+            .References => "the grids have different coordinate references",
+            .LargeFile => "the file is larger than ${MAX_BYTES / 1_048_576} MiB",
+            .Outside { col, row, cols, rows } => "cell $col,$row is outside the $cols by $rows grid",
+            .OffMap(p) => "point ${p.x},${p.y} is outside the grid",
+            .Unmeasured(at) => "cell ${at.col},${at.row} has no measured height",
+            .Steep { col, row } => "unsupported elevation at cell $col,$row",
+            .Crop => "a crop must fit entirely inside the grid",
+            .Factor => "the factor must be positive and divide both sides of the grid evenly, or refine it to at most $MAX_SIDE cells",
+            .Misaligned(partner) => "the ${partner.name()} must align with the terrain",
+            .Ascii { line, fault } => "line $line: $fault",
+            .Tiff(fault) => "$fault",
+            .Hgt(fault) => "$fault",
+            .Csv { line, fault } => "line $line: $fault",
+            .NotGeographic => "expected a geographic EPSG 4326 grid",
+            .OffGlobe => "grid posts must lie between meridians -180 and 180 and exclude the poles",
+            .Wide => "the local projection covers at most six degrees per axis",
+            .FarPosition => "expected longitude and latitude within six degrees of the origin",
+            .FarPoint => "expected east and north within one million meters of the origin",
+            .ManyReadings => "a point survey may hold at most ${points.MAX_READINGS} observations",
+            .NoReadings => "the point survey has no observations",
+            .SamePlace { first, second } => "observations $first and $second share one position",
+            .TileCount => "expected 2 to ${tiles.MAX_TILES} tiles",
+            .TileSpacing => "the tiles have different cell sizes",
+            .Lattice => "tile origins must share one cell lattice within $MAX_SIDE rows and columns",
+            .Disagree(cell) => "the tiles disagree at mosaic cell $cell",
+            .Unconnected => "leveling needs connected overlaps, inspect the seams first",
+            .LeveledAway(tile) => "leveling moves tile $tile outside the supported heights",
+            .Levels => "expected 1 to $MAX_LEVELS strictly increasing heights within -1000000..1000000",
+            .Interval => "expected a positive contour interval up to 1000000 with at most six decimal places",
+            .FineInterval => "more than $MAX_LEVELS contour levels, increase the interval",
+            .ManySegments => "too many contour segments, request fewer levels",
+            .Band => "expected a lower limit below the upper limit",
+            .GapSize => "expected a positive gap size",
+            .RepairSize => "expected a repair limit of 1 to $LARGEST_REPAIR cells",
+            .Unsettled => "the gap estimate did not settle, lower the repair limit",
+            .NoInlet => "no measured cell on the boundary, choose a source with --from",
+            .TooMuchWater => "the volume needs a stage above the supported heights",
+            .Unresolved => "the volume is too close to a threshold to resolve",
+            .NoThreshold => "expected a positive number of contributing cells",
+            .Friction => "friction must be zero, missing or at least one",
+            .Impassable(at) => "cell ${at.col},${at.row} is missing or blocked",
+            .NoRoute => "no route under these constraints",
+            .StopCount => "expected 2 to $MOST_STOPS stops",
+            .RepeatedStop(stop) => "stop $stop repeats an earlier one",
+            .Unreachable { from, to } => "stop $to cannot be reached from stop $from",
+            .ManyLookouts => "expected at most $MOST_LOOKOUTS observer sites",
+            .OffCenter(id) => "observation $id must lie at a cell center",
+            .Buried(id) => "observation $id needs an eye height of 0 to 1000000 above the ground",
+            .SharedLookout(id) => "observation $id shares its cell with another observer",
+            .Demand => "demand must be missing or a whole number from zero",
+            .PlanSize(candidates) => "choose between one and $candidates sites",
+            .ShortRange => "the range must span at least a millionth of a cell",
+            .SunStep => "expected a divisor of 1440 from 5 through 60 minutes",
+            .NoFaces => "the terrain contains no triangles",
+            .Pinched(places) => "the terrain touches itself at $places single points, crop it or repair the gaps",
+            .HighFloor => "the floor must lie below every used height at Float32 precision",
+            .FlatFacet => "a facet has no area at Float32 precision",
+            .ColorLimit => "the color limit must exceed the deadband and be at most 2000000",
+            .NoHeights => "the grid has no measured cells",
+            .LargeAtlas => "an atlas holds at most ${atlas.MOST_CELLS} cells, crop or coarsen the grid",
+            .IslandSpacing => "the spacing must divide both 4800 and 3600",
+            .LeastShare => "a least share needs --by area",
+            .Epsg => "expected an EPSG code from 1 to $MAX_EPSG",
+        })
+    }
+}

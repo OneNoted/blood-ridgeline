@@ -1,0 +1,142 @@
+namespace terrain
+
+pub struct Isoline {
+    pub level: f64
+    pub points: Vec<Point>
+    pub closed: bool
+}
+
+@derive(Copy, Eq)
+struct Knot {
+    degree: u64 = 0
+    links: u64 = 0
+}
+
+@derive(Copy, Eq, std.Json)
+pub struct IsolineReport {
+    level: f64
+    closed: bool
+    length: Option<f64>
+    area: Option<f64>
+}
+
+@derive(Copy, Eq, std.Json)
+pub struct SegmentReport { level: f64 }
+
+pub fn Isoline.length(line: Isoline) -> f64 {
+    let length = Total {}
+    for i in 1..line.points.len() {
+        let (a, b) = (line.points[i - 1], line.points[i])
+        length.add((b.x - a.x).hypot(b.y - a.y))
+    }
+    length.sum
+}
+
+pub fn Isoline.area(line: Isoline) -> Option<f64> {
+    if !line.closed { return .None }
+    let origin = line.points[0]
+    let twice = Total {}
+    for i in 1..line.points.len() {
+        let (a, b) = (line.points[i - 1], line.points[i])
+        twice.add((a.x - origin.x) * (b.y - origin.y) - (a.y - origin.y) * (b.x - origin.x))
+    }
+    .Some(twice.sum.abs() * 0.5)
+}
+
+priv fn knots(edges: Vec<Edge>) -> Map<u64, Knot> {
+    let knots: Map<u64, Knot> = Map.new()
+    for i in 0..edges.len() {
+        for vertex in [edges[i].a, edges[i].b] {
+            let knot = knots.get_cloned(vertex) ?? Knot {}
+            knots.insert(vertex, Knot { degree: knot.degree + 1, links: knot.links ^ i })
+        }
+    }
+    knots
+}
+
+priv fn walk(g: Grid, level: f64, edges: Vec<Edge>, knots: Map<u64, Knot>, mut used: Vec<bool>, first: u64, start: u64) -> Isoline {
+    let points: Vec<Point> = [g.crossing_point(level, start)]
+    let vertex = start
+    let edge = first
+    while !used[edge] {
+        used[edge] = true
+        vertex = edges[edge].other(vertex)
+        let point = g.crossing_point(level, vertex)
+        if point != points[points.len() - 1] { points.push(point) }
+        let knot = knots.get_cloned(vertex) ?? Knot {}
+        if knot.degree != 2 { break }
+        edge ^= knot.links
+    }
+    Isoline { level, points, closed: vertex == start }
+}
+
+priv fn stitch(g: Grid, level: f64, edges: Vec<Edge>, mut lines: Vec<Isoline>) {
+    let knots = knots(edges)
+    let used = Vec.filled(edges.len(), false)
+    for open in [true, false] {
+        for i in 0..edges.len() {
+            if used[i] { continue }
+            let start = edges[i].a
+            if open && passes(knots, edges[i].a) {
+                if passes(knots, edges[i].b) { continue }
+                start = edges[i].b
+            }
+            let line = walk(g, level, edges, knots, mut used, i, start)
+            if line.points.len() > 1 { lines.push(move line) }
+        }
+    }
+}
+
+priv fn passes(knots: Map<u64, Knot>, vertex: u64) -> bool { (knots.get_cloned(vertex) ?? Knot {}).degree == 2 }
+
+pub fn Grid.isolines(g: Grid, levels: Levels) -> Vec<Isoline> fails { Refusal } {
+    let buckets = g.contour_edges(levels)?
+    let planes = levels.view_of()
+    let lines: Vec<Isoline> = []
+    for i in 0..planes.len() { stitch(g, planes[i], buckets[i], mut lines) }
+    lines
+}
+
+pub fn Grid.regular_levels(g: Grid, step: f64) -> Option<Levels> fails { Refusal } {
+    let units = (step * 1e6).round()
+    if !(step > 0.0 && step <= MAX_HEIGHT) || units < 1.0 || step != units / 1e6 { fail .Interval }
+    let heights = g.summary()
+    let start = (heights.minimum / step).floor()
+    let levels: Vec<f64> = []
+    for i in 0..MAX_LEVELS + 3 {
+        let level = (start + i.to_f64()) * units / 1e6
+        if !(level <= heights.maximum) { break }
+        if level > heights.minimum { levels.push(level) }
+    }
+    if levels.len() > MAX_LEVELS { fail .FineInterval }
+    if levels.is_empty() { return .None }
+    .Some(Levels.of(levels)?)
+}
+
+pub fn Grid.contour_report(g: Grid, lines: Vec<Isoline>) -> geojson.Collection<IsolineReport> {
+    let flat = (try g.frame.planar()).is_ok()
+    let features: Vec<geojson.Feature<IsolineReport>> = []
+    for line in lines {
+        let properties = IsolineReport {
+            level: line.level, closed: line.closed,
+            length: if flat { .Some(line.length()) } else { .None },
+            area: if flat { line.area() } else { .None },
+        }
+        features.push(.Feature { properties, geometry: geojson.line(line.points, line.level) })
+    }
+    geojson.collection(g.frame.crs, move features)
+}
+
+pub fn Grid.segment_report(g: Grid, levels: Levels) -> geojson.Collection<SegmentReport> fails { Refusal } {
+    let buckets = g.contour_edges(levels)?
+    let planes = levels.view_of()
+    let features: Vec<geojson.Feature<SegmentReport>> = []
+    for i in 0..planes.len() {
+        for edge in buckets[i] {
+            let ends: Vec<Point> = [g.crossing_point(planes[i], edge.a), g.crossing_point(planes[i], edge.b)]
+            if ends[0] == ends[1] { continue }
+            features.push(.Feature { properties: SegmentReport { level: planes[i] }, geometry: geojson.line(ends, planes[i]) })
+        }
+    }
+    geojson.collection(g.frame.crs, move features)
+}

@@ -1,0 +1,83 @@
+namespace terrain
+
+pub struct ReachLine {
+    pub cells: Vec<u64>
+    pub length: f64
+    pub drop: f64
+}
+
+@derive(Copy, Eq, std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct ReachReport {
+    from: u64
+    to: u64
+    order: u64
+    first_count: u64
+    last_count: u64
+    area: f64
+    length: f64
+    drop: f64
+}
+
+priv fn Flow.stops(flow: Flow, least: u64) -> Vec<bool> {
+    let size = flow.channels.len()
+    let inputs: Vec<u64> = Vec.filled(size, 0)
+    let stops = Vec.filled(size, false)
+    for cell in 0..size {
+        let .Some(here) = flow.channels[cell] else { continue }
+        if here.count < least { continue }
+        let .Some(hop) = here.next else {
+            stops[cell] = true
+            continue
+        }
+        inputs[hop.to] += 1
+        if flow.channels[hop.to] is .Some(below) && below.order != here.order { stops[hop.to] = true }
+    }
+    for cell in 0..size { if flow.channels[cell] is .Some(here) && here.count >= least && inputs[cell] != 1 { stops[cell] = true } }
+    stops
+}
+
+priv fn Flow.follow(flow: Flow, start: u64, stops: u64 -> bool) -> ReachLine {
+    let cells: Vec<u64> = [start]
+    let steps = Total {}
+    let at = start
+    while flow.channels[at] is .Some(here) && here.next is .Some(hop) {
+        steps.add(hop.toward.run())
+        at = hop.to
+        cells.push(at)
+        if stops(at) { break }
+    }
+    let filled = flow.filled
+    ReachLine { cells, length: steps.sum * filled.frame.cell, drop: (filled.z[start] ?? 0.0) - (filled.z[at] ?? 0.0) }
+}
+
+pub fn Flow.trace(flow: Flow, start: u64) -> ReachLine fails { Refusal } {
+    let _ = flow.channel(start)?
+    flow.follow(start) { _ => false }
+}
+
+pub fn Flow.streams(flow: Flow, least: u64) -> Vec<ReachLine> fails { Refusal } {
+    if least == 0 { fail .NoThreshold }
+    let stops = flow.stops(least)
+    let reaches: Vec<ReachLine> = []
+    for start in 0..stops.len() {
+        if stops[start] && flow.channels[start] is .Some(here) && here.next is .Some(_) { reaches.push(flow.follow(start) { cell => stops[cell] }) }
+    }
+    reaches
+}
+
+pub fn Flow.collect(flow: Flow, reaches: Vec<ReachLine>) -> geojson.Collection<ReachReport> {
+    let f = flow.filled.frame
+    let features: Vec<geojson.Feature<ReachReport>> = []
+    for reach in reaches {
+        let from = reach.cells[0]
+        let to = reach.cells[reach.cells.len() - 1]
+        let (.Some(first), .Some(last)) = (flow.channels[from], flow.channels[to]) else { continue }
+        let properties = ReachReport {
+            from: from + 1, to: to + 1, order: first.order, first_count: first.count, last_count: last.count,
+            area: last.count.to_f64() * f.cell * f.cell, length: reach.length, drop: reach.drop,
+        }
+        features.push(.Feature { properties, geometry: geojson.path(flow.filled, reach.cells) })
+    }
+    geojson.collection(f.crs, move features)
+}
