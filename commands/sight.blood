@@ -3,14 +3,14 @@ namespace commands
 @derive(Copy, cli.Command)
 pub struct Eye {
     @cli.Command(positional: true, help: "Observer cell as COLUMN,ROW") at: CellName
-    @cli.Command(help: "Eye height above the ground", value_name: "HEIGHT", default: "0") eye: terrain.Above
+    @cli.Command(help: "Eye height above the ground", value_name: "HEIGHT", default: "0") eye: terrain.HeightAboveGround
     @cli.Command(help: "Ignore ground farther away", value_name: "DISTANCE", default: "3000000000") radius: terrain.Range
 }
 
 @derive(cli.Command)
 pub struct Lookouts {
     @cli.Command(positional: true, help: "CSV of x,y,eye height, one observer at a cell center per line") sites: str
-    @cli.Command(help: "Target height above the ground", value_name: "HEIGHT", default: "0") target: terrain.Above
+    @cli.Command(help: "Target height above the ground", value_name: "HEIGHT", default: "0") target: terrain.HeightAboveGround
     @cli.Command(help: "Ignore targets farther away", value_name: "DISTANCE", default: "3000000000") radius: terrain.Range
 }
 
@@ -22,14 +22,14 @@ pub enum SightCommand {
     Line {
         source: Source
         ends: Ends
-        @cli.Command(help: "Eye height above the ground", value_name: "HEIGHT", default: "0") eye: terrain.Above
-        @cli.Command(help: "Target height above the ground", value_name: "HEIGHT", default: "0") target: terrain.Above
+        @cli.Command(help: "Eye height above the ground", value_name: "HEIGHT", default: "0") eye: terrain.HeightAboveGround
+        @cli.Command(help: "Target height above the ground", value_name: "HEIGHT", default: "0") target: terrain.HeightAboveGround
     }
     @cli.Command(help: "Map everything one observer sees")
     Viewshed {
         source: Source
         eye: Eye
-        @cli.Command(help: "Target height above the ground", value_name: "HEIGHT", default: "0") target: terrain.Above
+        @cli.Command(help: "Target height above the ground", value_name: "HEIGHT", default: "0") target: terrain.HeightAboveGround
     }
     @cli.Command(help: "Count the observers that see each cell")
     Coverage {

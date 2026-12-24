@@ -1,8 +1,8 @@
 namespace terrain
 
-fn look_from(g: Grid, cell: u64, eye: f64) -> Lookout fails { Refusal } { g.lookout(cell, Above(eye))? }
+fn look_from(g: Grid, cell: u64, eye: f64) -> Lookout fails { Refusal } { g.lookout(cell, HeightAboveGround(eye))? }
 
-fn sight(g: Grid, from: u64, to: u64, eye: f64, target: f64) -> Sight fails { Refusal } { g.sight(look_from(g, from, eye)?, to, Above(target))? }
+fn sight(g: Grid, from: u64, to: u64, eye: f64, target: f64) -> Sight fails { Refusal } { g.sight(look_from(g, from, eye)?, to, HeightAboveGround(target))? }
 
 fn ridge() -> Grid { kit.square("0 10 10 0") }
 
@@ -63,10 +63,10 @@ test "a known obstacle decides even when data is missing behind it" {
     let blocked = sight(g, 0, 4, 1.0, 1.0)?
     let unknown = sight(g, 0, 4, 10.0, 10.0)?
     assert blocked.visible() == .Some(false) && kit.near(blocked.unknown, 2.0) && unknown.visible() is .None && kit.near(unknown.unknown, 2.0)
-    assert g.sight_report(look_from(g, 0, 10.0)?, 4, Above(10.0))?.extra_target is .None
+    assert g.sight_report(look_from(g, 0, 10.0)?, 4, HeightAboveGround(10.0))?.extra_target is .None
 }
 
-fn viewshed(g: Grid, from: u64, eye: f64, target: f64, range: f64) -> Grid fails { Refusal } { g.viewshed(look_from(g, from, eye)?, Above(target), Range(range)) }
+fn viewshed(g: Grid, from: u64, eye: f64, target: f64, range: f64) -> Grid fails { Refusal } { g.viewshed(look_from(g, from, eye)?, HeightAboveGround(target), Range(range)) }
 
 test "a viewshed leaves out far and missing cells" {
     let g = kit.nine("0 0 0 0 0 - 0 0 0")
@@ -95,7 +95,7 @@ test "with equal heights above the ground, seeing is mutual" (seed: u64) {
 
 fn links(text: str, target: f64, range: f64) -> Coverage fails { Refusal } {
     let g = kit.block(5, text)
-    g.coverage(g.lookouts(points.Survey.parse("101.5,-4.5,2\n105.5,-4.5,2")?)?, Above(target), Range(range))
+    g.coverage(g.lookouts(points.Survey.parse("101.5,-4.5,2\n105.5,-4.5,2")?)?, HeightAboveGround(target), Range(range))
 }
 
 test "coverage tells confirmed from possible links" {

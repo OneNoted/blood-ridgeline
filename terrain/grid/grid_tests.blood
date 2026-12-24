@@ -85,13 +85,13 @@ test "refining by an odd factor keeps all original centers and the footprint" {
         let z = fine.z[(3 * g.frame.row(cell) + 1) * 9 + 3 * g.frame.col(cell) + 1] ?? 0.0
         assert kit.near(z, g.z[cell] ?? -1.0)
     }
-    assert g.refine(1)? == g && (try g.refine(0)) is .Err(.Factor) && (try g.refine(1000000000)) is .Err(.Factor)
+    assert g.refine(1)? == g && (try g.refine(0)) is .Err(.RefineFactor) && (try g.refine(1000000000)) is .Err(.RefineFactor)
 }
 
 test "coarsening averages measured cells and keeps empty blocks missing" {
     let pooled = kit.grid(4, "1 2 - - - 6 - -").coarsen(2)?
     assert pooled.frame.cell == 2.0 && pooled.z == kit.heights("3 -")
-    assert (try kit.plane().coarsen(2)) is .Err(.Factor)
+    assert (try kit.plane().coarsen(2)) is .Err(.CoarsenFactor)
 }
 
 test "bilinear samples follow a plane and hold their value at the outer edge" {

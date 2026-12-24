@@ -59,7 +59,7 @@ test "change colors grow in opposite directions and hide gaps" {
 
 test "a polar night still has a timeline and a skyline" {
     let g = kit.block(3, "0 0 0 0 0 0 0 0 0")
-    let from = g.lookout(4, terrain.Above(1.0))?
+    let from = g.lookout(4, terrain.HeightAboveGround(1.0))?
     let study = terrain.SunStudy { latitude: terrain.Latitude(90.0), declination: terrain.Declination(-15.0) }
     let svg = sky(g, from, g.sun_day(from, study)?)?
     assert svg.contains("id='timeline'") && svg.contains("id='horizon'") && !svg.contains("data-minute=") && !svg.contains("NaN")

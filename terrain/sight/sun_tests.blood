@@ -4,7 +4,7 @@ fn plain() -> Grid { kit.block(3, "0 0 0 0 0 0 0 0 0") }
 
 fn equinox(minutes: u64 = 10) -> SunStudy { SunStudy { latitude: Latitude(0.0), declination: Declination(0.0), minutes } }
 
-fn day(g: Grid, eye: f64, study: SunStudy) -> SunDay fails { Refusal } { g.sun_day(g.lookout(4, Above(eye))?, study)? }
+fn day(g: Grid, eye: f64, study: SunStudy) -> SunDay fails { Refusal } { g.sun_day(g.lookout(4, HeightAboveGround(eye))?, study)? }
 
 test "at the equator an equinox day lasts twelve hours" {
     let track = day(plain(), 0.0, equinox(5))?

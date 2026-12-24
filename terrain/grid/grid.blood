@@ -82,7 +82,7 @@ pub fn Grid.crop(g: Grid, col: u64, row: u64, cols: u64, rows: u64) -> Grid fail
 }
 
 pub fn Grid.refine(g: Grid, factor: u64) -> Grid fails { Refusal } {
-    if factor == 0 || factor > MAX_SIDE { fail .Factor }
+    if factor == 0 || factor > MAX_SIDE { fail .RefineFactor }
     let f = g.frame
     let parts = factor.to_f64()
     let frame = Frame { cols: f.cols * factor, rows: f.rows * factor, cell: f.cell / parts, ..f }
@@ -110,7 +110,7 @@ priv fn block_mean(g: Grid, first: u64, factor: u64) -> Option<f64> {
 
 pub fn Grid.coarsen(g: Grid, factor: u64) -> Grid fails { Refusal } {
     let f = g.frame
-    if factor == 0 || f.cols % factor != 0 || f.rows % factor != 0 { fail .Factor }
+    if factor == 0 || f.cols % factor != 0 || f.rows % factor != 0 { fail .CoarsenFactor }
     let frame = Frame { cols: f.cols / factor, rows: f.rows / factor, cell: f.cell * factor.to_f64(), ..f }
     frame.check()?
     Grid { frame, z: [block_mean(g, factor * (frame.row(cell) * f.cols + frame.col(cell)), factor) for cell in 0..frame.len()] }

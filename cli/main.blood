@@ -7,6 +7,8 @@ priv fn complain(text: str) -> u8 needs { std.sys.Stdio } {
     2
 }
 
+priv fn source_name(name: str) -> str { if name == "-" { "standard input" } else { name.clone() } }
+
 priv fn deliver(document: commands.Document, output: Option<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
     try {
         if output is .Some(path) { save(path, document.bytes)? }
@@ -20,8 +22,8 @@ priv fn deliver(document: commands.Document, output: Option<str>) -> u8 needs { 
 pub fn run(words: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
     let request = try { cli.parse<commands.Ridgeline>(words)? } catch { usage => return cli.report(usage) }
     let document = try { provide { Disk } { request.command.run()? } } catch {
-        commands.BadFile { name, problem } => return complain("$name: $problem"),
-        commands.BadContent { name, refusal } => return complain("$name: $refusal"),
+        commands.BadFile { name, problem } => return complain("${source_name(name)}: $problem"),
+        commands.BadContent { name, refusal } => return complain("${source_name(name)}: $refusal"),
         refusal => return complain("$refusal"),
     }
     deliver(document, request.output)

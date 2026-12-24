@@ -16,7 +16,8 @@ pub enum Refusal {
     Unmeasured(Sample)
     Steep { col: u64, row: u64 }
     Crop
-    Factor
+    RefineFactor
+    CoarsenFactor
     Misaligned(Partner)
     Ascii { line: u64, fault: AsciiFault }
     Tiff(tiff.Fault)
@@ -96,7 +97,8 @@ impl std.Show for Refusal {
             .Unmeasured(at) => "cell ${at.col},${at.row} has no measured height",
             .Steep { col, row } => "unsupported elevation at cell $col,$row",
             .Crop => "a crop must fit entirely inside the grid",
-            .Factor => "the factor must be positive and divide both sides of the grid evenly, or refine it to at most $MAX_SIDE cells",
+            .RefineFactor => "expected a factor from 1 to $MAX_SIDE",
+            .CoarsenFactor => "the factor must divide both sides of the grid",
             .Misaligned(partner) => "the ${partner.name()} must align with the terrain",
             .Ascii { line, fault } => "line $line: $fault",
             .Tiff(fault) => "$fault",

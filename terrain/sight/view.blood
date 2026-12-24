@@ -1,12 +1,12 @@
 namespace terrain
 
-pub type Above = f64 where self >= 0.0 && self <= 1_000_000.0
+pub type HeightAboveGround = f64 where self >= 0.0 && self <= 1_000_000.0
 pub type Range = f64 where self >= 0.0 && self <= 3_000_000_000.0
 
 pub const ANY_RANGE: Range = 3_000_000_000.0
 
 @derive(Copy, Eq)
-pub struct Lookout { pub cell: u64, pub eye: Above, priv ground: f64 }
+pub struct Lookout { pub cell: u64, pub eye: HeightAboveGround, priv ground: f64 }
 
 @derive(Copy, Eq)
 pub struct Sight {
@@ -30,7 +30,7 @@ pub struct SightReport {
     y: f64
 }
 
-pub fn Grid.lookout(g: Grid, cell: u64, eye: Above) -> Lookout fails { Refusal } {
+pub fn Grid.lookout(g: Grid, cell: u64, eye: HeightAboveGround) -> Lookout fails { Refusal } {
     g.frame.planar()?
     Lookout { cell, eye, ground: g.measured(cell)? }
 }
@@ -60,7 +60,7 @@ priv fn Sight.lift_over(mut s: Sight, span: Span, arc: Arc) {
 @derive(Copy, Eq)
 enum Care { Exact, Verdict }
 
-priv fn look(g: Grid, from: Lookout, goal: u64, ground: f64, target: Above, care: Care) -> Sight {
+priv fn look(g: Grid, from: Lookout, goal: u64, ground: f64, target: HeightAboveGround, care: Care) -> Sight {
     let eye: f64 = from.eye
     let top: f64 = target
     let start = from.ground + eye
@@ -86,11 +86,11 @@ priv fn look(g: Grid, from: Lookout, goal: u64, ground: f64, target: Above, care
     sight
 }
 
-pub fn Grid.sight(g: Grid, from: Lookout, goal: u64, target: Above) -> Sight fails { Refusal } {
+pub fn Grid.sight(g: Grid, from: Lookout, goal: u64, target: HeightAboveGround) -> Sight fails { Refusal } {
     look(g, from, goal, g.measured(goal)?, target, .Exact)
 }
 
-pub fn Grid.sight_report(g: Grid, from: Lookout, goal: u64, target: Above) -> SightReport fails { Refusal } {
+pub fn Grid.sight_report(g: Grid, from: Lookout, goal: u64, target: HeightAboveGround) -> SightReport fails { Refusal } {
     let sight = g.sight(from, goal, target)?
     let line = g.frame.section(from.cell, goal)
     let lowest = line.point(g.frame, sight.fraction)
@@ -101,7 +101,7 @@ pub fn Grid.sight_report(g: Grid, from: Lookout, goal: u64, target: Above) -> Si
     }
 }
 
-pub fn Grid.each_view(g: Grid, from: Lookout, target: Above, range: Range, tell: (u64, Option<bool>) -> ()) {
+pub fn Grid.each_view(g: Grid, from: Lookout, target: HeightAboveGround, range: Range, tell: (u64, Option<bool>) -> ()) {
     let f = g.frame
     let reach = (range / f.cell).min(MAX_SIDE.to_f64()).ceil().to_u64()
     let col = f.col(from.cell)
@@ -117,7 +117,7 @@ pub fn Grid.each_view(g: Grid, from: Lookout, target: Above, range: Range, tell:
 
 pub fn flag(answer: Option<bool>) -> Option<f64> { answer.map { move yes => if yes { 1.0 } else { 0.0 } } }
 
-pub fn Grid.viewshed(g: Grid, from: Lookout, target: Above, range: Range) -> Grid {
+pub fn Grid.viewshed(g: Grid, from: Lookout, target: HeightAboveGround, range: Range) -> Grid {
     let seen = Grid { frame: g.frame, z: Vec.filled(g.z.len(), .None) }
     g.each_view(from, target, range) { goal, visible => seen.z[goal] = flag(visible) }
     seen

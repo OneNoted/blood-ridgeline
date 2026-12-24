@@ -19,14 +19,14 @@ pub fn Grid.lookouts(g: Grid, survey: points.Survey) -> Vec<Lookout> fails { Ref
     let lookouts: Vec<Lookout> = []
     for reading in survey.readings {
         let cell = station_cell(g.frame, reading)?
-        let eye = Above.check(reading.z) ?? fail .Buried(reading.id)
+        let eye = HeightAboveGround.check(reading.z) ?? fail .Buried(reading.id)
         if lookouts.any({ other => other.cell == cell }) { fail .SharedLookout(reading.id) }
         lookouts.push(g.lookout(cell, eye)?)
     }
     lookouts
 }
 
-pub fn Grid.coverage(g: Grid, move lookouts: Vec<Lookout>, target: Above, range: Range) -> Coverage {
+pub fn Grid.coverage(g: Grid, move lookouts: Vec<Lookout>, target: HeightAboveGround, range: Range) -> Coverage {
     let confirmed: Vec<u64> = Vec.filled(g.z.len(), 0)
     let possible: Vec<u64> = Vec.filled(g.z.len(), 0)
     for i in 0..lookouts.len() {

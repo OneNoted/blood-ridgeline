@@ -110,7 +110,7 @@ pub fn Grid.shadow(g: Grid, azimuth: Bearing, altitude: Altitude, range: Range) 
             light.z.push(.None)
             continue
         }
-        let lit: Option<bool> = if altitude == 90.0 { .Some(true) } else { g.horizon(g.lookout(cell, Above(0.0))?, azimuth, range)?.shows(altitude) }
+        let lit: Option<bool> = if altitude == 90.0 { .Some(true) } else { g.horizon(g.lookout(cell, HeightAboveGround(0.0))?, azimuth, range)?.shows(altitude) }
         light.z.push(flag(lit))
     }
     light
