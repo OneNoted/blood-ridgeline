@@ -43,7 +43,7 @@ priv fn Rising.reach(rising: Rising, g: Grid, flood: Flood, stage: f64) -> Risin
     let next = rising.lift(stage)
     while next.cells < flood.order.len() {
         let cell = flood.order[next.cells]
-        if (flood.level.z[cell] ?? 0.0) > stage { break }
+        if flood.level.height(cell) > stage { break }
         let ground = g.z[cell] ?? stage
         next.lowest = next.lowest.min(ground)
         if stage > ground { next.depth.add(stage - ground) }

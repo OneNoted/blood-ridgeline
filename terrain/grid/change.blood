@@ -77,7 +77,7 @@ priv fn Earthwork.report(work: Earthwork, area: f64) -> EarthworkReport {
 }
 
 priv fn Change.errors(change: Change) -> Option<ChangeErrors> {
-    let .Some(residuals) = Residuals.of(change.raw.heights()) else { return .None }
+    let residuals = Residuals.of(change.raw.heights()) ?? return .None
     let pairs = change.pairs
     .Some(ChangeErrors { min: change.raw.sample(pairs.lowest), max: change.raw.sample(pairs.highest), mean: pairs.mean, residuals })
 }

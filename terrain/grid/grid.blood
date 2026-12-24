@@ -33,6 +33,8 @@ pub fn Grid.sample(g: Grid, cell: u64) -> Sample {
     Sample { col: g.frame.col(cell), row: g.frame.row(cell), x: p.x, y: p.y, z: g.z[cell] }
 }
 
+pub fn Grid.height(g: Grid, cell: u64) -> f64 requires g.z[cell].is_some() { g.z[cell] ?? 0.0 }
+
 pub fn Grid.measured(g: Grid, cell: u64) -> f64 fails { Refusal } { g.z[cell] ?? fail .Unmeasured(g.sample(cell)) }
 
 pub fn Grid.map(g: Grid, change: f64 -> f64) -> Grid {
@@ -98,7 +100,7 @@ priv fn block_mean(g: Grid, first: u64, factor: u64) -> Option<f64> {
     let mean: f64 = 0.0
     for y in 0..factor {
         for x in 0..factor {
-            let .Some(z) = g.z[first + y * g.frame.cols + x] else { continue }
+            let z = g.z[first + y * g.frame.cols + x] ?? continue
             count += 1
             mean += (z - mean) / count.to_f64()
         }

@@ -40,7 +40,7 @@ pub fn Desk.run(mut desk: Desk, words: Vec<str>) -> Outcome {
         refusal => refused = .Some("$refusal"),
     }
     desk.files = move files
-    let .Some(why) = refused else { return .Done }
+    let why = refused ?? return .Done
     desk.say(why)
     .Refused
 }

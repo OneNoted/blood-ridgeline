@@ -34,7 +34,7 @@ priv fn Codes.reference(codes: Codes) -> terrain.Reference fails { terrain.Refus
 }
 
 priv fn geo_keys(file: File) -> GeoKeys fails { terrain.Refusal } {
-    let .Some(field) = file.field(GEO_KEYS) else { return GeoKeys {} }
+    let field = file.field(GEO_KEYS) ?? return GeoKeys {}
     if field.kind != SHORT || field.count < 4 || file.u16(field.at) != 1 || file.u16(field.at + 2) != 1 || file.u16(field.at + 4) > 1 {
         fail .Tiff(.Keys)
     }

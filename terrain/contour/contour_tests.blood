@@ -84,7 +84,7 @@ test "fine and odd intervals are refused" {
 }
 
 test "decimal intervals stay aligned across zero and at exact ends" {
-    let .Some(levels) = kit.square("-0.3 0.3 0.2 -0.1").regular_levels(0.1)? else { return std.test.fail_msg("no levels") }
+    let levels = kit.square("-0.3 0.3 0.2 -0.1").regular_levels(0.1)? ?? return std.test.fail_msg("no levels")
     assert levels.view_of() == [-0.2, -0.1, 0.0, 0.1, 0.2, 0.3]
     assert kit.square("1 1 1 1").regular_levels(1.0)? is .None && kit.square("- - - -").regular_levels(5.0)? is .None
 }

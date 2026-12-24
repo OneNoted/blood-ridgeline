@@ -50,8 +50,8 @@ priv fn Tiles.seam(tiles: Tiles, i: u64, j: u64) -> Seam {
     let bottom = std.num.min(at.top + a.frame.rows, other.top + b.frame.rows)
     for y in std.num.max(at.top, other.top)..bottom {
         for x in std.num.max(at.left, other.left)..right {
-            let .Some(here) = a.z[(y - at.top) * a.frame.cols + x - at.left] else { continue }
-            let .Some(there) = b.z[(y - other.top) * b.frame.cols + x - other.left] else { continue }
+            let here = a.z[(y - at.top) * a.frame.cols + x - at.left] ?? continue
+            let there = b.z[(y - other.top) * b.frame.cols + x - other.left] ?? continue
             seam.add(there - here)
         }
     }

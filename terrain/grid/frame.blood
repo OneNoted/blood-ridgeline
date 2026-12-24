@@ -31,13 +31,13 @@ pub fn Frame.planar(f: Frame) fails { Refusal } { if f.crs is .Geographic(_) { f
 
 pub fn Frame.len(f: Frame) -> u64 { f.cols * f.rows }
 
-pub fn Frame.width(f: Frame) -> f64 { f.cell * f.cols.to_f64() }
+pub fn Frame.east_west(f: Frame) -> f64 { f.cell * f.cols.to_f64() }
 
-pub fn Frame.height(f: Frame) -> f64 { f.cell * f.rows.to_f64() }
+pub fn Frame.north_south(f: Frame) -> f64 { f.cell * f.rows.to_f64() }
 
-pub fn Frame.east(f: Frame) -> f64 { f.west + f.width() }
+pub fn Frame.east(f: Frame) -> f64 { f.west + f.east_west() }
 
-pub fn Frame.north(f: Frame) -> f64 { f.south + f.height() }
+pub fn Frame.north(f: Frame) -> f64 { f.south + f.north_south() }
 
 pub fn Frame.cell_area(f: Frame) -> f64 { f.cell * f.cell }
 

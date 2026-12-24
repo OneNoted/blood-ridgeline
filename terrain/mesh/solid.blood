@@ -79,7 +79,7 @@ pub fn Mesh.solid(mesh: Mesh, g: terrain.Grid, floor: Floor, stretch: Stretch) -
     for cell in 0..mesh.rim.len() {
         for toward in terrain.AROUND {
             if mesh.rim[cell] & toward.bit() == 0 { continue }
-            let .Some(next) = mesh.frame.neighbor(cell, toward) else { continue }
+            let next = mesh.frame.neighbor(cell, toward) ?? continue
             let (a, b) = (top[cell], top[next])
             solid.facets.push(Facet { a: b, b: a, c: on_floor(a) })
             solid.facets.push(Facet { a: b, b: on_floor(a), c: on_floor(b) })

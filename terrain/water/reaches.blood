@@ -20,7 +20,7 @@ priv fn Flow.stops(flow: Flow, least: u64) -> Vec<bool> {
     let inputs: Vec<u64> = Vec.filled(size, 0)
     let stops = Vec.filled(size, false)
     for cell in 0..size {
-        let .Some(here) = flow.channels[cell] else { continue }
+        let here = flow.channels[cell] ?? continue
         if here.count < least { continue }
         let .Some(hop) = here.next else {
             stops[cell] = true
@@ -44,7 +44,7 @@ priv fn Flow.follow(flow: Flow, start: u64, stops: u64 -> bool) -> ReachLine {
         if stops(at) { break }
     }
     let filled = flow.filled
-    ReachLine { cells, length: steps.sum * filled.frame.cell, drop: (filled.z[start] ?? 0.0) - (filled.z[at] ?? 0.0) }
+    ReachLine { cells, length: steps.sum * filled.frame.cell, drop: filled.height(start) - filled.height(at) }
 }
 
 pub fn Flow.trace(flow: Flow, start: u64) -> ReachLine fails { Refusal } {

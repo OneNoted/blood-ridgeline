@@ -25,7 +25,7 @@ priv fn membrane(grid: Grid, patch: Patch, place: Vec<u64>) -> Membrane {
     for cell in patch.cells {
         let unknown = Unknown { around: [.None, .None, .None, .None], rim: 0.0 }
         for i in 0..4 {
-            let .Some(next) = grid.frame.neighbor(cell, SIDES[i]) else { continue }
+            let next = grid.frame.neighbor(cell, SIDES[i]) ?? continue
             if grid.z[next] is .Some(z) {
                 unknown.rim += z
                 system.rim.add(z, next)
@@ -85,8 +85,8 @@ priv fn relax(system: Membrane, mut report: RepairReport) -> Vec<f64> fails { Re
 
 priv fn defect(grid: Grid, cell: u64) -> f64 {
     let around: f64 = 0.0
-    for side in SIDES { if grid.frame.neighbor(cell, side) is .Some(next) { around += grid.z[next] ?? 0.0 } }
-    ((grid.z[cell] ?? 0.0) - 0.25 * around).abs()
+    for side in SIDES { if grid.frame.neighbor(cell, side) is .Some(next) { around += grid.height(next) } }
+    (grid.height(cell) - 0.25 * around).abs()
 }
 
 pub fn Grid.repair(g: Grid, largest: u64) -> Repair fails { Refusal } {

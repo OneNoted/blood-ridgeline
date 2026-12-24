@@ -95,11 +95,11 @@ priv fn Header.set(mut h: Header, name: str, value: str) fails { AsciiFault } {
 const NAMES: [str; 8] = ["ncols", "nrows", "xllcorner", "xllcenter", "yllcorner", "yllcenter", "cellsize", "nodata_value"]
 
 priv fn Header.frame(h: Header) -> Frame fails { AsciiFault } {
-    let .Some(cols) = h.cols else { fail .Incomplete }
-    let .Some(rows) = h.rows else { fail .Incomplete }
-    let .Some(west) = h.west else { fail .Incomplete }
-    let .Some(south) = h.south else { fail .Incomplete }
-    let .Some(cell) = h.cell else { fail .Incomplete }
+    let cols = h.cols ?? fail .Incomplete
+    let rows = h.rows ?? fail .Incomplete
+    let west = h.west ?? fail .Incomplete
+    let south = h.south ?? fail .Incomplete
+    let cell = h.cell ?? fail .Incomplete
     if west.centered != south.centered { fail .MixedCorners }
     let shift = if west.centered { cell * 0.5 } else { 0.0 }
     Frame { cols, rows, west: west.at - shift, south: south.at - shift, cell }
@@ -123,7 +123,7 @@ pub fn Grid.from_ascii(text: str) -> Grid fails { Refusal } {
     let grid = Grid { frame }
     for found in 0..frame.len() {
         let .Some(raw) = word else { fail .Ascii { line: words.line, fault: .TooFew { expected: frame.len(), found } } }
-        let .Some(value) = finite(raw) else { fail .Ascii { line: words.line, fault: .NotNumber } }
+        let value = finite(raw) ?? fail .Ascii { line: words.line, fault: .NotNumber }
         if value == gap { grid.z.push(.None) }
         else if value.abs() <= MAX_HEIGHT { grid.z.push(.Some(value)) }
         else { fail .Ascii { line: words.line, fault: .Height } }

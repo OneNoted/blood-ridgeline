@@ -1,7 +1,7 @@
 namespace desk
 
 priv fn with_desk(id: u64, act: (mut Desk) -> u32) -> u32 {
-    let .Some(desk) = std.hot.try_box_take<Desk>(id) else { return 0 }
+    let desk = std.hot.try_box_take<Desk>(id) ?? return 0
     let answer = act(mut desk)
     std.hot.box_put(id, move desk)
     answer

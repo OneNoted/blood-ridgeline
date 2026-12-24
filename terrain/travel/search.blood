@@ -8,7 +8,7 @@ struct Aim { goal: Option<u64> = .None, budget: Option<f64> = .None, backwards: 
 struct Search { cost: Vec<Option<f64>>, parent: Vec<Option<u64>>, expanded: u64 = 0 }
 
 priv fn affordable(cost: f64, budget: Option<f64>) -> bool {
-    let .Some(limit) = budget else { return true }
+    let limit = budget ?? return true
     cost <= limit || cost - limit <= limit * 1e-12
 }
 
@@ -29,7 +29,7 @@ pub fn Land.search(land: Land, start: u64, aim: Aim) -> Search fails { Refusal }
         if aim.goal == .Some(cell) { break }
         let so_far = search.cost[cell] ?? 0.0
         for toward in AROUND {
-            let .Some(step) = land.step(cell, toward, aim.backwards) else { continue }
+            let step = land.step(cell, toward, aim.backwards) ?? continue
             let cost = so_far + step.cost
             if settled[step.to] || !affordable(cost, aim.budget) { continue }
             if search.cost[step.to] is .Some(known) && known <= cost { continue }

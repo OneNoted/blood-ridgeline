@@ -37,7 +37,7 @@ priv fn footprint(g: Grid, across: Overlap, up: Overlap) -> Footprint {
     for j in 0..up.shares.len() {
         let row = g.frame.rows - 1 - up.start - j
         for i in 0..across.shares.len() {
-            let .Some(z) = g.z[row * g.frame.cols + across.start + i] else { continue }
+            let z = g.z[row * g.frame.cols + across.start + i] ?? continue
             let weight = across.shares[i] * up.shares[j]
             area.add(weight)
             height.add(weight * z)

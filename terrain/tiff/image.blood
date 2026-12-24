@@ -121,12 +121,12 @@ pub fn Image.layout(image: Image) -> Layout {
 enum Marker { NotANumber, Value(f64) }
 
 priv fn marker(image: Image) -> Option<Marker> fails { terrain.Refusal } {
-    let .Some(field) = image.file.field(NO_DATA) else { return .None }
+    let field = image.file.field(NO_DATA) ?? return .None
     let last = field.at + field.count - 1
     if field.kind != TEXT || field.count < 2 || field.count > 65 || image.file.bytes.byte(last) != 0 { fail .Tiff(.NoData) }
     let text = std.text.from_utf8_lossy(image.file.bytes.view_range(field.at, last)).trim()
     if image.samples.kind() is .Float && std.text.ascii_lower_str(text) == "nan" { return .Some(.NotANumber) }
-    let .Some(value) = terrain.finite(text) else { fail .Tiff(.NoData) }
+    let value = terrain.finite(text) ?? fail .Tiff(.NoData)
     if image.samples is .F32 { value = value.to_f32().to_f64() }
     if !value.is_finite() { fail .Tiff(.NoData) }
     .Some(.Value(value))

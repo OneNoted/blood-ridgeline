@@ -46,7 +46,7 @@ priv fn local_plane(hits: Vec<Hit>, p: terrain.Point) -> Option<f64> {
         let ratio = hits[0].distance / hit.distance
         fit.add((hit.reading.at.x - origin.at.x) / scale, (hit.reading.at.y - origin.at.y) / scale, hit.reading.z - origin.z, ratio * ratio)
     }
-    let .Some(slope) = fit.gradient(1.0) else { return .None }
+    let slope = fit.gradient(1.0) ?? return .None
     let height = fit.above(origin.z, slope, (p.x - origin.at.x) / scale, (p.y - origin.at.y) / scale)
     if height.abs() <= terrain.MAX_HEIGHT { .Some(height) } else { .None }
 }
@@ -106,7 +106,7 @@ priv fn score(results: Vec<Holdout>, by: Estimator) -> Score {
     let errors: Vec<f64> = []
     let spread = terrain.Summary {}
     for result in results {
-        let .Some(z) = result.estimate(by) else { continue }
+        let z = result.estimate(by) ?? continue
         errors.push(z - result.reading.z)
         spread.add(z - result.reading.z, result.reading.id)
     }

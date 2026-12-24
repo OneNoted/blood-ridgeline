@@ -25,15 +25,15 @@ priv fn Ridges.summit(mut ridges: Ridges, from: u64) -> u64 {
 priv fn Ridges.raise(mut ridges: Ridges, g: Grid, cell: u64) -> Vec<u64> {
     let joined: Vec<u64> = []
     let peak = cell
-    let level = g.z[cell] ?? 0.0
+    let level = g.height(cell)
     ridges.root[cell] = .Some(cell)
     for side in SIDES {
-        let .Some(next) = g.frame.neighbor(cell, side) else { continue }
+        let next = g.frame.neighbor(cell, side) ?? continue
         if ridges.root[next] is .None { continue }
         let other = ridges.summit(next)
         if other == peak { continue }
-        let mine = g.z[peak] ?? 0.0
-        let theirs = g.z[other] ?? 0.0
+        let mine = g.height(peak)
+        let theirs = g.height(other)
         let (winner, loser) = if mine > theirs || (mine == theirs && peak < other) { (peak, other) } else { (other, peak) }
         ridges.root[loser] = .Some(winner)
         peak = winner
@@ -47,7 +47,7 @@ priv fn Ridges.raise(mut ridges: Ridges, g: Grid, cell: u64) -> Vec<u64> {
 
 pub fn Grid.summits(g: Grid, least: Rise) -> Vec<Summit> {
     let order = [cell for cell in 0..g.z.len() if g.z[cell] is .Some(_)]
-    order.sort_by_key { cell => -(g.z[cell] ?? 0.0) }
+    order.sort_by_key { cell => -g.height(cell) }
     let size = g.z.len()
     let ridges = Ridges { root: Vec.filled(size, .None), saddle: Vec.filled(size, .None), parent: Vec.filled(size, .None) }
     let at: u64 = 0
@@ -63,9 +63,9 @@ pub fn Grid.summits(g: Grid, least: Rise) -> Vec<Summit> {
     let summits: Vec<Summit> = []
     for cell in order {
         if ridges.root[cell] == .Some(cell) { summits.push(Summit { cell }) }
-        let .Some(saddle) = ridges.saddle[cell] else { continue }
-        let .Some(parent) = ridges.parent[cell] else { continue }
-        let rise = (g.z[cell] ?? 0.0) - (g.z[saddle] ?? 0.0)
+        let saddle = ridges.saddle[cell] ?? continue
+        let parent = ridges.parent[cell] ?? continue
+        let rise = g.height(cell) - g.height(saddle)
         if rise >= least { summits.push(Summit { cell, pass: .Some(Pass { saddle, parent, rise }) }) }
     }
     summits
@@ -79,6 +79,6 @@ pub fn Grid.peaks(g: Grid, summits: Vec<Summit>) -> Grid {
 
 pub fn Summit.report(summit: Summit, g: Grid) -> SummitReport {
     let peak = g.sample(summit.cell)
-    let .Some(pass) = summit.pass else { return SummitReport { peak, rise: .None, parent: .None, saddle: .None } }
+    let pass = summit.pass ?? return SummitReport { peak, rise: .None, parent: .None, saddle: .None }
     SummitReport { peak, rise: .Some(pass.rise), parent: .Some(g.sample(pass.parent)), saddle: .Some(g.sample(pass.saddle)) }
 }

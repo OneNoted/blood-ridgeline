@@ -45,7 +45,7 @@ priv fn Found.offer(mut found: Found, hit: Hit, limit: u64) {
 }
 
 priv fn visit(index: Index, at: Option<u64>, p: terrain.Point, search: Search, mut found: Found) {
-    let .Some(id) = at else { return }
+    let id = at ?? return
     let branch = index.branches[id]
     let box = branch.bounds
     let full = found.hits.len() == search.limit

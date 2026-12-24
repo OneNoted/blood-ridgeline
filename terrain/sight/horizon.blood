@@ -47,7 +47,7 @@ priv fn Horizon.crest_inside(mut horizon: Horizon, span: Span, arc: Arc, ground:
     let width = span.end - span.start
     if span.start == 0.0 && eye == 0.0 { horizon.note((arc.right - arc.left - bend).atan2(width * horizon.length) * DEGREES, ground, 0.0) }
     if bend >= 0.0 { return }
-    let .Some(t) = arc.apparent_crest(span, arc.left - ground - eye) else { return }
+    let t = arc.apparent_crest(span, arc.left - ground - eye) ?? return
     let z = arc.at((t - span.start) / width)
     horizon.note((z - ground - eye).atan2(t * horizon.length) * DEGREES, z, t * horizon.length)
 }
@@ -83,7 +83,7 @@ pub fn Grid.horizon(g: Grid, from: Lookout, azimuth: Bearing, range: Range) -> H
 pub fn sky_view(rays: Vec<Horizon>) -> Option<f64> {
     let open = Total {}
     for horizon in rays {
-        let .Some(crest) = horizon.crest else { return .None }
+        let crest = horizon.crest ?? return .None
         if horizon.unknown > 0.0 { return .None }
         let cosine = (crest.angle.max(0.0) / DEGREES).cos()
         open.add(cosine * cosine)

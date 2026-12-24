@@ -66,9 +66,9 @@ pub fn Grid.steps_to_data(g: Grid) -> Grid {
     let queue = [cell for cell in 0..g.z.len() if g.z[cell] is .Some(_)]
     let head: u64 = 0
     while head < queue.len() {
-        let here = steps.z[queue[head]] ?? 0.0
+        let here = steps.height(queue[head])
         for side in SIDES {
-            let .Some(next) = g.frame.neighbor(queue[head], side) else { continue }
+            let next = g.frame.neighbor(queue[head], side) ?? continue
             if steps.z[next] is .Some(_) { continue }
             steps.z[next] = .Some(here + 1.0)
             queue.push(next)

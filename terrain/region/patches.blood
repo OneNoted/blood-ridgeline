@@ -54,7 +54,7 @@ pub fn Patch.label(patch: Patch) -> u64 { patch.cells[0] + 1 }
 
 pub fn Patch.summary(patch: Patch, grid: Grid) -> Summary {
     let summary = Summary {}
-    for cell in patch.cells { summary.add(grid.z[cell] ?? 0.0, cell) }
+    for cell in patch.cells { summary.add(grid.height(cell), cell) }
     summary
 }
 

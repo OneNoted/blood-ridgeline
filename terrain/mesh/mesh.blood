@@ -45,8 +45,8 @@ priv fn Mesh.link(mut mesh: Mesh, from: u64, to: u64, toward: terrain.Direction)
 
 priv fn Mesh.add(mut mesh: Mesh, g: terrain.Grid, corner: u64, toward: terrain.Direction) {
     if g.z[corner] is .None { return }
-    let .Some(b) = g.frame.neighbor(corner, toward) else { return }
-    let .Some(c) = g.frame.neighbor(corner, toward.turned(6)) else { return }
+    let b = g.frame.neighbor(corner, toward) ?? return
+    let c = g.frame.neighbor(corner, toward.turned(6)) ?? return
     mesh.faces.push(Triangle { a: corner, b, c })
     mesh.link(corner, b, toward)
     mesh.link(b, c, toward.turned(5))
@@ -104,9 +104,9 @@ pub fn Mesh.areas(mesh: Mesh, g: terrain.Grid) -> Areas {
     let slope = terrain.Total {}
     let heights = terrain.Total {}
     for face in mesh.faces {
-        let a = g.z[face.a] ?? 0.0
-        let b = g.z[face.b] ?? 0.0
-        let c = g.z[face.c] ?? 0.0
+        let a = g.height(face.a)
+        let b = g.height(face.b)
+        let c = g.height(face.c)
         slope.add(cell * cell.hypot((b - a).hypot(c - a)) * 0.5)
         heights.add((a + b + c) / 3.0)
     }
@@ -142,7 +142,7 @@ pub fn Mesh.to_obj(mesh: Mesh, g: terrain.Grid, origin: Origin) -> str fails { t
         text.push(" ")
         text.push_f64_shortest_compact(p.y)
         text.push(" ")
-        text.push_f64_shortest_compact(g.z[cell] ?? 0.0)
+        text.push_f64_shortest_compact(g.height(cell))
         text.push("\n")
     }
     let lines = ["f ${mesh.number(t.a) + 1} ${mesh.number(t.b) + 1} ${mesh.number(t.c) + 1}" for t in mesh.faces]

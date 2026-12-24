@@ -36,7 +36,7 @@ priv fn Route.walk(mut route: Route, g: Grid, to: u64) {
     let f = g.frame
     let straight = f.col(from) == f.col(to) || f.row(from) == f.row(to)
     let run = if straight { f.cell } else { f.cell * ROOT_TWO }
-    let rise = (g.z[to] ?? 0.0) - (g.z[from] ?? 0.0)
+    let rise = g.height(to) - g.height(from)
     route.length += run
     route.ground += run.hypot(rise)
     if rise > 0.0 { route.ascent += rise } else { route.descent -= rise }

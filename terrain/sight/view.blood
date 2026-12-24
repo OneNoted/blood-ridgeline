@@ -109,7 +109,7 @@ pub fn Grid.each_view(g: Grid, from: Lookout, target: Above, range: Range, tell:
     for r in row.saturating_sub(reach)..std.num.min(row + reach + 1, f.rows) {
         for c in col.saturating_sub(reach)..std.num.min(col + reach + 1, f.cols) {
             let goal = r * f.cols + c
-            let .Some(ground) = g.z[goal] else { continue }
+            let ground = g.z[goal] ?? continue
             if f.section(from.cell, goal).length <= range { tell(goal, look(g, from, goal, ground, target, .Verdict).visible()) }
         }
     }

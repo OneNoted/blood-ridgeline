@@ -11,9 +11,9 @@ pub struct Placement {
 }
 
 pub fn Placement.of(f: terrain.Frame) -> Placement {
-    let scale = (1080.0 / f.width()).min(810.0 / f.height())
-    let width = f.width() * scale
-    let height = f.height() * scale
+    let scale = (1080.0 / f.east_west()).min(810.0 / f.north_south())
+    let width = f.east_west() * scale
+    let height = f.north_south() * scale
     Placement { x: 600.0 - width * 0.5, y: 513.0 - height * 0.5, width, height, scale, frame: f }
 }
 

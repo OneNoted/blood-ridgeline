@@ -17,8 +17,8 @@ pub fn cells_between(origin: f64, position: f64, cell: f64) -> f64 {
 priv fn blend(a: Option<f64>, b: Option<f64>, t: f64) -> Option<f64> {
     if t == 0.0 { return a }
     if t == 1.0 { return b }
-    let .Some(from) = a else { return .None }
-    let .Some(to) = b else { return .None }
+    let from = a ?? return .None
+    let to = b ?? return .None
     .Some((from + (to - from) * t).clamp(from.min(to), from.max(to)))
 }
 

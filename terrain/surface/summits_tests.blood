@@ -46,7 +46,7 @@ fn highest_pass(g: Grid, from: u64) -> Option<f64> {
         if level > top { break }
         let mask = [if z is .Some(height) { height >= level } else { false } for z in g.z]
         let patches = Patches.of(g.frame, mask)
-        for cell in patches.list[patches.owner[from] ?? 0].cells { if (g.z[cell] ?? 0.0) > top { best = .Some(level) } }
+        for cell in patches.list[patches.owner[from] ?? 0].cells { if g.height(cell) > top { best = .Some(level) } }
     }
     best
 }
@@ -58,7 +58,7 @@ test "each rise is the drop to the highest pass that leads to higher ground" (se
         for cell in 0..30 { g.z[cell] = g.z[cell].map { move z => z + cell.to_f64() / 64.0 } }
         for summit in g.summits(Rise(0.0)) {
             let pass = highest_pass(g, summit.cell)
-            assert summit.pass.map({ move way => way.rise }) == pass.map({ move level => (g.z[summit.cell] ?? 0.0) - level })
+            assert summit.pass.map({ move way => way.rise }) == pass.map({ move level => g.height(summit.cell) - level })
         }
     }
 }

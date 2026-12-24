@@ -15,8 +15,8 @@ const SOUTHWARD: u64 = 2
 
 priv fn crossing(g: Grid, level: f64, cell: u64, along: u64) -> Option<u64> {
     let next = if along == EASTWARD { cell + 1 } else { cell + g.frame.cols }
-    let .Some(a) = g.z[cell] else { return .None }
-    let .Some(b) = g.z[next] else { return .None }
+    let a = g.z[cell] ?? return .None
+    let b = g.z[next] ?? return .None
     if (a >= level) == (b >= level) { return .None }
     .Some(if a == level { cell * 3 + CORNER } else if b == level { next * 3 + CORNER } else { cell * 3 + along })
 }

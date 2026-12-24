@@ -7,9 +7,9 @@ test "the layers share one extent, one water mask and open sea all around" {
     assert bed.frame == land.frame && land.frame == cover.frame && bed.frame.cols == 40 && bed.frame.rows == 30
     assert bed.frame.west == 10000.0 && bed.frame.east() == 14800.0 && bed.frame.south == 20000.0 && bed.frame.north() == 23600.0
     for cell in 0..bed.z.len() {
-        let water = (bed.z[cell] ?? 0.0) <= 0.0
+        let water = bed.height(cell) <= 0.0
         assert land.z[cell] is .None == water && cover.z[cell] is .None == water
-        if !water { assert land.z[cell] == bed.z[cell] && (cover.z[cell] ?? 0.0) >= 1.0 }
+        if !water { assert land.z[cell] == bed.z[cell] && cover.height(cell) >= 1.0 }
         if bed.frame.on_edge(cell) { assert water }
     }
 }

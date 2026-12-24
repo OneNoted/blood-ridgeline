@@ -111,7 +111,7 @@ pub fn to_csv(grid: terrain.Grid) -> str fails { terrain.Refusal } {
     grid.frame.planar()?
     let text = "x,y,z"
     for cell in 0..grid.z.len() {
-        let .Some(z) = grid.z[cell] else { continue }
+        let z = grid.z[cell] ?? continue
         let p = grid.frame.center(cell)
         for (mark, value) in [("\n", p.x), (",", p.y), (",", z)] {
             text.push(mark)

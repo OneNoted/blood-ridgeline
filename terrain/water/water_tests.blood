@@ -35,10 +35,10 @@ fn lowest_escape(g: Grid, from: u64) -> f64 {
     let reach = [if g.drains_freely(cell) { g.z[cell] } else { Option<f64>.None } for cell in 0..g.z.len()]
     for _ in 0..g.z.len() {
         for cell in 0..g.z.len() {
-            let .Some(ground) = g.z[cell] else { continue }
+            let ground = g.z[cell] ?? continue
             for way in AROUND {
-                let .Some(next) = g.frame.neighbor(cell, way) else { continue }
-                let .Some(level) = reach[next] else { continue }
+                let next = g.frame.neighbor(cell, way) ?? continue
+                let level = reach[next] ?? continue
                 if reach[cell] is .Some(known) && known <= level.max(ground) { continue }
                 reach[cell] = .Some(level.max(ground))
             }
@@ -211,4 +211,17 @@ test "decimal volumes right at a threshold are recognized" {
     let exact = capacity(g, .None, 0.3)?
     assert exact.status is .Threshold && exact.stage == 0.2 && exact.cells == 3
     assert capacity(g, .None, 0.30000001)?.status is .Interpolated && capacity(g, .None, 0.29999999)?.status is .Interpolated
+}
+
+test "the stage for a volume holds that volume" (seed: u64) {
+    let dice = std.rand.seeded(seed)
+    for _ in 0..20 {
+        let g = kit.random(mut dice, 6, 5, 9, 5)
+        if g.inlets().is_empty() { continue }
+        let flood = g.connected_water(.None)?
+        let found = flood.capacity(g, Volume(1.0 + dice.below(3000).to_f64()))?
+        let stage = flood.storage(g, Levels.of([found.stage])?).stages[0]
+        assert kit.near(stage.volume / found.volume, 1.0) && stage.cells == found.cells && found.volume >= found.requested * (1.0 - 1e-9)
+        assert found.before <= found.requested * (1.0 + 1e-9)
+    }
 }

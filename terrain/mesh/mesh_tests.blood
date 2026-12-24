@@ -106,3 +106,24 @@ test "a GLB is aligned and holds both chunks" {
     assert linear(0.0) == 0 && linear(255.0) == 255 && linear(128.0) == 55
     assert (try to_glb(kit.block(1, "1"), Stretch(1.0))) is .Err(.NoFaces)
 }
+
+test "every edge of a printed relief is shared by exactly two facets" (seed: u64) {
+    let dice = std.rand.seeded(seed)
+    let printed: u64 = 0
+    for _ in 0..20 {
+        let g = kit.random(mut dice, 7, 6, 9, 12).map { z => z + 1.0 }
+        let found = (try solid(g, 0.0, 1.0))
+        let .Ok(relief) = found else { continue }
+        let edges: Map<str, i64> = Map.new()
+        for facet in relief.facets {
+            for (a, b) in [(facet.a, facet.b), (facet.b, facet.c), (facet.c, facet.a)] {
+                let (there, back) = ("${a.x},${a.y},${a.z},${b.x},${b.y},${b.z}", "${b.x},${b.y},${b.z},${a.x},${a.y},${a.z}")
+                edges.insert(there.clone(), (edges.get_cloned(there) ?? 0) + 1)
+                edges.insert(back.clone(), (edges.get_cloned(back) ?? 0) - 1)
+            }
+        }
+        for count in edges.values_view() { assert count == 0 }
+        printed += 1
+    }
+    assert printed > 0
+}

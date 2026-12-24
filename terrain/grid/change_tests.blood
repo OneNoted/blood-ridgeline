@@ -16,7 +16,7 @@ test "changes are counted apart from missing data" {
 
 test "errors include observations inside the deadband" {
     let change = benchmark(4.0)?
-    let .Some(errors) = change.report().errors else { return std.test.fail_msg("no errors") }
+    let errors = change.report().errors ?? return std.test.fail_msg("no errors")
     assert change.cut.cells == 0 && change.fill.cells == 0
     assert errors.residuals.median == 0.0 && errors.residuals.mad == 1.0 && errors.residuals.mae == 1.4
     assert (errors.residuals.rmse - 3.0f64.sqrt()).abs() < 1e-12

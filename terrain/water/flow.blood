@@ -31,8 +31,8 @@ priv fn steepest(g: Grid, cell: u64, height: f64) -> Option<Hop> {
     let best: Option<Hop> = .None
     let steep: f64 = 0.0
     for toward in AROUND {
-        let .Some(to) = g.frame.neighbor(cell, toward) else { continue }
-        let .Some(there) = g.z[to] else { continue }
+        let to = g.frame.neighbor(cell, toward) ?? continue
+        let there = g.z[to] ?? continue
         let drop = (height - there) / toward.run()
         if drop > steep {
             best = .Some(Hop { to, toward })
@@ -46,7 +46,7 @@ priv fn route_flow(filled: Grid) -> Vec<Option<Channel>> {
     let channels: Vec<Option<Channel>> = Vec.filled(filled.z.len(), .None)
     let settled: Vec<u64> = []
     for cell in 0..filled.z.len() {
-        let .Some(height) = filled.z[cell] else { continue }
+        let height = filled.z[cell] ?? continue
         let next = steepest(filled, cell, height)
         if next is .None && !filled.drains_freely(cell) { continue }
         channels[cell] = .Some(Channel { next, outlet: cell })
@@ -56,7 +56,7 @@ priv fn route_flow(filled: Grid) -> Vec<Option<Channel>> {
     while head < settled.len() {
         let to = settled[head]
         for way in AROUND {
-            let .Some(cell) = filled.frame.neighbor(to, way) else { continue }
+            let cell = filled.frame.neighbor(to, way) ?? continue
             if channels[cell] is .Some(_) || filled.z[cell] != filled.z[to] { continue }
             channels[cell] = .Some(Channel { next: .Some(Hop { to, toward: way.opposite() }), outlet: cell })
             settled.push(cell)
@@ -88,9 +88,9 @@ pub fn Grid.flow(g: Grid) -> Flow fails { Refusal } {
     let ordered = upstream_first(channels)
     let strongest: Vec<u64> = Vec.filled(channels.len(), 0)
     for cell in ordered {
-        let .Some(here) = channels[cell] else { continue }
-        let .Some(hop) = here.next else { continue }
-        let .Some(below) = channels[hop.to] else { continue }
+        let here = channels[cell] ?? continue
+        let hop = here.next ?? continue
+        let below = channels[hop.to] ?? continue
         below.count += here.count
         if here.order > strongest[hop.to] {
             strongest[hop.to] = here.order
@@ -100,8 +100,8 @@ pub fn Grid.flow(g: Grid) -> Flow fails { Refusal } {
     }
     for i in 1..=ordered.len() {
         let cell = ordered[ordered.len() - i]
-        let .Some(here) = channels[cell] else { continue }
-        let .Some(hop) = here.next else { continue }
+        let here = channels[cell] ?? continue
+        let hop = here.next ?? continue
         if channels[hop.to] is .Some(below) { channels[cell] = .Some(Channel { outlet: below.outlet, ..here }) }
     }
     Flow { filled: move filled, channels: move channels, downstream: move ordered }
@@ -148,7 +148,7 @@ pub fn Flow.report(flow: Flow, g: Grid) -> FlowReport {
     let max_order: u64 = 0
     let largest: Option<Sample> = .None
     for cell in 0..flow.channels.len() {
-        let .Some(channel) = flow.channels[cell] else { continue }
+        let channel = flow.channels[cell] ?? continue
         if channel.next is .Some(_) { continue }
         outlets += 1
         max_order = std.num.max(max_order, channel.order)

@@ -80,7 +80,7 @@ pub fn Gradient.aspect(g: Gradient) -> Option<f64> {
 }
 
 pub fn Grid.surface(g: Grid, cell: u64) -> Surface {
-    let .Some(height) = g.z[cell] else { return Surface {} }
+    let height = g.z[cell] ?? return Surface {}
     let f = g.frame
     let col = f.col(cell)
     let row = f.row(cell)
@@ -92,7 +92,7 @@ pub fn Grid.surface(g: Grid, cell: u64) -> Surface {
     let high = height
     for r in std.num.max(row, 1) - 1..std.num.min(row + 2, f.rows) {
         for c in std.num.max(col, 1) - 1..std.num.min(col + 2, f.cols) {
-            let .Some(z) = g.z[r * f.cols + c] else { continue }
+            let z = g.z[r * f.cols + c] ?? continue
             let rise = z - height
             samples += 1
             sum += rise

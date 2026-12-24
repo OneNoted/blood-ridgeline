@@ -1,74 +1,42 @@
-[tools]
-rust = "1.96.1"
-
-[tools."cargo:AfkaraLP/transfusion"]
-version = "rev:543fb88ec255ab785ac9098b5693c81f5394a580"
-locked = true
-install_env = { TRANSFUSION_RUNTIME = "0", CARGO_BUILD_JOBS = "2", CARGO_NET_GIT_FETCH_WITH_CLI = "true" }
-
 [tasks.check]
-run = "transfusion check"
+description = "Type check every package"
+run = "blood check"
+
+[tasks.lint]
+description = "Lint every package and see that the pages in the program match web/"
+run = ["blood lint cli commands terrain wasm", "web/embed.sh | cmp - terrain/atlas/assets.blood"]
 
 [tasks.test]
-depends = ["check"]
-run = "transfusion test"
+description = "Run all tests"
+run = "blood test"
 
-[tasks.run]
-run = "transfusion run --"
+[tasks.build]
+description = "Build the program into build/ridgeline"
+run = ["mkdir -p build", "blood build -o build/ridgeline"]
+
+[tasks.wasm]
+description = "Build the library for browsers into build/ridgeline.wasm"
+run = ["mkdir -p build", "blood build ridgeline.wasm --target wasm32-unknown-unknown --emit cdylib --opt z -o build/ridgeline.wasm"]
+
+[tasks.embed]
+description = "Copy the pages from web/ into the program, after a change there"
+run = "web/embed.sh > terrain/atlas/assets.blood"
 
 [tasks.demo]
-description = "Write the island atlas, relief and expedition scenes under build/"
-run = "mkdir -p build && transfusion run -- view > build/gannet.html && transfusion run -- scene > build/relief.html && transfusion run -- scene --expedition > build/expedition.html"
+description = "Write the map, the 3D scene and the expedition of Gannet Reach to build/"
+depends = ["build"]
+run = [
+    "build/ridgeline atlas island -o build/gannet.html",
+    "build/ridgeline atlas relief -o build/relief.html",
+    "build/ridgeline atlas expedition -o build/expedition.html",
+]
+
+[tasks.test-page]
+description = "Compare the scripts of the pages with the program, then use every page in a headless Chromium"
+depends = ["demo", "wasm"]
+run = ["node tests/page/model.mjs", "node tests/page/desk.mjs", "node tests/page/browser.mjs"]
 
 [tasks.oracle]
-run = [
-    "python3 tests/ascii.py",
-    "python3 tests/transform.py",
-    "python3 tests/strips.py",
-    "python3 tests/geo.py",
-    "python3 tests/export.py",
-    "python3 tests/terrain.py",
-    "python3 tests/lighting.py",
-    "python3 tests/levels.py",
-    "python3 tests/flood.py",
-    "python3 tests/drainage.py",
-    "python3 tests/streams.py",
-    "python3 tests/segments.py",
-    "python3 tests/contours.py",
-    "python3 tests/route.py",
-    "python3 tests/access.py",
-    "python3 tests/sections.py",
-    "python3 tests/sight.py",
-    "python3 tests/island.py",
-    "python3 tests/png.py",
-    "python3 tests/sheet.py",
-    "python3 tests/survey.py",
-    "python3 tests/view.py",
-    "python3 tests/hgt.py",
-    "python3 tests/projection.py",
-    "python3 tests/patches.py",
-    "python3 tests/outline.py",
-    "python3 tests/inundation.py",
-    "python3 tests/capacity.py",
-    "python3 tests/crossing.py",
-    "python3 tests/align.py",
-    "python3 tests/change.py",
-    "python3 tests/points.py",
-    "python3 tests/interpolation.py",
-    "python3 tests/mesh.py",
-    "python3 tests/solid.py",
-    "python3 tests/glb.py",
-    "python3 tests/scene.py",
-    "python3 tests/horizon.py",
-    "python3 tests/solar.py",
-    "python3 tests/coverage.py",
-    "python3 tests/siteplan.py",
-    "python3 tests/mosaic.py",
-    "python3 tests/seams.py",
-    "python3 tests/gaps.py",
-    "python3 tests/repair.py",
-    "python3 tests/matrix.py",
-    "python3 tests/tour.py",
-    "python3 tests/expedition.py",
-    "python3 tests/prominence.py",
-]
+description = "Open exported files with libtiff, ImageMagick and librsvg"
+depends = ["build"]
+run = "tests/oracle/readers.sh"

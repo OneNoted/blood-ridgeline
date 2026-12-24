@@ -33,7 +33,7 @@ pub fn path(grid: terrain.Grid, cells: Vec<u64>) -> Geometry {
     let positions: Vec<Vec<f64>> = []
     for cell in cells {
         let p = grid.frame.center(cell)
-        positions.push([p.x, p.y, grid.z[cell] ?? 0.0])
+        positions.push([p.x, p.y, grid.height(cell)])
     }
     if positions.len() == 1 { .Point(positions[0].clone()) } else { .LineString(move positions) }
 }

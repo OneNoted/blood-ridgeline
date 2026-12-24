@@ -167,7 +167,7 @@ pub fn File.whole(f: File, field: Field, index: u64) -> u64 fails { terrain.Refu
 }
 
 pub fn File.single(f: File, tag: u64, fallback: u64) -> u64 fails { terrain.Refusal } {
-    let .Some(field) = f.field(tag) else { return fallback }
+    let field = f.field(tag) ?? return fallback
     if field.count != 1 { fail .Tiff(.NotSingle(tag)) }
     f.whole(field, 0)?
 }

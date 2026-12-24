@@ -54,7 +54,7 @@ priv fn cheapest_order(legs: Vec<Vec<f64>>, last: u64, between: u64) -> Vec<u64>
     best[0] = .Some(Partial { cost: 0.0, before: 0 })
     for set in 0..sets {
         for at in 0..n {
-            let .Some(partial) = best[set * n + at] else { continue }
+            let partial = best[set * n + at] ?? continue
             for next in 1..n {
                 let bit = 1u64 << (next - 1)
                 if set & bit != 0 { continue }
@@ -69,7 +69,7 @@ priv fn cheapest_order(legs: Vec<Vec<f64>>, last: u64, between: u64) -> Vec<u64>
     let at: u64 = 0
     let least = std.f64.INFINITY
     for i in 0..n {
-        let .Some(partial) = best[set * n + i] else { continue }
+        let partial = best[set * n + i] ?? continue
         if partial.cost + legs[i][last] < least {
             least = partial.cost + legs[i][last]
             at = i
@@ -78,7 +78,7 @@ priv fn cheapest_order(legs: Vec<Vec<f64>>, last: u64, between: u64) -> Vec<u64>
     let order = [last]
     while set != 0 {
         order.push(at)
-        let .Some(partial) = best[set * n + at] else { break }
+        let partial = best[set * n + at] ?? break
         set ^= 1u64 << (at - 1)
         at = partial.before
     }

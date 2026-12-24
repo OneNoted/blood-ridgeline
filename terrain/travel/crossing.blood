@@ -27,7 +27,7 @@ priv fn widest(land: Land, flood: Flood, start: u64, goal: u64) -> f64 fails { R
         if cell == goal { return level }
         if best[cell] != .Some(level) { continue }
         for toward in AROUND {
-            let .Some(step) = land.step(cell, toward, false) else { continue }
+            let step = land.step(cell, toward, false) ?? continue
             let holds = level.min(flood.closes(step.to))
             for side in supports(f, cell, step.to) { holds = holds.min(flood.closes(side)) }
             if best[step.to] is .Some(known) && known >= holds { continue }

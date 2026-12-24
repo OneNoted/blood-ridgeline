@@ -60,7 +60,7 @@ priv fn join(tiles: Tiles, by: Policy, offsets: Vec<f64>) -> terrain.Grid fails 
         let grid = tiles.grids[i]
         let corner = tiles.corners[i]
         for cell in 0..grid.z.len() {
-            let .Some(raw) = grid.z[cell] else { continue }
+            let raw = grid.z[cell] ?? continue
             let z = raw + offsets[i]
             if z.abs() > terrain.MAX_HEIGHT { fail .LeveledAway(i) }
             let to = (corner.top + grid.frame.row(cell)) * frame.cols + corner.left + grid.frame.col(cell)

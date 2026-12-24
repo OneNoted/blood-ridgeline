@@ -225,3 +225,43 @@ test "angles outside the compass do not become bearings" {
     for x in [-0.1f64, 361.0, std.f64.NAN] { assert Bearing.check(x) is .None }
     for x in [-0.5f64, 91.0] { assert Altitude.check(x) is .None }
 }
+
+test "no point along the line comes closer than the reported clearance" (seed: u64) {
+    let dice = std.rand.seeded(seed)
+    for _ in 0..40 {
+        let g = kit.random(mut dice, 7, 6, 12, 0)
+        let (from, to) = (dice.below(42), dice.below(42))
+        if from == to { continue }
+        let s = sight(g, from, to, 1.5, 3.0)?
+        let line = g.frame.section(from, to)
+        let (start, end) = (g.height(from) + 1.5, g.height(to) + 3.0)
+        let lowest = std.f64.INFINITY
+        for i in 0..=2000 {
+            let t = i.to_f64() / 2000.0
+            let ground = line.height(g, t) ?? std.f64.NAN
+            lowest = lowest.min(start + t * (end - start) - ground)
+        }
+        assert s.clearance <= lowest + 1e-9 && s.clearance > lowest - 0.01
+        let path = g.profile(from, to)?
+        assert kit.near(path.ascent - path.descent, g.height(to) - g.height(from)) && path.unknown == 0.0
+    }
+}
+
+test "no ground along the ray stands higher than the horizon" (seed: u64) {
+    let dice = std.rand.seeded(seed)
+    for _ in 0..40 {
+        let g = kit.random(mut dice, 7, 6, 12, 0)
+        let from = look_from(g, dice.below(42), 0.75)?
+        let bearing = Bearing(dice.below(360).to_f64())
+        let h = g.horizon(from, bearing, ANY_RANGE)?
+        if h.length < 0.5 { continue }
+        let line = ray(g.frame, from.cell, bearing, ANY_RANGE)?
+        let highest: f64 = -90.0
+        for i in 1..=2000 {
+            let t = i.to_f64() / 2000.0
+            let ground = line.height(g, t) ?? std.f64.NAN
+            highest = highest.max((ground - g.height(from.cell) - 0.75).atan2(t * h.length) * DEGREES)
+        }
+        assert crest(h).angle >= highest - 1e-9 && crest(h).angle < highest + 0.1
+    }
+}
