@@ -102,7 +102,7 @@ pub fn Grid.regular_levels(g: Grid, step: f64) -> Option<Levels> fails { Refusal
 }
 
 pub fn Grid.contour_report(g: Grid, lines: Vec<Isoline>) -> geojson.Collection<IsolineReport> {
-    let flat = (try g.frame.planar()).is_ok()
+    let flat = g.frame.is_planar()
     let features: Vec<geojson.Feature<IsolineReport>> = []
     for line in lines {
         let properties = IsolineReport {

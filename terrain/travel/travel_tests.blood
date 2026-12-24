@@ -95,7 +95,7 @@ test "routes cost as much as relaxing every step until nothing changes" (seed: u
         let costs = relaxed(hills, start)
         for goal in 0..30 {
             if !hills.open(goal) { continue }
-            let route = (try hills.route(start, goal))
+            let route = try hills.route(start, goal)
             assert route.is_ok() == costs[goal].is_some()
             let .Ok(found) = route else { continue }
             let walked: f64 = 0.0
@@ -239,7 +239,7 @@ test "the last crossing holds just below its stage and is cut at it" (seed: u64)
         let g = kit.random(mut dice, 6, 5, 12, 5)
         let hills = land(g)?
         if !hills.open(7) || !hills.open(22) || g.inlets().is_empty() { continue }
-        let found = (try hills.crossing(7, 22, .None))
+        let found = try hills.crossing(7, 22, .None)
         let .Ok(crossing) = found else {
             assert (try hills.route(7, 22)).is_err()
             continue

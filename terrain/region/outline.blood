@@ -108,7 +108,7 @@ pub fn Grid.outlines(g: Grid, mask: Vec<bool>, target: Option<u64>) -> geojson.C
     let f = g.frame
     let patches = Patches.of(f, mask)
     let outlines = patches.outlines()
-    let flat = (try f.planar()).is_ok()
+    let flat = f.is_planar()
     let features: Vec<geojson.Feature<PatchReport>> = []
     for part in 0..patches.list.len() {
         let patch = patches.list[part]

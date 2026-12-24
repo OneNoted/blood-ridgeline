@@ -112,7 +112,7 @@ test "every edge of a printed relief is shared by exactly two facets" (seed: u64
     let printed: u64 = 0
     for _ in 0..20 {
         let g = kit.random(mut dice, 7, 6, 9, 12).map { z => z + 1.0 }
-        let found = (try solid(g, 0.0, 1.0))
+        let found = try solid(g, 0.0, 1.0)
         let .Ok(relief) = found else { continue }
         let edges: Map<str, i64> = Map.new()
         for facet in relief.facets {

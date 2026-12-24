@@ -31,19 +31,19 @@ test "the default marker and a declared one stay apart" {
 }
 
 test "damaged ASCII grids say what is wrong" {
-    let cases: [(str, AsciiFault); 12] = [
+    let cases: [(str, AsciiFault); 13] = [
         ("", .Incomplete), ("1 2", .Incomplete), ("ncols 2 nrows 1 xllcorner 1 yllcorner 2 3 4", .Incomplete),
         ("ncols 2 nrows 1 xllcorner 1 yllcenter 2 cellsize 2 3 4", .MixedCorners),
         (header("1"), .TooFew { expected: 2, found: 1 }), (header("1 2 3"), .TooMany { expected: 2 }),
         (header("1 2x"), .NotNumber), (header("1 NaN"), .NotNumber), (header("1 1e500"), .NotNumber), (header("1 -1000001"), .Height),
-        (header("ncols 2 1 2"), .Repeated("ncols")), (header("4 \0"), .Control),
+        (header("ncols 2 1 2"), .Repeated("ncols")), (header("4 \0"), .Control), (header(std.text.join(Vec.filled(65, "0"), "")), .LongField),
     ]
     for (text, fault) in cases {
-        let refused = (try Grid.from_ascii(text))
+        let refused = try Grid.from_ascii(text.clone())
         assert refused is .Err(.Ascii { line: _, fault: found }) && found == fault
     }
-    for text in [header("xllcenter 1 1 2"), header("NODATA_value -1 NODATA_value -1 1 2"), header("NODATA_value"), header("0".replace("0", "123456789 ".replace(" ", "0123456789").replace("0", "00000000")))] {
-        assert (try Grid.from_ascii(text)).is_err()
+    for text in [header("xllcenter 1 1 2"), header("NODATA_value -1 NODATA_value -1 1 2"), header("NODATA_value")] {
+        assert (try Grid.from_ascii(text.clone())).is_err()
     }
 }
 

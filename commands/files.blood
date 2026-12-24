@@ -38,7 +38,7 @@ priv fn parse_grid(move bytes: std.bytes.Bytes, name: str) -> terrain.Grid fails
         return try { tiff.Image.parse(move bytes)?.grid()? } catch { refusal => fail BadContent { name: name.clone(), refusal } }
     }
     let text = try { bytes.into_str()? } catch { std.Malformed { at } => fail BadFile { name: name.clone(), problem: .NotText { at } } }
-    try { terrain.Grid.from_ascii(text)? } catch { refusal => fail BadContent { name: name.clone(), refusal } }
+    try { terrain.Grid.from_ascii(move text)? } catch { refusal => fail BadContent { name: name.clone(), refusal } }
 }
 
 pub fn read_grid(name: str) -> terrain.Grid needs { Files } fails { BadFile, BadContent } { parse_grid(Files.read(name)?, name)? }

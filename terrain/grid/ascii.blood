@@ -105,9 +105,9 @@ priv fn Header.frame(h: Header) -> Frame fails { AsciiFault } {
     Frame { cols, rows, west: west.at - shift, south: south.at - shift, cell }
 }
 
-pub fn Grid.from_ascii(text: str) -> Grid fails { Refusal } {
+pub fn Grid.from_ascii(move text: str) -> Grid fails { Refusal } {
     if text.len() > MAX_BYTES { fail .LargeFile }
-    let words = Words { text: text.clone() }
+    let words = Words { text: move text }
     let header = Header {}
     let word = words.next()?
     while word is .Some(raw) {

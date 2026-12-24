@@ -27,7 +27,9 @@ pub fn Frame.check(f: Frame) fails { Refusal } {
     if !(on_map(f.west) && on_map(f.south) && on_map(f.east()) && on_map(f.north())) { fail .Extent }
 }
 
-pub fn Frame.planar(f: Frame) fails { Refusal } { if f.crs is .Geographic(_) { fail .Angular } }
+pub fn Frame.is_planar(f: Frame) -> bool { !(f.crs is .Geographic(_)) }
+
+pub fn Frame.planar(f: Frame) fails { Refusal } { if !f.is_planar() { fail .Angular } }
 
 pub fn Frame.len(f: Frame) -> u64 { f.cols * f.rows }
 

@@ -80,7 +80,7 @@ test "any single damaged byte ends in a refusal or a grid of the same size, neve
         let bytes = std.bytes.Bytes.new()
         bytes.push_bytes(good)
         bytes.set(dice.below(bytes.len()), dice.below(256).to_u8())
-        let result = (try read(move bytes))
+        let result = try read(move bytes)
         assert result is .Err(_) || result is .Ok(g) && g.z.len() == g.frame.len()
     }
 }
