@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Refuse a TIFF with a full-size internal mask instead of treating masked cells as heights.
+
 ## 0.24.0
 
 - Ridgeline builds with [Blood](https://blood-lang.org) itself. Programs for Linux and macOS are attached to each release.
