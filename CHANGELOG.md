@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- GeoJSON collections name the projected EPSG code, when known, so GIS readers can place the coordinates.
+
 ## 0.24.0
 
 - Ridgeline builds with [Blood](https://blood-lang.org) itself. Programs for Linux and macOS are attached to each release.
