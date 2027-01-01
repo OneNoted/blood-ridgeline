@@ -8,7 +8,7 @@ ridgeline contour every examples/knoll.asc 2 -o regular.json
 ridgeline contour segments examples/knoll.asc 2.5 5.5 8.5 -o crossings.json
 ```
 
-`contour at` takes increasing heights and `contour every` selects multiples of a positive step from zero. The result is a FeatureCollection of connected lines in native coordinates, with planar lengths and areas for closed rings. Paths end at branches. Each closed ring repeats the first position. An interval can have up to six decimal places. Limit a request to 256 levels.
+`contour at` takes increasing heights and `contour every` selects multiples of a positive step from zero. The result is a FeatureCollection of connected lines in native coordinates, with planar lengths and areas for closed rings. Paths end at branches. Each closed ring repeats the first position. An interval can have up to six decimal places. Limit a request to 2048 levels.
 
 `contour segments` writes one two-point line per local crossing. Lines connect interpolated positions between sample centers. Squares with missing corners are skipped. At a saddle the bilinear surface determines connectivity, with the northwest and southeast corners connected on a tie. A sample exactly at the level is on the high side. Shared flat ridge segments appear only once.
 
