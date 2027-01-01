@@ -95,6 +95,14 @@ test "a grid of points takes the frame of its template and not the mask" {
     assert survey.interpolate(g.frame, .Nearest, within(1, 10.0))?.z[3] == g.z[1]
 }
 
+test "a template the survey does not overlap is refused" {
+    let survey = Survey.parse("400010,500010,101\n400030,500030,105\n400035,500020,150")?
+    let template = kit.grid(4, "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0", kit.Spot { cell: 10.0, west: 500000.0, south: 400000.0 })
+    for by in [PointLayer.Nearest, .Idw, .Plane, .Count, .Distance] {
+        assert (try survey.interpolate(template.frame, by, within(8, 3_000_000_000.0))) is .Err(.Apart)
+    }
+}
+
 test "validation leaves out the observation it predicts" {
     let results = plane()?.holdouts(within(4, 20.0))
     assert results.len() == 5 && results[0].nearest == .Some(8.0)
