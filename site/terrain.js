@@ -124,7 +124,7 @@ export async function openFile(picked) {
   const looksLikeDegrees = info.crs.model === "local" && info.cell < .05 && Math.abs(info.west) <= 180 && Math.abs(info.north) <= 90
   const small = await smaller(file, info, notes)
   if (degrees || looksLikeDegrees) {
-    const angular = small !== file || looksLikeDegrees ? await inDegrees(small, name) : { file, info }
+    const angular = looksLikeDegrees ? await inDegrees(small, name) : small === file ? { file, info } : await describe(small, notes)
     file = await toMeters(angular.file, angular.info, notes)
   } else file = small
   if (/\.tiff?$/i.test(file)) {
