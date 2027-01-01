@@ -27,6 +27,7 @@ pub fn run(words: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
         commands.BadContent { name, refusal } => return complain("${source_name(name)}: $refusal"),
         refusal => return complain("$refusal"),
     }
+    let document = try { document.resolve(request.output)? } catch { refusal => return complain("$refusal") }
     deliver(document, request.output)
 }
 

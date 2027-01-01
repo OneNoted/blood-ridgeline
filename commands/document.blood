@@ -3,7 +3,7 @@ namespace commands
 @derive(Copy, Eq, std.Enum)
 pub enum Format { Grid, Json, Csv, Svg, Html, Obj, Tiff, Png, Pgm, Ppm, Glb, Stl }
 
-pub struct Document { pub format: Format, pub bytes: std.bytes.Bytes }
+pub struct Document { pub format: Format, pub bytes: std.bytes.Bytes, grid: Option<terrain.Grid> = .None }
 
 pub fn Format.is_text(format: Format) -> bool {
     match format {
@@ -21,6 +21,24 @@ priv fn text(format: Format, content: str) -> Document {
 
 priv fn binary(format: Format, move bytes: std.bytes.Bytes) -> Document { Document { format, bytes: move bytes } }
 
-priv fn raster(grid: terrain.Grid) -> Document { text(.Grid, grid.to_ascii()) }
+priv fn raster(move grid: terrain.Grid) -> Document {
+    let document = text(.Grid, grid.to_ascii())
+    document.grid = .Some(move grid)
+    document
+}
 
 priv fn json<T: std.Json>(value: T) -> Document { text(.Json, std.json.encode(value)) }
+
+priv fn tiff_name(name: str) -> bool {
+    let lower = std.text.ascii_lower_str(name)
+    lower.ends_with(".tif") || lower.ends_with(".tiff")
+}
+
+pub fn Document.resolve(move document: Document, output: Option<str>) -> Document fails { terrain.Refusal } {
+    let Document { format, bytes, grid } = document
+    if output is .Some(name) && tiff_name(name) {
+        if grid is .Some(grid) { return Document { format: .Tiff, bytes: tiff.write(grid), grid: .None } }
+    }
+    if grid is .Some(grid) && !grid.frame.is_planar() { fail .AsciiReference }
+    Document { format, bytes, grid: .None }
+}

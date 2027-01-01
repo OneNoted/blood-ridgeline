@@ -6,6 +6,7 @@
 - GeoJSON collections name the projected EPSG code, when known, so GIS readers can place the coordinates.
 - Refuse a GeoTIFF with a GDAL vertical scale or offset instead of reading raw samples as heights.
 - Reject `--projected` and `--geographic` EPSG codes that belong to the other coordinate type.
+- Keep the coordinate reference when a grid output is written to a `.tif` name, and refuse ASCII output of a geographic grid instead of dropping it.
 
 ## 0.24.0
 

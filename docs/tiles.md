@@ -4,7 +4,7 @@
 
 Use grids with identical cell size and consistent horizontal coordinates. Every origin must differ from the westernmost and southernmost cell edges by whole steps. Matching permits a 10⁻⁸ cell rounding tolerance plus error from the size of the map coordinates. Use [alignment](changes.md) first for different registrations.
 
-Join two through sixteen grids. The enclosing grid has the usual limit of 4,096 cells per side. Files with conflicting known coordinate types or EPSG codes are rejected. An untagged tile assumes the same coordinates as the others. The output is ESRI ASCII Grid and carries no coordinate system metadata.
+Join two through sixteen grids. The enclosing grid has the usual limit of 4,096 cells per side. Files with conflicting known coordinate types or EPSG codes are rejected. An untagged tile assumes the same coordinates as the others. The output is ESRI ASCII Grid unless `-o` ends in `.tif` or `.tiff`, which writes a GeoTIFF and keeps the coordinate reference. ASCII output is refused for a geographic grid.
 
 ```sh
 ridgeline tiles merge --by count examples/west.asc examples/east.asc examples/north.asc -o contributions.asc
