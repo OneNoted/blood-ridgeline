@@ -72,8 +72,8 @@ async function toMeters(file, info, notes) {
 async function smaller(file, info, notes) {
   const factor = Math.ceil(Math.sqrt(info.cols * info.rows / MOST_CELLS))
   if (factor < 2) return file
-  const small = own(file, "-small.asc")
-  await run({ words: ["grid", "coarsen", file, factor, "--trim"], as: small })
+  const small = own(file, "-small.tif")
+  await run({ words: ["grid", "coarsen", file, factor, "--trim", "-o", small], as: small })
   notes.push(`averaged over ${factor} by ${factor} cells`)
   return small
 }
@@ -86,14 +86,14 @@ async function describe(name, notes) {
     if (!/not square/.test(error.message)) throw error
   }
   const file = own(name, "-square.tif")
-  const [, answer] = await run({ words: ["grid", "square", name], as: file }, ["grid", "info", file])
+  const [, answer] = await run({ words: ["grid", "square", name, "-o", file], as: file }, ["grid", "info", file])
   notes.push("resampled to square cells")
   return { file, info: json(answer) }
 }
 
 async function inDegrees(file, name) {
   const tiff = own(name, "-degrees.tif")
-  const [, answer] = await run({ words: ["grid", "tiff", file, "--geographic", 4326], as: tiff }, ["grid", "info", tiff])
+  const [, answer] = await run({ words: ["grid", "tiff", file, "--geographic", 4326, "-o", tiff], as: tiff }, ["grid", "info", tiff])
   return { file: tiff, info: json(answer) }
 }
 

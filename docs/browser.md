@@ -25,7 +25,7 @@ A desk holds files in memory and runs commands on them. It has no access to the 
 
 - `openDesk(source)` takes a response, a promise of one, the bytes of the library or a compiled `WebAssembly.Module`.
 - `desk.put(name, content)` stores a file. The content is a string or a `Uint8Array`.
-- `desk.run(words)` takes the words after `ridgeline` as one string or, when a file name may contain spaces, as an array. `-o` is not needed. The answer comes back in memory.
+- `desk.run(words)` takes the words after `ridgeline` as one string or, when a file name may contain spaces, as an array. Nothing is written to disk, and the answer comes back in memory. Add `-o NAME.tif` when a command writes a grid that may be geographic: that selects GeoTIFF output and keeps the coordinate reference; without a `.tif` output name the command returns ESRI ASCII grid, and a geographic grid is refused because ASCII cannot carry its reference. Store the returned bytes with `desk.put` before reading them in another command.
 - `desk.close()` releases the files.
 
 An answer has four fields.
