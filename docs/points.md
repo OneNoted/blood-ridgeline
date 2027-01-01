@@ -33,7 +33,7 @@ ridgeline points grid examples/transects.csv examples/knoll.asc --by count --nei
 ridgeline atlas page ground.asc 1 -o transects.html
 ```
 
-The template supplies its extent, dimensions and spacing. Estimates ignore its mask and values. The command fails when the survey and template do not overlap. All height methods return the observed value at an exact match.
+The template supplies its extent, dimensions and spacing. Estimates ignore its mask and values. Without `--radius` the command fails when the survey and template do not overlap. All height methods return the observed value at an exact match.
 
 | Output | Meaning elsewhere |
 | --- | --- |

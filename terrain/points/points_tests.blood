@@ -101,6 +101,9 @@ test "a template the survey does not overlap is refused" {
     for by in [PointLayer.Nearest, .Idw, .Plane, .Count, .Distance] {
         assert (try survey.interpolate(template.frame, by, within(8, 3_000_000_000.0))) is .Err(.Apart)
     }
+    assert survey.interpolate(template.frame, .Nearest, within(8, 100.0))?.z.all({ z => z.is_none() })
+    let beside = Survey.parse("499995,400005,7")?
+    assert beside.interpolate(template.frame, .Nearest, within(8, 15.0))?.z.any({ z => z == .Some(7.0) })
 }
 
 test "validation leaves out the observation it predicts" {
