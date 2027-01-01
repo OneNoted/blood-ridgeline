@@ -39,7 +39,7 @@ The remaining flats receive directions by a breadth-first search. All cells with
 
 ## Feature coordinates
 
-`flow streams` and `flow trace` write a JSON FeatureCollection with a `gridReference` member. The structure uses GeoJSON geometry names with native map coordinates. Projected and local coordinates are outside the longitude and latitude convention of RFC 7946. Use software that accepts the source coordinate system.
+`flow streams` and `flow trace` write a JSON FeatureCollection with a `gridReference` member. The structure uses GeoJSON geometry names with native map coordinates. Projected and local coordinates are outside the longitude and latitude convention of RFC 7946. For a projected grid with a known EPSG code, the collection also names it in the legacy GeoJSON 2008 `crs` member. GDAL reads this member. Readers that only support RFC 7946 may ignore it. No coordinates are transformed.
 
 Each position is [east, north, filled elevation]. The `from` and `to` fields use one-based row-major cell IDs. `order` is the upstream end's Strahler order. `firstCount` and `lastCount` give endpoint accumulations. `area` is the downstream contributing area including all other reaches that arrive at that junction. `length` is horizontal distance in map units. `drop` is the difference of endpoint elevations on the filled surface.
 

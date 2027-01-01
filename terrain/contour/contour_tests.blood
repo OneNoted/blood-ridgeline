@@ -96,3 +96,16 @@ test "lines on a geographic grid have no length" {
     let text = std.json.encode(g.contour_report(lines(g, "4")?))
     assert text.contains("\"epsg\":4326") && text.contains("\"length\":null,\"area\":null")
 }
+
+test "only a known projected grid names a legacy GeoJSON CRS" {
+    let g = kit.nine("0 0 0 0 8 0 0 0 0")
+    let contours = lines(g, "4")?
+    for crs in [terrain.Reference.Local, .Geographic(.Some(4326)), .Projected(.None)] {
+        g.frame.crs = crs
+        assert !std.json.encode(g.contour_report(contours)).contains("\"crs\":")
+    }
+    g.frame.crs = .Projected(.Some(3844))
+    let text = std.json.encode(g.contour_report(contours))
+    assert text.contains("\"gridReference\":{\"model\":\"projected\",\"epsg\":3844}")
+    assert text.contains("\"crs\":{\"type\":\"name\",\"properties\":{\"name\":\"urn:ogc:def:crs:EPSG::3844\"}}")
+}

@@ -14,15 +14,27 @@ pub enum Feature<P> { Feature { properties: P, geometry: Geometry } }
 
 @derive(std.Json)
 @std.Json(tag: "type")
+pub enum NamedCrs { @std.Json(rename: "name") Name { properties: CrsProperties } }
+
+@derive(std.Json)
+pub struct CrsProperties { name: str }
+
+@derive(std.Json)
+@std.Json(tag: "type")
 pub enum Collection<P> {
     FeatureCollection {
         @std.Json(rename: "gridReference") reference: terrain.Reference
+        @std.Json(omit_empty) crs: Option<NamedCrs>
         features: Vec<Feature<P>>
     }
 }
 
 pub fn collection<P>(reference: terrain.Reference, move features: Vec<Feature<P>>) -> Collection<P> {
-    .FeatureCollection { reference, features: move features }
+    let crs: Option<NamedCrs> = match reference {
+        .Projected { epsg: .Some(code) } => .Some(.Name(CrsProperties { name: "urn:ogc:def:crs:EPSG::$code" })),
+        _ => .None,
+    }
+    .FeatureCollection { reference, crs: move crs, features: move features }
 }
 
 pub fn line(points: Vec<terrain.Point>, z: f64) -> Geometry {
