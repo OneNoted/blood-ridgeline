@@ -32,6 +32,7 @@ pub fn Desk.run(mut desk: Desk, words: Vec<str>) -> Outcome {
     let refused: Option<str> = .None
     try {
         let document = provide { commands.Files.Shelf(files) } { request.command.run()? }
+        let document = document.resolve(request.output)?
         desk.format = document.format.name()
         desk.answer = document.bytes
     } catch {

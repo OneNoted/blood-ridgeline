@@ -45,6 +45,28 @@ test "-o writes a file and keeps standard output quiet" {
     }
 }
 
+test "a geographic grid keeps its reference in GeoTIFF and refuses ASCII" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        std.sys.write_text("hill.asc", HILL)?
+        assert attempt("grid tiff hill.asc --geographic 4326 -o deg.tif")?.status == 0
+        let refusal = "ridgeline: ASCII grids do not keep a geographic reference, write a GeoTIFF with a .tif name or use geo metric\n"
+        let ascii = attempt("grid ascii deg.tif")?
+        assert ascii.status == 2 && ascii.out == "" && ascii.err == refusal
+        let crop = attempt("grid crop deg.tif 0,0 2 2 -o crop.asc")?
+        assert crop.status == 2 && crop.out == "" && crop.err == refusal
+        assert attempt("grid crop deg.tif 0,0 2 2 -o crop.tif")?.status == 0
+        assert attempt("grid info crop.tif")?.out.contains("\"crs\":{\"model\":\"geographic\",\"epsg\":4326}")
+        let slope = attempt("surface layer crop.tif slope")?
+        assert slope.status == 2 && slope.err == "ridgeline: expected a planar grid with linear map units\n"
+        assert attempt("tiles merge deg.tif deg.tif")?.status == 2
+        assert attempt("tiles merge deg.tif deg.tif -o merged.tif")?.status == 0
+        assert attempt("grid info merged.tif")?.out.contains("\"crs\":{\"model\":\"geographic\",\"epsg\":4326}")
+        assert attempt("geo metric merged.tif 1000")?.status == 0
+        assert attempt("grid crop hill.asc 1,1 1 1 -o local.tif")?.status == 0
+        assert attempt("grid info local.tif")?.out.contains("\"crs\":{\"model\":\"local\"}")
+    }
+}
+
 fn protected(path: str) needs { std.sys.Fs } fails { std.sys.IoError } {
     let file = std.sys.AtomicFile.create(path, 0o400)?
     let _ = try file.write_all(b"kept")

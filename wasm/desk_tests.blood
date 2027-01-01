@@ -17,3 +17,16 @@ test "a refused command says why and keeps the files" {
     assert desk.run(["grid", "cell", "hill.asc", "9,9"]) is .Refused && desk.answer.to_str()? == "cell 9,9 is outside the 3 by 3 grid"
     assert desk.run(["surface", "summits", "hill.asc"]) is .Done && desk.run(["--help"]) is .Help && desk.answer.to_str()?.contains("Usage: ridgeline")
 }
+
+test "a geographic grid keeps its reference in GeoTIFF and refuses ASCII" {
+    let desk = Desk {}
+    desk.put("hill.asc", std.bytes.of_str(HILL))
+    assert desk.run(["grid", "tiff", "hill.asc", "--geographic", "4326"]) is .Done && desk.format == "tiff"
+    let tif = std.bytes.Bytes.new()
+    tif.push_bytes(desk.answer.view_of())
+    desk.put("deg.tif", tif.view_of())
+    assert desk.run(["grid", "ascii", "deg.tif"]) is .Refused
+    assert desk.answer.to_str()? == "ASCII grids do not keep a geographic reference, write a GeoTIFF with a .tif name or use geo metric"
+    assert desk.run(["grid", "crop", "deg.tif", "0,0", "2", "2", "-o", "crop.tif"]) is .Done && desk.format == "tiff"
+    assert desk.run(["grid", "crop", "deg.tif", "0,0", "2", "2"]) is .Refused
+}

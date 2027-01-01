@@ -59,7 +59,10 @@ priv fn flood(source: Source, inlet: Inlet) -> (terrain.Grid, terrain.Flood) nee
 
 pub fn WaterCommand.run(command: WaterCommand) -> Document needs { Files } fails { BadFile, BadContent, terrain.Refusal } {
     match command {
-        .Spill { source, inlet } => raster(flood(source, inlet)?.1.level),
+        .Spill { source, inlet } => {
+            let (_, water) = flood(source, inlet)?
+            raster(water.level)
+        },
         .Pool { source, stage, inlet } => {
             let (grid, water) = flood(source, inlet)?
             raster(water.pool(grid, stage))

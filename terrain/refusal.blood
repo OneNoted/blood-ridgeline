@@ -76,6 +76,7 @@ pub enum Refusal {
     Epsg
     GeographicCode(u16)
     ProjectedCode(u16)
+    AsciiReference
 }
 
 priv fn Partner.name(partner: Partner) -> str {
@@ -160,6 +161,7 @@ impl std.Show for Refusal {
             .Epsg => "expected an EPSG code from 1 to $MAX_EPSG",
             .GeographicCode(code) => "EPSG:$code is geographic, not projected",
             .ProjectedCode(code) => "EPSG:$code is projected, not geographic",
+            .AsciiReference => "ASCII grids do not keep a geographic reference, write a GeoTIFF with a .tif name or use geo metric",
         })
     }
 }

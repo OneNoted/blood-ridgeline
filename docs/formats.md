@@ -38,7 +38,7 @@ ridgeline grid ascii examples/notch.asc -o normalized.asc
 
 The default bilinear sample at (440, 150) is 56.5. A missing neighbor with positive weight makes the result null. Values extend from the first and last centers out to the map edges. Nearest sampling on a boundary favors the eastern or southern cell.
 
-Crops take a starting column, row, width and height. Refinement divides the cell size by the given integer and uses bilinear interpolation at new centers. Coarsening averages measured heights within each block. Its factor must divide both dimensions, or `--trim` leaves out the eastern columns and southern rows that do not fill a block. Output grids use lower-left corner registration and `-9999999` for gaps, leaving `-9999` available as a measured value.
+Crops take a starting column, row, width and height. Refinement divides the cell size by the given integer and uses bilinear interpolation at new centers. Coarsening averages measured heights within each block. Its factor must divide both dimensions, or `--trim` leaves out the eastern columns and southern rows that do not fill a block. Output grids use lower-left corner registration and `-9999999` for gaps, leaving `-9999` available as a measured value. A `-o` name ending in `.tif` or `.tiff` writes a GeoTIFF and keeps the coordinate reference. ASCII output is refused for a geographic grid because it cannot carry the reference.
 
 To put two surveys with different cells on one frame, see [repeated surveys](changes.md).
 
