@@ -78,6 +78,7 @@ struct Registration { crs: terrain.Reference, west: f64, across: f64, down: f64,
 priv fn registration(file: File) -> Registration fails { terrain.Refusal } {
     if file.has(TRANSFORM) { fail .Tiff(.Transform) }
     let keys = geo_keys(file)?
+    keys.crs.check()?
     let scale = file.doubles(PIXEL_SCALE, 3)?
     let tie = file.doubles(TIEPOINT, 6)?
     let (across, down) = (scale[0], scale[1])

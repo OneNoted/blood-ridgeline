@@ -113,3 +113,9 @@ test "options that do not fit together are refused" {
     assert complaint("grid align flat.asc step.asc --by nearest --least 0.5") == "a least share needs --by area"
     assert complaint("grid tiff spur.asc --projected 0") == "expected an EPSG code from 1 to 32766"
 }
+
+test "a known EPSG type mismatch is refused" {
+    assert complaint("grid tiff spur.asc --projected 4326") == "EPSG:4326 is geographic, not projected"
+    assert complaint("grid tiff spur.asc --geographic 3844") == "EPSG:3844 is projected, not geographic"
+    assert run("grid tiff spur.asc --geographic 4326")?.format == .Tiff
+}

@@ -140,3 +140,13 @@ test "known references spread to local grids and cannot disagree" {
     assert (try utm.joined(.Projected(.Some(32632)))) is .Err(.References)
     assert (try utm.joined(.Geographic(.None))) is .Err(.References)
 }
+
+test "known geographic and projected EPSG codes cannot be swapped" {
+    assert (try Reference.Projected(.Some(4326)).check()) is .Err(.GeographicCode(4326))
+    assert (try Reference.Geographic(.Some(3844)).check()) is .Err(.ProjectedCode(3844))
+    assert (try Reference.Geographic(.Some(32632)).check()) is .Err(.ProjectedCode(32632))
+    for code in [32632u16, 4087, 3006] { assert (try Reference.Projected(.Some(code)).check()).is_ok() }
+    for code in [4326u16, 4269, 6318, 7844] { assert (try Reference.Geographic(.Some(code)).check()).is_ok() }
+    assert (try Reference.Projected(.Some(0)).check()) is .Err(.Epsg)
+    assert (try Reference.Local.check()).is_ok()
+}

@@ -51,7 +51,7 @@ ridgeline grid info notch.tif
 ridgeline grid ascii notch.tif -o heights.asc
 ```
 
-The writer emits little-endian Float64 strips, explicit missing data and area registration. Optional `--projected CODE` or `--geographic CODE` arguments assign a known EPSG code to existing coordinates without transforming them. Existing codes survive a TIFF round trip. Conflicting assignments fail.
+The writer emits little-endian Float64 strips, explicit missing data and area registration. Optional `--projected CODE` or `--geographic CODE` arguments assign a known EPSG code to existing coordinates without transforming them. Existing codes survive a TIFF round trip. Conflicting assignments and known geographic or projected code mismatches fail.
 
 Every grid command recognizes a single-band GeoTIFF by its signature. It may be stored in strips or tiles, plain or compressed with LZW, Deflate, Zstandard or PackBits, with either predictor. That covers the tiles of Copernicus DEM, USGS 3DEP at one arc second and swissALTI3D. Smaller overview images in the same file are skipped. A full-size internal mask must first be converted to nodata so that hidden samples are not read as heights.
 
