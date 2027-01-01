@@ -261,8 +261,9 @@ pub fn File.vertical_metadata(f: File) -> bool fails { terrain.Refusal } {
         let open = std.text.find_sub_in(text, at, text.len(), "<Item") ?? return false
         let close = std.text.find_sub_in(text, open + 5, text.len(), ">") ?? return false
         let head = text[open + 5..close]
-        let scale = attribute(head, "name", "SCALE") || attribute(head, "role", "scale")
-        let offset = attribute(head, "name", "OFFSET") || attribute(head, "role", "offset")
+        let first_band = attribute(head, "sample", "0")
+        let scale = attribute(head, "role", "scale") && first_band
+        let offset = attribute(head, "role", "offset") && first_band
         at = close + 1
         if !(scale || offset) { continue }
         if close > open + 5 && text.byte(close - 1) == '/' { return true }
