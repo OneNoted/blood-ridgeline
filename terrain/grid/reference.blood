@@ -12,12 +12,28 @@ priv fn joined_code(a: Option<u16>, b: Option<u16>) -> Option<u16> fails { Refus
     if b is .None { a } else { fail .References }
 }
 
-pub fn Reference.check(crs: Reference) fails { Refusal } {
-    let code: Option<u16> = match crs {
-        .Local => .None,
-        .Projected { epsg } | .Geographic { epsg } => epsg,
+priv fn known_geographic(code: u16) -> bool {
+    (code >= 4000 && code <= 4999 && code != 4087 && code != 4088 && code != 4978) || code == 6318 || code == 7844
+}
+
+priv fn known_projected(code: u16) -> bool {
+    (code >= 2000 && code <= 3999) || (code >= 20000 && code <= 32760) || code == 4087 || code == 4088
+}
+
+priv fn check_code(code: Option<u16>, projected: bool) fails { Refusal } {
+    if code is .Some(number) {
+        if number == 0 || number > MAX_EPSG { fail .Epsg }
+        if projected && known_geographic(number) { fail .GeographicCode(number) }
+        if !projected && known_projected(number) { fail .ProjectedCode(number) }
     }
-    if code is .Some(number) && (number == 0 || number > MAX_EPSG) { fail .Epsg }
+}
+
+pub fn Reference.check(crs: Reference) fails { Refusal } {
+    match crs {
+        .Local => {},
+        .Projected { epsg } => check_code(epsg, true)?,
+        .Geographic { epsg } => check_code(epsg, false)?,
+    }
 }
 
 pub fn Reference.joined(a: Reference, b: Reference) -> Reference fails { Refusal } {

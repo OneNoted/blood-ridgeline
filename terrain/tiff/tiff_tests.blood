@@ -342,6 +342,16 @@ test "a registered image cannot be placed again" {
     assert (try survey(false)?.placed(terrain.Point { x: 0.0, y: 0.0 }, 1.0)) is .Err(.Tiff(.Placed))
 }
 
+test "a TIFF whose EPSG code contradicts its coordinate model is refused" {
+    let projected = survey(false)?
+    projected.file.bytes.put_u16_le(252, 4326)
+    assert (try projected.grid()) is .Err(.GeographicCode(4326))
+    let geographic = survey(false)?
+    geographic.file.bytes.put_u16_le(236, 2)
+    geographic.file.bytes.put_u16_le(246, 2048)
+    assert (try geographic.grid()) is .Err(.ProjectedCode(32630))
+}
+
 test "broken GeoKeys and an open marker text are refused" {
     for at in [222u64, 224, 228, 232, 234, 236, 244, 256] {
         let image = survey(true)?

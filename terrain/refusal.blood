@@ -74,6 +74,8 @@ pub enum Refusal {
     IslandSpacing
     LeastShare
     Epsg
+    GeographicCode(u16)
+    ProjectedCode(u16)
 }
 
 priv fn Partner.name(partner: Partner) -> str {
@@ -156,6 +158,8 @@ impl std.Show for Refusal {
             .IslandSpacing => "the spacing must divide both 4800 and 3600",
             .LeastShare => "a least share needs --by area",
             .Epsg => "expected an EPSG code from 1 to $MAX_EPSG",
+            .GeographicCode(code) => "EPSG:$code is geographic, not projected",
+            .ProjectedCode(code) => "EPSG:$code is projected, not geographic",
         })
     }
 }
