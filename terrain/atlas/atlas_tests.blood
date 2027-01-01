@@ -17,6 +17,15 @@ test "a sheet of any grid has a picture, contours and channels but no island nam
     assert svg.contains("id='contours'") && svg.contains("id='drainage'") && svg.contains("data-level='10'") && !svg.contains("Gannet") && !svg.contains("<script")
 }
 
+test "index contours carry their height in a gap" {
+    let svg = bare(kit.nine("0 4 8 0 4 8 0 4 8")).sheet(1.0, .None)?
+    let sections = svg.split("<g id='contour-labels'")
+    assert sections.len() == 2
+    let labels = sections[1].split("</g>")[0]
+    assert labels.contains(">4</text>") && labels.contains("rotate(") && !labels.contains(">1</text>")
+    assert svg.split("<path data-level='4'").len() == 3
+}
+
 test "a scale bar shows a round distance that fits" {
     assert round_distance(900.0) == 500.0 && round_distance(1.0) == 1.0 && kit.near(round_distance(0.045), 0.02)
 }

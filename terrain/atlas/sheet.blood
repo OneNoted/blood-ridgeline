@@ -39,7 +39,7 @@ priv fn head(survey: Survey, at: Placement) -> str {
     }
     let box = "x='${draw.num(at.x)}' y='${draw.num(at.y)}' width='${draw.num(at.width)}' height='${draw.num(at.height)}'"
     let svg = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 1004' width='1200' height='1004' role='img' aria-labelledby='title desc'>"
-    svg.push("<title id='title'>${survey.title}</title><desc id='desc'>North-up shaded terrain with contour lines at sampled heights.</desc>")
+    svg.push("<title id='title'>${survey.title}</title><desc id='desc'>North-up shaded terrain with contour lines, heights and labels at sampled levels.</desc>")
     svg.push("<rect width='1200' height='1004' fill='#f8f5e9'/><g font-family='sans-serif' fill='#173d3b'>")
     svg.push("<text x='60' y='34' font-size='12' letter-spacing='3' font-weight='700'>$subtitle</text>")
     svg.push("<text x='57' y='80' font-family='serif' font-size='49'>${survey.title}</text>")
@@ -59,22 +59,99 @@ priv fn trail(at: Placement, cells: Vec<u64>) -> str {
     path
 }
 
+priv fn contour_turn(a: terrain.Point, b: terrain.Point) -> f64 {
+    let angle = (b.y - a.y).atan2(b.x - a.x) * terrain.DEGREES
+    if angle > 90.0 { angle - 180.0 } else if angle <= -90.0 { angle + 180.0 } else { angle }
+}
+
+priv fn contour_length(points: [terrain.Point]) -> f64 {
+    let total = 0.0
+    for i in 1..points.len() {
+        let (a, b) = (points[i - 1], points[i])
+        total += (b.x - a.x).hypot(b.y - a.y)
+    }
+    total
+}
+
+priv fn contour_along(points: [terrain.Point], target: f64) -> (terrain.Point, f64) {
+    let walked: f64 = 0.0
+    for i in 1..points.len() {
+        let a = points[i - 1]
+        let b = points[i]
+        let run = (b.x - a.x).hypot(b.y - a.y)
+        if run > 0.0 && walked + run >= target {
+            let share = ((target - walked) / run).clamp(0.0, 1.0)
+            return (terrain.Point { x: a.x + (b.x - a.x) * share, y: a.y + (b.y - a.y) * share }, contour_turn(a, b))
+        }
+        walked += run
+    }
+    (points[0], 0.0)
+}
+
+priv fn contour_piece(points: [terrain.Point], from: f64, to: f64) -> str {
+    let path = ""
+    if to <= from { return path }
+    let walked: f64 = 0.0
+    for i in 1..points.len() {
+        let a = points[i - 1]
+        let b = points[i]
+        let run = (b.x - a.x).hypot(b.y - a.y)
+        let next = walked + run
+        if run > 0.0 && next > from && walked < to {
+            let start = terrain.Point {
+                x: a.x + (b.x - a.x) * ((from - walked) / run).clamp(0.0, 1.0),
+                y: a.y + (b.y - a.y) * ((from - walked) / run).clamp(0.0, 1.0),
+            }
+            let end = terrain.Point {
+                x: a.x + (b.x - a.x) * ((to - walked) / run).clamp(0.0, 1.0),
+                y: a.y + (b.y - a.y) * ((to - walked) / run).clamp(0.0, 1.0),
+            }
+            if path.is_empty() { path.push("M${draw.px(start.x)} ${draw.px(start.y)}") }
+            path.push("L${draw.px(end.x)} ${draw.px(end.y)}")
+        }
+        walked = next
+        if walked >= to { break }
+    }
+    path
+}
+
 priv fn contours(mut svg: str, survey: Survey, at: Placement, interval: f64) fails { terrain.Refusal } {
     let ground = survey.ground()
+    let sea = survey.bed is .Some(_)
+    let labels = ""
     svg.push("<g id='contours' fill='none' stroke-linejoin='round' stroke-linecap='round'>")
     if ground.regular_levels(interval)? is .Some(levels) {
         for line in ground.isolines(levels)? {
-            let sea = survey.bed is .Some(_)
+            let dark = !(sea && line.level <= 0.0) && (line.level / interval).round().to_i64() % 4 == 0
             let style = if sea && line.level == 0.0 { "stroke='#285552' stroke-width='1.3'" }
                 else if sea && line.level < 0.0 { "stroke='#316a82' stroke-width='0.8' opacity='.45' stroke-dasharray='3 4'" }
-                else if (line.level / interval).round().to_i64() % 4 == 0 { "stroke='#584e30' stroke-width='1.25' opacity='.68'" }
+                else if dark { "stroke='#584e30' stroke-width='1.25' opacity='.68'" }
                 else { "stroke='#3d422b' stroke-width='.72' opacity='.45'" }
-            svg.push("<path data-level='${draw.num(line.level)}' $style d='")
-            draw.plot(mut svg, [at.point(p) for p in line.points])
-            svg.push(if line.closed { "Z'/>" } else { "'/>" })
+            let points = [at.point(p) for p in line.points]
+            let text = draw.num(line.level)
+            let width = text.len().to_f64() * 7.4 + 2.0
+            let total = contour_length(points)
+            if dark && total >= width + 24.0 {
+                let middle = total * 0.5
+                let gap = width * 0.5 + 3.0
+                let (anchor, turn) = contour_along(points, middle)
+                let before = contour_piece(points, 0.0, middle - gap)
+                let after = contour_piece(points, middle + gap, total)
+                if !before.is_empty() { svg.push("<path data-level='${draw.num(line.level)}' $style d='$before'/>") }
+                if !after.is_empty() { svg.push("<path data-level='${draw.num(line.level)}' $style d='$after'/>") }
+                let place = "transform='translate(${draw.px(anchor.x)} ${draw.px(anchor.y)}) rotate(${draw.num(turn)})' dy='.35em'"
+                labels.push("<text $place fill='none' stroke='#fcf5dd' stroke-width='3' stroke-linejoin='round'>$text</text><text $place>$text</text>")
+            } else {
+                svg.push("<path data-level='${draw.num(line.level)}' $style d='")
+                draw.plot(mut svg, points)
+                svg.push(if line.closed { "Z'/>" } else { "'/>" })
+            }
         }
     }
     svg.push("</g>")
+    if !labels.is_empty() {
+        svg.push("<g id='contour-labels' font-family='sans-serif' font-size='12' fill='#473d24' text-anchor='middle'>$labels</g>")
+    }
 }
 
 priv fn channels(mut svg: str, survey: Survey, at: Placement, least: u64) fails { terrain.Refusal } {
