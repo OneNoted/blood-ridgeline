@@ -1,6 +1,6 @@
 namespace terrain
 
-pub const MAX_LEVELS: u64 = 256
+pub const MAX_LEVELS: u64 = 2048
 
 @derive(Eq)
 pub struct Levels { priv heights: Vec<f64> }

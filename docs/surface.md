@@ -46,4 +46,4 @@ ridgeline surface levels examples/notch.asc 20 48 80
 ridgeline surface bands examples/notch.asc 20 48 80 -o bands.asc
 ```
 
-Supply 1 to 256 strictly increasing reference heights. `levels` measures area below, at and above each plane. Fill and cut volumes integrate vertical differences over square cell footprints, regardless of connectivity. Unknown ground has a separate area and contributes no volume. A `bands` raster counts how many thresholds each sample reaches. At height 48 the code is two in this example.
+Supply 1 to 2048 strictly increasing reference heights. `levels` measures area below, at and above each plane. Fill and cut volumes integrate vertical differences over square cell footprints, regardless of connectivity. Unknown ground has a separate area and contributes no volume. A `bands` raster counts how many thresholds each sample reaches. At height 48 the code is two in this example.

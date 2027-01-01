@@ -82,7 +82,9 @@ test "stitching neither loses nor repeats a segment" (seed: u64) {
 
 test "fine and odd intervals are refused" {
     for step in [0.0000001f64, 0.0, -1.0, 2000000.0, std.f64.NAN] { assert (try kit.plane().regular_levels(step)) is .Err(.Interval) }
-    assert (try kit.plane().regular_levels(0.01)) is .Err(.FineInterval)
+    assert (try kit.plane().regular_levels(0.001)) is .Err(.FineInterval)
+    let many = kit.square("-150 150 150 -150").regular_levels(0.25)? ?? return std.test.fail_msg("no levels")
+    assert many.view_of().len() == 1200
 }
 
 test "decimal intervals stay aligned across zero and at exact ends" {
