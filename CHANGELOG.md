@@ -4,6 +4,7 @@
 
 - Refuse a TIFF with a full-size internal mask instead of treating masked cells as heights.
 - GeoJSON collections name the projected EPSG code, when known, so GIS readers can place the coordinates.
+- Refuse a GeoTIFF with a GDAL vertical scale or offset instead of reading raw samples as heights.
 
 ## 0.24.0
 

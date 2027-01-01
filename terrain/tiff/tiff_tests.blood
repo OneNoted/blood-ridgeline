@@ -350,6 +350,27 @@ test "broken GeoKeys and an open marker text are refused" {
     }
 }
 
+fn metadata_image(xml: str) -> Image fails { terrain.Refusal } {
+    let image = survey(false)?
+    let at = image.file.bytes.len()
+    image.file.bytes.push_str(xml)
+    image.file.fields.push(Field { tag: METADATA, kind: TEXT, count: xml.len(), at })
+    image
+}
+
+test "GDAL metadata scale and offset are refused" {
+    let scaled = metadata_image("<GDALMetadata>\n  <Item name=\"SCALE\" sample=\"0\" role=\"scale\">0.01</Item>\n  <Item name=\"OFFSET\" sample=\"0\" role=\"offset\">200</Item>\n</GDALMetadata>")?
+    assert (try scaled.grid()) is .Err(.Tiff(.Vertical))
+    let offset = metadata_image("<GDALMetadata><Item role='offset' sample='0' name='OFFSET'>2</Item></GDALMetadata>")?
+    assert (try offset.grid()) is .Err(.Tiff(.Vertical))
+    let identity = metadata_image("<GDALMetadata><Item name=\"SCALE\" role=\"scale\">1</Item><Item name=\"OFFSET\" role=\"offset\">0</Item><Item name=\"STATISTICS_SCALE\">5</Item></GDALMetadata>")?
+    assert identity.grid()? == survey(false)?.grid()?
+    let other = metadata_image("<GDALMetadata><Item name=\"SOURCE\">Other</Item></GDALMetadata>")?
+    assert other.grid()? == survey(false)?.grid()?
+    let broken = metadata_image("<GDALMetadata><Item name=\"SCALE\" role=\"scale\">wide</Item></GDALMetadata>")?
+    assert (try broken.grid()) is .Err(.Tiff(.Metadata))
+}
+
 test "vertical offsets, uneven cells and transforms are refused" {
     let raised = survey(false)?
     raised.file.bytes.set(164, 8)
