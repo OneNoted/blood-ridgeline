@@ -31,6 +31,6 @@ ridgeline draw sheet examples/knoll.asc 1 -o knoll.svg
 ridgeline draw sheet examples/kettles.asc 2 --channels 4 -o kettles.svg
 ```
 
-Supply a planar grid, a contour interval and an optional channel threshold in contributing cells. Without `--channels` the sheet has none. Each SVG embeds a shaded raster and uses vector paths for contour and drainage lines. The scale bar uses native horizontal units (`u`). A sheet has no GIS registration tags. Keep the source grid for measurements.
+Supply a planar grid, a contour interval and an optional channel threshold in contributing cells. Without `--channels` the sheet has none. Each SVG embeds a shaded raster and uses vector paths for contour and drainage lines. Every fourth contour is darker and carries its height in a gap along the line. The scale bar uses native horizontal units (`u`). A sheet has no GIS registration tags. Keep the source grid for measurements.
 
 `ridgeline draw island -o island.svg` prints the sheet of Gannet Reach.
