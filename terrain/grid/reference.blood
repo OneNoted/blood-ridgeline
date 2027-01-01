@@ -13,11 +13,17 @@ priv fn joined_code(a: Option<u16>, b: Option<u16>) -> Option<u16> fails { Refus
 }
 
 priv fn known_geographic(code: u16) -> bool {
-    (code >= 4000 && code <= 4999 && code != 4087 && code != 4088 && code != 4978) || code == 6318 || code == 7844
+    for (first, last) in GEOGRAPHIC_CODES {
+        if code >= first && code <= last { return true }
+    }
+    false
 }
 
 priv fn known_projected(code: u16) -> bool {
-    (code >= 2000 && code <= 3999) || (code >= 20000 && code <= 32760) || code == 4087 || code == 4088
+    for (first, last) in PROJECTED_CODES {
+        if code >= first && code <= last { return true }
+    }
+    false
 }
 
 priv fn check_code(code: Option<u16>, projected: bool) fails { Refusal } {

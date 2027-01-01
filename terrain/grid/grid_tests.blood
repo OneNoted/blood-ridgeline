@@ -145,8 +145,14 @@ test "known geographic and projected EPSG codes cannot be swapped" {
     assert (try Reference.Projected(.Some(4326)).check()) is .Err(.GeographicCode(4326))
     assert (try Reference.Geographic(.Some(3844)).check()) is .Err(.ProjectedCode(3844))
     assert (try Reference.Geographic(.Some(32632)).check()) is .Err(.ProjectedCode(32632))
-    for code in [32632u16, 4087, 3006] { assert (try Reference.Projected(.Some(code)).check()).is_ok() }
-    for code in [4326u16, 4269, 6318, 7844] { assert (try Reference.Geographic(.Some(code)).check()).is_ok() }
+    for code in [32632u16, 4087, 3006, 4647] { assert (try Reference.Projected(.Some(code)).check()).is_ok() }
+    for code in [4326u16, 4269, 6318, 7844, 3819, 3824, 3889, 3906] { assert (try Reference.Geographic(.Some(code)).check()).is_ok() }
+    assert (try Reference.Projected(.Some(3819)).check()) is .Err(.GeographicCode(3819))
+    assert (try Reference.Projected(.Some(3906)).check()) is .Err(.GeographicCode(3906))
     assert (try Reference.Projected(.Some(0)).check()) is .Err(.Epsg)
     assert (try Reference.Local.check()).is_ok()
+    for code in [5703u16, 4978, 1234] {
+        assert (try Reference.Projected(.Some(code)).check()).is_ok()
+        assert (try Reference.Geographic(.Some(code)).check()).is_ok()
+    }
 }
