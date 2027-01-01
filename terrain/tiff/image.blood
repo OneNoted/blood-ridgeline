@@ -173,6 +173,7 @@ priv fn Image.unpacked(image: Image, block: u64) -> std.bytes.Bytes fails { terr
 
 priv fn decode(image: Image, frame: terrain.Frame) -> terrain.Grid fails { terrain.Refusal } {
     frame.check()?
+    if image.file.vertical_metadata()? { fail .Tiff(.Vertical) }
     let gap = gap_marker(image)?
     let shape = image.shape
     let grid = terrain.Grid { frame, z: Vec.filled(frame.len(), .None) }

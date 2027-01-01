@@ -24,6 +24,7 @@ const TRANSFORM: u64 = 34264
 const GEO_KEYS: u64 = 34735
 const GEO_DOUBLES: u64 = 34736
 const GEO_TEXT: u64 = 34737
+const METADATA: u64 = 42112
 const NO_DATA: u64 = 42113
 
 const TEXT: u64 = 2
@@ -56,6 +57,7 @@ pub enum Fault {
     Layout
     Samples { format: u64, bits: u64 }
     Blocks
+    Metadata
     NoData
     Keys
     Key(u64)
@@ -89,6 +91,7 @@ impl std.Show for Fault {
             .Layout => "expected a BlackIsZero TIFF that starts at its top left corner",
             .Samples { format, bits } => "unsupported TIFF sample format $format with $bits bits",
             .Blocks => "TIFF strips or tiles do not cover the image",
+            .Metadata => "expected a number in a GDAL metadata scale or offset",
             .NoData => "expected a short NUL-terminated GDAL_NODATA number",
             .Keys => "expected an ordered GeoTIFF 1.0 or 1.1 key directory",
             .Key(key) => "invalid GeoKey $key",
@@ -219,4 +222,54 @@ pub fn File.doubles(f: File, tag: u64, count: u64) -> Vec<f64> fails { terrain.R
     let values = [f.order.f64(f.bytes, field.at + i * 8) for i in 0..count]
     if !values.all({ value => value.is_finite() }) { fail .Tiff(.Doubles(tag)) }
     values
+}
+
+priv fn is_space(b: u8) -> bool { b == ' ' || b == '\t' || b == '\n' || b == '\r' }
+
+priv fn attribute(tag: str, key: str, value: str) -> bool {
+    let at: u64 = 0
+    while at < tag.len() {
+        let found = std.text.find_sub_in(tag, at, tag.len(), key) ?? return false
+        let start = found + key.len()
+        at = start
+        if found > 0 && !is_space(tag.byte(found - 1)) { continue }
+        let p = start
+        while p < tag.len() && is_space(tag.byte(p)) { p += 1 }
+        if p >= tag.len() || tag.byte(p) != '=' { continue }
+        p += 1
+        while p < tag.len() && is_space(tag.byte(p)) { p += 1 }
+        if p >= tag.len() { return false }
+        let quote = tag.byte(p)
+        if quote != '"' && quote != '\'' { continue }
+        p += 1
+        let mark = if quote == '"' { "\"" } else { "'" }
+        let stop = std.text.find_sub_in(tag, p, tag.len(), mark) ?? return false
+        if stop - p == value.len() && tag[p..stop] == value { return true }
+        at = stop + 1
+    }
+    false
+}
+
+pub fn File.vertical_metadata(f: File) -> bool fails { terrain.Refusal } {
+    let field = f.field(METADATA) ?? return false
+    if field.kind != TEXT { fail .Tiff(.Metadata) }
+    let last = field.at + field.count - 1
+    let end = if f.bytes.byte(last) == 0 { last } else { field.at + field.count }
+    let text = std.text.from_utf8_lossy(f.bytes.view_range(field.at, end))
+    let at: u64 = 0
+    while at < text.len() {
+        let open = std.text.find_sub_in(text, at, text.len(), "<Item") ?? return false
+        let close = std.text.find_sub_in(text, open + 5, text.len(), ">") ?? return false
+        let head = text[open + 5..close]
+        let scale = attribute(head, "name", "SCALE") || attribute(head, "role", "scale")
+        let offset = attribute(head, "name", "OFFSET") || attribute(head, "role", "offset")
+        at = close + 1
+        if !(scale || offset) { continue }
+        if close > open + 5 && text.byte(close - 1) == '/' { return true }
+        let finish = std.text.find_sub_in(text, close + 1, text.len(), "</Item>") ?? fail .Tiff(.Metadata)
+        let value = terrain.finite(text[close + 1..finish].trim()) ?? fail .Tiff(.Metadata)
+        if (scale && value != 1.0) || (offset && value != 0.0) { return true }
+        at = finish + 7
+    }
+    false
 }
