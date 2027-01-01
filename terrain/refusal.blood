@@ -151,7 +151,7 @@ impl std.Show for Refusal {
             .FlatFacet => "a facet has no area at Float32 precision",
             .ColorLimit => "the color limit must exceed the deadband and be at most 2000000",
             .NoHeights => "the grid has no measured cells",
-            .Apart => "the survey and the template do not overlap",
+            .Apart => "the survey and the template do not overlap, check the order of x and y or set a radius",
             .LargeAtlas => "an atlas holds at most ${atlas.MOST_CELLS} cells, crop or coarsen the grid",
             .IslandSpacing => "the spacing must divide both 4800 and 3600",
             .LeastShare => "a least share needs --by area",

@@ -73,7 +73,8 @@ pub fn Found.layer(found: Found, p: terrain.Point, layer: PointLayer) -> Option<
 pub fn Survey.interpolate(survey: Survey, frame: terrain.Frame, layer: PointLayer, search: Search) -> terrain.Grid fails { terrain.Refusal } {
     frame.planar()?
     let box = Envelope.around(survey.readings)
-    if box.east < frame.west || box.west > frame.east() || box.north < frame.south || box.south > frame.north() { fail .Apart }
+    let apart = box.east < frame.west || box.west > frame.east() || box.north < frame.south || box.south > frame.north()
+    if apart && search.radius == EVERYWHERE { fail .Apart }
     let index = survey.index()
     let grid = terrain.Grid { frame }
     for cell in 0..frame.len() {

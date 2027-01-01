@@ -1,6 +1,7 @@
 namespace points
 
 pub type Reach = f64 where self >= 0.0 && self <= 3_000_000_000.0
+pub const EVERYWHERE: Reach = 3_000_000_000.0
 pub type Neighbors = u64 where self >= 1 && self <= 32
 
 @derive(Eq)
